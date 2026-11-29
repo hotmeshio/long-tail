@@ -110,6 +110,14 @@ describe('claimGroups', () => {
     expect(mockRelease).toHaveBeenCalled();
   });
 
+  it('looks for pending groups only, whatever status the caller sends', async () => {
+    mockClientQuery.mockResolvedValue({ rows: [] });
+    await claimGroups({ role: 'pond', status: 'resolved' }, 'broker-1', { limit: 1 });
+    const candidates = mockClientQuery.mock.calls.find(([sql]) => String(sql).includes('GROUP BY origin_id'))!;
+    expect(candidates[1]).toContain('pending');
+    expect(candidates[1]).not.toContain('resolved');
+  });
+
   it('skips an incomplete group (declared size exceeds members)', async () => {
     mockClientQuery.mockImplementation((sql: string) => {
       const s = String(sql);
@@ -146,6 +154,14 @@ describe('claimByFacets', () => {
     const update = mockClientQuery.mock.calls.find(([sql]) => String(sql).includes('WITH locked AS'))!;
     expect(String(update[0])).toContain('FOR UPDATE SKIP LOCKED');
     expect(String(update[0])).toContain('LIMIT 2');
+  });
+
+  it('claims pending rows only, whatever status the caller sends', async () => {
+    withClaim([]);
+    await claimByFacets({ role: 'pool', status: 'resolved' }, 'broker-1', { limit: 1 });
+    const update = mockClientQuery.mock.calls.find(([sql]) => String(sql).includes('WITH locked AS'))!;
+    expect(update[1]).toContain('pending');
+    expect(update[1]).not.toContain('resolved');
   });
 
   it('allOrNone: rolls back and returns [] when fewer than the limit are lockable', async () => {

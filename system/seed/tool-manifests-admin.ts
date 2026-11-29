@@ -96,7 +96,7 @@ export const ADMIN_TOOLS: LTToolManifestEntry[] = [
   { name: 'find_orphaned_signals', gate: 'admin', description: 'Scan recent worker streams for signals whose waiting workflow is gone.', read_safe: true, inputSchema: { type: 'object', properties: { app_id: { type: 'string' }, within_hours: { type: 'integer' }, limit: { type: 'integer' } } } },
 
   // ── maintenance.ts ──────────────────────────────────────────────────────
-  { name: 'prune', gate: 'admin', description: 'Prune expired jobs, streams, and execution artifacts from the database.', read_safe: false, inputSchema: { type: 'object', properties: { expire: { type: 'string' }, jobs: { type: 'boolean' }, streams: { type: 'boolean' }, entities: { type: 'array', items: { type: 'string' } }, prune_transient: { type: 'boolean' } } } },
+  { name: 'prune', gate: 'admin', description: 'Deprecated: use guided retention in DB Maintenance. Prune expired jobs, streams, and execution artifacts from the database.', read_safe: false, inputSchema: { type: 'object', properties: { expire: { type: 'string' }, jobs: { type: 'boolean' }, streams: { type: 'boolean' }, entities: { type: 'array', items: { type: 'string' } }, prune_transient: { type: 'boolean' } } } },
 
   // ── agents.ts ───────────────────────────────────────────────────────────
   { name: 'list_agents', gate: 'caller', description: 'List agent automations with optional status and knowledge domain filters.', read_safe: true, inputSchema: { type: 'object', properties: { status: { type: 'string' }, knowledge_domain: { type: 'string' }, limit: { type: 'integer' }, offset: { type: 'integer' } } } },

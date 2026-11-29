@@ -56,6 +56,21 @@ export async function closePool(): Promise<void> {
 }
 
 /**
+ * A connected client outside the pool, for sessions that hold state across
+ * statements (advisory locks, LISTEN). The caller ends it.
+ */
+export async function connectDedicatedClient(): Promise<Client> {
+  const client = new GuardedClient({
+    connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+    keepAlive: true,
+    ...(postgres_options as ClientConfig),
+    options: '-c search_path=public',
+  });
+  await client.connect();
+  return client;
+}
+
+/**
  * HotMesh connection descriptor: `{ class: GuardedClient, options: postgres_options }`.
  * Use this everywhere HotMesh / Durable APIs need a connection config
  * instead of importing `pg` and `postgres_options` directly.

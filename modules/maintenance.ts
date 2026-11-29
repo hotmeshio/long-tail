@@ -3,6 +3,11 @@ import type { LTMaintenanceConfig } from '../types/maintenance';
 /**
  * Default maintenance rules.
  *
+ * Rules 1 to 4 (streams and jobs) are deprecated: guided retention
+ * (DB Maintenance, `/api/maintenance/retention`) replaces them with reviewed,
+ * confirmed, paced sessions and schedules. They still run when configured.
+ * Rule 5 (oauth) is current.
+ *
  * Schedule: weekly on Sundays at 2 AM.
  *
  * Rules (executed sequentially):

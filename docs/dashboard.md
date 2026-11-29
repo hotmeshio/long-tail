@@ -337,13 +337,24 @@ A code encodes **`version:category:target`** (e.g. `10:1:SN-12345`):
 
 ### DB Maintenance
 
-Database housekeeping tools for keeping PostgreSQL healthy under sustained workflow load.
+Clears the tables that grow as work completes: completed jobs with their attribute rows, processed worker messages, processed engine messages, and ended escalations (resolved, cancelled, or expired). The page is for superadmins and engineers, and it needs the native engine and `JWT_SECRET` on the server (plans are signed with it).
 
-- **Manual mode** — run vacuum, reindex, or analyze on individual tables. Useful after bulk operations or large data imports. Each operation shows estimated duration and last-run timestamp.
-- **Scheduled mode** — configure automatic maintenance windows. Set a cron schedule for nightly vacuum and analyze runs so the database stays healthy without manual intervention.
-- **Table statistics** — view row counts, dead tuple counts, table size, and last vacuum/analyze times for all tables. High dead tuple counts indicate tables that need vacuuming.
+**Overview.** An app schema picker sets the app for the whole page. Below it, bordered figures stay in view on every section: one per table with its size, row count, and oldest row (dead rows awaiting vacuum on hover; the escalations table is shared by every app), and one for the live session, linked to its view, with how many schedules are on and the next run. The section switch (New cleanup, History, Schedules) sits in the page header.
 
-**API:** `POST /api/maintenance/vacuum`, `POST /api/maintenance/reindex`, `POST /api/maintenance/analyze`. `GET /api/maintenance/stats` returns table statistics.
+**New cleanup.** A wizard, one screen per step:
+
+1. **Scope**: each table is a tab with a checkbox that includes it; a table left out keeps its settings in view, disabled. Ended escalations start unchecked: escalations are the operational record, so each cleanup opts in to them. Each included table takes an age: a number and unit, or an exact date. Each table states the deployment's minimum retention (`retention.minimumRetentionDays` in the start config: 30 days by default, 90 for escalations); presets inside it are disabled. A live sentence states the cutoff. Review reads the tables and returns the execution plan; deleting waits for your confirmation.
+2. **Review**: one sentence says what goes, what stays, and the newest instant touched, over the total rows and the advice level. A cutoff ruler per table shows the deleted window against the kept window, with the minimum retention marked. Details open per table: why rows stay (still running, inside engine retention, a pending escalation, a running root workflow, dead letters; for escalations, still pending, ended after the cutoff, or an outcome awaiting delivery), a weekly histogram with a table view, top entities (top roles for escalations), and storage. The escalations table holds every app's rows, so its storage figures cover all apps while the counts are the chosen app's. Heavy plans offer smaller oldest-first steps to review one at a time. A plan freezes its cutoffs and row counts and expires after 15 minutes; editing the scope marks it stale.
+3. **Confirm**: the impact, the guardrails, optional pacing, and a typed phrase such as `DELETE 1,200 FROM durable`.
+4. **Run**: a session deletes in small batches, oldest first, and stops at the planned counts. It paces itself, pauses on replication lag, backlog growth, blocked sessions, or vacuum debt, and resumes once they clear. Pause, resume, and cancel take effect between batches. When it ends, **Schedule this** repeats its scope on a cadence.
+
+One session runs at a time across every app instance. A session whose instance stops shows as interrupted and resumes from its last committed batch.
+
+**History.** Every session, newest first, in pages with the standard pagination controls; status and kind filters and the page live in the URL (`?section=history&status=failed&page=2`), so a link lands on the same view: when, who, manual or scheduled, the scope (`Jobs > 90d · Worker > 90d`), rows deleted of planned, duration, and status. Each row opens its details in the side panel, resumes when interrupted, and offers **Run this on a cadence**.
+
+**Schedules.** A schedule repeats a scope of relative ages on a cron cadence. Times are entered in your local clock and stored as UTC cron; the dialog shows both, the next three runs, and asks for a typed phrase to save. Each run deletes at most its per-run row cap, oldest first, and the next run continues. A run that finds a session already active is recorded as skipped; a schedule turns itself off after repeated failed runs. Turning a schedule on asks for the phrase again; turning it off is immediate. Run now starts one session from the schedule.
+
+**API:** under `/api/maintenance/retention`: `GET /policy`, `GET /overview?appId=`, `POST /plans`, `GET /sessions?status=&kind=&limit=&offset=` (returns `{ sessions, total, active }`), `GET /sessions/:id`, `POST /sessions`, `POST /sessions/:id/{pause|resume|cancel}`, `GET /schedules`, `POST /schedules/preview`, `POST /schedules`, `PATCH /schedules/:id`, `DELETE /schedules/:id`, `POST /schedules/:id/run`. Events arrive on `system.maintenance.retention.{session|schedule}.<id>.<verb>`.
 
 ### Task Queues
 

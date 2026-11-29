@@ -128,6 +128,16 @@ describe('DBA routes', () => {
       expect(typeof body.jobs).toBe('number');
       expect(typeof body.streams).toBe('number');
     });
+
+    it('marks the response deprecated and names guided retention as its successor', async () => {
+      const res = await fetch(`${ctx.BASE}/dba/prune`, {
+        method: 'POST',
+        headers: authHeaders(ctx.adminToken),
+        body: JSON.stringify({ app_id: 'durable', expire: '7 days' }),
+      });
+      expect(res.headers.get('deprecation')).toBe('true');
+      expect(res.headers.get('link')).toBe('</api/maintenance/retention>; rel="successor-version"');
+    });
   });
 });
 

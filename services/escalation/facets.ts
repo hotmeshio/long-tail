@@ -129,6 +129,9 @@ export async function countByFacets(query: FacetQuery): Promise<number> {
 
 // ── Claim ────────────────────────────────────────────────────────────────────
 
+/** Claims only ever take pending rows; a caller's status filter applies to reads, never to claims. */
+const CLAIMABLE_STATUS = 'pending';
+
 /** Lock + completeness-check + claim one order inside an open transaction. */
 async function tryClaimGroup(
   client: PoolClient,
@@ -182,7 +185,7 @@ export async function claimGroups(
   const client = await pool.connect();
   try {
     const params: unknown[] = [sizeFacet];
-    const where = buildFacetWhere({ ...query, status: query.status ?? 'pending' }, params);
+    const where = buildFacetWhere({ ...query, status: CLAIMABLE_STATUS }, params);
     const groupOrder = buildGroupOrder(query.orderBy);
     const cands = await client.query(
       `SELECT origin_id FROM public.hmsh_escalations
@@ -233,7 +236,7 @@ export async function claimByFacets(
   try {
     const params: unknown[] = [];
     const where = buildFacetWhere(
-      { ...query, available: true, status: query.status ?? 'pending' },
+      { ...query, available: true, status: CLAIMABLE_STATUS },
       params,
     );
     const order = buildFacetOrder(query.orderBy);

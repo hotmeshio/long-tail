@@ -4,6 +4,8 @@ HotMesh stores execution artifacts in PostgreSQL: stream messages that carry int
 
 Maintenance is opt-in. A default configuration ships with Long Tail: pass `maintenance: true` to `start()` and it runs weekly, Sundays at 2 AM, applying five rules in sequence. A config object of your own replaces it, and the rules can be replaced at runtime through the REST API.
 
+> **Deprecated for jobs, streams and escalations.** [Guided retention](#guided-retention) replaces the `streams`, `jobs` and `escalations` rules, `POST /api/dba/prune`, `POST /api/dba/deploy`, and the MCP `prune` tool: each cleanup is reviewed, confirmed and paced, with a minimum retention per table and schedules of its own. These surfaces keep working as before; the routes answer with `Deprecation: true` and a `Link` to `/api/maintenance/retention`, and each logs one warning per process when used. The `oauth` rule is current.
+
 ## Configuration via start()
 
 `start()` registers maintenance only when its `maintenance` option asks for it:
@@ -245,3 +247,27 @@ The maintenance system runs on top of HotMesh's `Virtual.cron`, the same primiti
 4. **Disconnection.** `maintenanceRegistry.disconnect()` marks the registry disconnected, during graceful shutdown and before reconfiguration via the REST API. It does not interrupt the cron job, which other containers keep servicing.
 
 Because the cron is itself a durable workflow, the schedule survives process restarts. If the server goes down at 2 AM and comes back at 2:05 AM, the missed tick executes on reconnection.
+
+## Guided retention
+
+Guided retention deletes finished jobs (with their attribute rows), processed engine messages, processed worker messages, and ended escalations in reviewed, paced sessions. It is used from the dashboard's DB Maintenance page by superadmins and engineers, and through `/api/maintenance/retention`.
+
+**Escalations.** Ended escalations (`resolved`, `cancelled`, `expired`) for the selected app are eligible once they ended before the cutoff. Pending escalations always stay. An ended escalation whose outcome the Temporal or DBOS relay has yet to deliver (an `lt_durable_waits` row with `delivered_at` still empty) stays until the relay delivers it. Escalations are the operational audit record, so their default minimum is 90 days.
+
+**Minimum retention.** Each deployment declares, per table, how recent a completed job, processed message, or ended escalation may be and still stay out of every cleanup. It is read once at startup from the start config. Each key is optional; jobs and messages default to 30 days, escalations to 90, and 0 allows any age:
+
+```ts
+start({
+  retention: {
+    minimumRetentionDays: { jobs: 90, worker_streams: 90, engine_streams: 90, escalations: 365 },
+  },
+});
+```
+
+A review, a session start, a resume, and every scheduled run check it, and each batch's query applies it again. A scheduled run whose ages fall inside the minimum is recorded as skipped with the reason, without counting toward the failure limit. An unknown key or a value outside 0 to 3650 whole days stops startup with a message naming it.
+
+- **Plan.** A dry run freezes absolute cutoffs at the database clock, counts what would be deleted and what is kept by reason, and returns a signed plan. Cutoffs closer to now than the deployment's minimum retention are refused (see below).
+- **Session.** Typing the plan's phrase starts a deletion session. One session runs at a time across all instances. It deletes oldest first in small batches, stops at the planned counts, and pauses itself on replication lag, backlog growth, blocked sessions, or vacuum debt. Sessions can be paused, resumed, or cancelled; a session whose runner stops is marked interrupted and can be resumed from where it left off. Every session is kept in `lt_retention_sessions` as history.
+- **Schedule.** A past session can be repeated on a cron cadence, with a cap on rows per run. Each run plans afresh against the same relative ages and appears in history as a scheduled session.
+
+The service and its API are described in `services/retention/README.md`.

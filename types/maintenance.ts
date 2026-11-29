@@ -1,8 +1,16 @@
 /**
  * A single maintenance rule describing what to prune and when.
+ *
+ * Rules for 'streams', 'jobs' and 'escalations' are deprecated: guided
+ * retention (`/api/maintenance/retention`, DB Maintenance in the dashboard)
+ * reviews, confirms and paces those deletes, with minimum retention per
+ * table and schedules of its own. The 'oauth' rule is current.
  */
 export interface LTMaintenanceRule {
-  /** Which resource to target. 'oauth' is the /mcp authorization server's clients, grants, codes and refresh tokens. */
+  /**
+   * Which resource to target. 'oauth' is the /mcp authorization server's clients, grants, codes and refresh tokens.
+   * 'streams', 'jobs' and 'escalations' are deprecated in favor of guided retention.
+   */
   target: 'streams' | 'jobs' | 'escalations' | 'oauth';
   /** delete = hard-delete rows; prune = strip execution artifacts */
   action: 'delete' | 'prune';

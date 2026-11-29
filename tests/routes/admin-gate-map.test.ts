@@ -31,6 +31,7 @@ vi.mock('../../api/labels', (io) => stubApi(io as any));
 vi.mock('../../api/announcements', (io) => stubApi(io as any));
 vi.mock('../../api/maintenance', (io) => stubApi(io as any));
 vi.mock('../../api/dba', (io) => stubApi(io as any));
+vi.mock('../../api/retention', (io) => stubApi(io as any));
 vi.mock('../../api/diagnostics', (io) => stubApi(io as any));
 vi.mock('../../api/controlplane', (io) => stubApi(io as any));
 vi.mock('../../api/files', (io) => stubApi(io as any));

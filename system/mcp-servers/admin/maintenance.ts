@@ -15,6 +15,7 @@ export function registerMaintenanceTools(server: McpServer): void {
     {
       title: 'Prune Database',
       description:
+        'Deprecated: use guided retention in DB Maintenance. ' +
         'Prune expired jobs, streams, and execution artifacts. Returns ' +
         'the count of records affected by each operation.',
       inputSchema: pruneSchema,

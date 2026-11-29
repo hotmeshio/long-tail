@@ -1,18 +1,27 @@
 import { Virtual } from '@hotmeshio/hotmesh';
 
 import { getConnection } from '../../lib/db';
+import { warnDeprecatedOnce } from '../../lib/deprecation';
 import { loggerRegistry } from '../../lib/logger';
 import * as dbaService from '../dba';
 import { escalations } from '../escalation/client';
 import type { LTMaintenanceConfig, LTMaintenanceRule } from '../../types/maintenance';
 
 const CRON_TOPIC = 'lt.maintenance.prune';
+
+/** Rule targets guided retention replaces; they still run as configured. */
+export const DEPRECATED_RULE_TARGETS: ReadonlyArray<LTMaintenanceRule['target']> = ['streams', 'jobs', 'escalations'];
+export const DEPRECATED_RULE_LOG =
+  '[lt-maintenance] deprecated rule ran; use guided retention (DB Maintenance, /api/maintenance/retention)';
 const CRON_ID = 'lt-maintenance-nightly';
 
 /**
  * Translate a single maintenance rule into the appropriate dbaService.prune() call.
  */
 async function executeRule(appId: string, rule: LTMaintenanceRule): Promise<void> {
+  if (DEPRECATED_RULE_TARGETS.includes(rule.target)) {
+    warnDeprecatedOnce(`maintenance:${rule.target}`, DEPRECATED_RULE_LOG, { target: rule.target });
+  }
   switch (true) {
     // Delete stream messages
     case rule.target === 'streams' && rule.action === 'delete':

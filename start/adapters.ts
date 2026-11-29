@@ -10,6 +10,7 @@ import { SocketIOEventAdapter } from '../lib/events/socketio';
 import { CallbackEventAdapter } from '../lib/events/callback';
 import { maintenanceRegistry } from '../services/maintenance';
 import { defaultMaintenanceConfig } from '../modules/maintenance';
+import { configureRetentionMinimums } from '../services/retention/minimums';
 import { mcpRegistry } from '../services/mcp';
 import { BuiltInMcpAdapter } from '../services/mcp/adapter';
 import { escalationStrategyRegistry } from '../services/escalation-strategy';
@@ -92,6 +93,10 @@ export function registerAdapters(startConfig: LTStartConfig): void {
   // CallbackEventAdapter is registered later in start/workers.ts
   // so it can be wired to the NATS bridge before connect().
   // Do NOT register a duplicate here.
+
+  // Retention minimums: read once; omitted targets keep 30 days, a bad value fails startup.
+  const minimums = configureRetentionMinimums(startConfig.retention?.minimumRetentionDays);
+  loggerRegistry.info(`[long-tail] retention minimums (days): ${JSON.stringify(minimums)}`);
 
   // Maintenance — opt-in only. Pass `true` for defaults or a config object.
   if (startConfig.maintenance === true) {

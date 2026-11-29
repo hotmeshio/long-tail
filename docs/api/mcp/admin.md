@@ -1212,7 +1212,7 @@ The personas a user holds plus the composed role and scope map their memberships
 
 ### prune
 
-Prune expired jobs, streams, and execution artifacts from the database.
+Deprecated: use guided retention in DB Maintenance. Prune expired jobs, streams, and execution artifacts from the database.
 
 | | |
 |---|---|
