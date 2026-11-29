@@ -41,7 +41,7 @@ describe('/mcp tool gates', () => {
   it('a member sees role-scoped and reference tools only', async () => {
     const names = await toolNames(MEMBER_CAPABILITIES);
     expect(names).toEqual(expect.arrayContaining(['find_escalations', 'admin_resolve_escalation', 'invoke_workflow', 'list_users', 'read_doc']));
-    for (const hidden of ['create_user', 'add_user_role', 'remove_user_role', 'prune', 'create_persona', 'list_bot_accounts',
+    for (const hidden of ['create_user', 'add_user_role', 'remove_user_role', 'find_orphaned_signals', 'create_persona', 'list_bot_accounts',
       'deploy_yaml_workflow', 'terminate_workflow', 'store_knowledge', 'get_knowledge', 'http_request', 'write_file',
       'execute_task', 'publish_event', 'escalate_to_human']) {
       expect(names, hidden).not.toContain(hidden);
@@ -50,13 +50,14 @@ describe('/mcp tool gates', () => {
 
   it('admin, builder and role-manager capabilities follow their REST gates', async () => {
     const admin = await toolNames(ONLY('admin'));
-    expect(admin).toEqual(expect.arrayContaining(['prune', 'add_user_role', 'remove_user_role', 'upsert_workflow_config', 'diagnose_job']));
+    expect(admin).toEqual(expect.arrayContaining(['find_orphaned_signals', 'add_user_role', 'remove_user_role', 'upsert_workflow_config', 'diagnose_job']));
     expect(admin).not.toContain('create_user');
     expect(admin).not.toContain('create_persona');
 
     const builder = await toolNames(ONLY('builder'));
     expect(builder).toEqual(expect.arrayContaining(['create_user', 'list_bot_accounts', 'rollcall', 'store_knowledge', 'deploy_yaml_workflow']));
-    expect(builder).not.toContain('prune');
+    expect(builder).not.toContain('find_orphaned_signals');
+    expect(builder).not.toContain('get_retention_overview');
 
     const roleManager = await toolNames(ONLY('roleManager'));
     expect(roleManager).toEqual(expect.arrayContaining(['create_role', 'create_persona', 'list_personas', 'publish_announcement']));
@@ -114,8 +115,8 @@ describe('/mcp tool gates', () => {
     await client.connect(clientTransport);
     try {
       const listed = (await client.listTools()).tools.map((t) => t.name);
-      expect(listed).not.toContain('prune');
-      const result = await client.callTool({ name: 'prune', arguments: {} }).catch((err: Error) => ({ isError: true, err }));
+      expect(listed).not.toContain('find_orphaned_signals');
+      const result = await client.callTool({ name: 'find_orphaned_signals', arguments: {} }).catch((err: Error) => ({ isError: true, err }));
       expect((result as any).isError).toBe(true);
     } finally {
       await client.close();

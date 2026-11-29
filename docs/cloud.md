@@ -401,4 +401,4 @@ VACUUM ANALYZE durable.jobs_attributes;
 VACUUM ANALYZE durable.engine_streams;
 ```
 
-Long Tail includes a built-in maintenance cron that prunes completed workflow data. Configure it via the dashboard or API to keep table sizes manageable.
+Keep table sizes manageable with [guided retention](retention.md): review a scope on the dashboard's DB Maintenance page (or `/api/maintenance/retention`), confirm it, and let a paced session delete finished jobs, processed stream messages and ended escalations, with a minimum retention per table set in `start({ retention })`. A session can repeat on a schedule. The OAuth tables are cleaned by the `maintenance` cron set in the `start()` config (see [DB Maintenance](maintenance.md)).

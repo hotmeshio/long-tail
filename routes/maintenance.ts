@@ -1,7 +1,8 @@
 import { Router } from '../lib/http';
 
 import * as api from '../api/maintenance';
-import { requireAdmin } from '../modules/auth';
+import { sendGone } from '../lib/deprecation';
+import { DBA_GONE_MESSAGE, DBA_SUCCESSOR_PATH } from './dba';
 
 const router = Router();
 
@@ -16,18 +17,9 @@ router.get('/', (_req, res) => {
 
 /**
  * PUT /api/config/maintenance
- * Replace the maintenance configuration and restart the cron.
- * Admin-only.
- *
- * Body: { schedule: string, rules: LTMaintenanceRule[] }
+ * Retired: 410 Gone. The maintenance schedule is set in code at startup;
+ * cleanup runs through guided retention at /api/maintenance/retention.
  */
-router.put('/', requireAdmin, async (req, res) => {
-  const result = await api.updateMaintenanceConfig({
-    appId: req.body?.appId ?? req.body?.app_id,
-    schedule: req.body?.schedule,
-    rules: req.body?.rules,
-  });
-  res.status(result.status).json(result.data ?? { error: result.error });
-});
+router.put('/', (_req, res) => sendGone(res, DBA_SUCCESSOR_PATH, DBA_GONE_MESSAGE));
 
 export default router;

@@ -116,26 +116,26 @@ describe('DBA routes', () => {
       expect(res.status).toBe(401);
     });
 
-    it('returns counts shape', async () => {
+    it('is retired: 410 with a link to guided retention', async () => {
       const res = await fetch(`${ctx.BASE}/dba/prune`, {
         method: 'POST',
         headers: authHeaders(ctx.adminToken),
         body: JSON.stringify({ app_id: 'durable', expire: '7 days' }),
       });
-      expect(res.status).toBe(200);
-      const body = await res.json() as any;
-      expect(typeof body).toBe('object');
-      expect(typeof body.jobs).toBe('number');
-      expect(typeof body.streams).toBe('number');
+      expect(res.status).toBe(410);
+      expect(res.headers.get('link')).toBe('</api/maintenance/retention>; rel="successor-version"');
+      expect((await res.json() as any).successor).toBe('/api/maintenance/retention');
     });
+  });
 
-    it('marks the response deprecated and names guided retention as its successor', async () => {
-      const res = await fetch(`${ctx.BASE}/dba/prune`, {
+  describe('POST /api/dba/deploy', () => {
+    it('is retired: 410 with a link to guided retention', async () => {
+      const res = await fetch(`${ctx.BASE}/dba/deploy`, {
         method: 'POST',
         headers: authHeaders(ctx.adminToken),
-        body: JSON.stringify({ app_id: 'durable', expire: '7 days' }),
+        body: JSON.stringify({ app_id: 'durable' }),
       });
-      expect(res.headers.get('deprecation')).toBe('true');
+      expect(res.status).toBe(410);
       expect(res.headers.get('link')).toBe('</api/maintenance/retention>; rel="successor-version"');
     });
   });

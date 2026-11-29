@@ -163,7 +163,9 @@ Two things decide what a connected agent can do, and both must pass.
 **Scope decides which tools appear.** Every service-account key carries one of two scopes:
 
 - `mcp:read` — the read-only tools: listing, searching, diagnosing, stream and escalation stats, exports. Anything that only reports.
-- `mcp:full` — those, plus the tools that change state: create an escalation, claim and resolve one, invoke a workflow, update a configuration, prune the database.
+- `mcp:full` — those, plus the tools that change state: create an escalation, claim and resolve one, invoke a workflow, update a configuration.
+
+Some tools also name a **grant**: an ability a person gives an OAuth client on its own at consent, such as DB Maintenance (guided retention). Those tools answer only to a client holding the grant. See [MCP access](mcp-access.md).
 
 A deployment can also be set read-only as a whole with `mcp.exposure.readOnly` in `start()`, which exposes only read-safe tools to every key and OAuth grant whatever its scope, and can hide entire groups of tools (`allowServers`, `denyServers`). Production is the place to do this by default.
 
@@ -172,8 +174,8 @@ A deployment can also be set read-only as a whole with `mcp.exposure.readOnly` i
 | Capability | Who holds it | Tools |
 |---|---|---|
 | Caller | Any account | Escalations, tasks, workflow invocation, a run's status and execution history (for a builder, or the person who started the run or it runs as), scan codes, docs, reads of users, roles and configuration, the account's own OAuth connections |
-| Admin | Admin or superadmin | Workflow configuration, diagnostics, pruning, assigning and removing a user's roles |
-| Builder | Superadmin, or the `engineer` role | Users, bot accounts, knowledge, YAML workflows, agents, topics, MCP server connections and calling an external server's tools, control plane, workflow envelopes and state exports, terminating workflows, HTTP requests, file reads and writes, Claude Code tasks |
+| Admin | Admin or superadmin | Workflow configuration, diagnostics, assigning and removing a user's roles |
+| Builder | Superadmin, or the `engineer` role | Users, bot accounts, guided retention (with the `retention` grant), knowledge, YAML workflows, agents, topics, MCP server connections and calling an external server's tools, control plane, workflow envelopes and state exports, terminating workflows, HTTP requests, file reads and writes, Claude Code tasks |
 | Role manager | Admin, superadmin, or the `engineer` role | Roles, personas, scan rules, announcements |
 | Superadmin | Superadmin | Other users' OAuth connections, the human-queue tools workflows use to create and resolve escalations |
 
@@ -205,6 +207,8 @@ Then run `/mcp` in Claude Code and pick Authenticate. The browser opens the cons
 | Allow as me | Do anything you can do: claim, resolve, invoke and administer wherever your roles allow |
 
 Allow as me appears only when it grants more than read-only: when you can write in some role, or hold an admin tier. Either way the client acts as you, so every result is limited to your roles, and every action is recorded as you.
+
+Below the choices, a person with builder access also sees **Also allow DB Maintenance**, off by default. Checking it gives this client the `retention` grant: the guided-retention tools for reviewing and running deletion sessions. See [MCP access](mcp-access.md).
 
 Access tokens last 5 minutes; the client refreshes them silently with a refresh token that rotates on each use and lasts 30 days. Every request reads the grant: a client acts with your roles as they are now, and a disconnected app, a revoked token or a deactivated account stops working on the next request. Disconnect a client under **Connected apps** in the user menu; the same happens when the client revokes its token.
 

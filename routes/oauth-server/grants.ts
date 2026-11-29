@@ -2,16 +2,17 @@ import { Router } from '../../lib/http';
 import { requireAuth } from '../../modules/auth';
 import { getUserRoles } from '../../services/user/roles';
 import { listGrants, revokeGrant } from '../../services/auth/oauth-server';
-import { grantablePresets } from '../../services/auth/oauth-server/authorization';
+import { grantableGrants, grantablePresets } from '../../services/auth/oauth-server/authorization';
 
 const router = Router();
 
 /**
  * GET /api/oauth/presets
- * The presets the signed-in person may grant at consent.
+ * The presets and the separate grants the signed-in person may give at consent.
  */
 router.get('/presets', requireAuth, async (req, res) => {
-  res.json({ presets: grantablePresets(await getUserRoles(req.auth!.userId)) });
+  const roles = await getUserRoles(req.auth!.userId);
+  res.json({ presets: grantablePresets(roles), grants: grantableGrants(roles) });
 });
 
 /**

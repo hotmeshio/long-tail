@@ -74,7 +74,7 @@ Builder-only.
 |------|-------|---------|
 | **Routers** | `/admin/controlplane` | Active task queues, connected engines and workers, queue depth, and worker health. |
 | **Messages** | `/admin/streams` | Stream message browser for queue debugging. |
-| **DB Maintenance** | `/admin/maintenance` | Database housekeeping — vacuum, reindex, table statistics. |
+| **DB Maintenance** | `/admin/maintenance` | Guided retention: table overview, review and confirmed deletion sessions, history, and schedules. See [DB Maintenance](#db-maintenance). |
 
 ### Header
 
@@ -548,11 +548,11 @@ Credentials flow through the system via the `_scope` identity context — workfl
 
 ### Connected apps
 
-Accessible via the user menu (or at `/connected-apps`) when the OAuth server is enabled. Lists the MCP clients you connected with OAuth, the access each holds (Read-only or As me), when you connected it and when it last refreshed. **Disconnect** ends a client's access at once.
+Accessible via the user menu (or at `/connected-apps`) when the OAuth server is enabled. Lists the MCP clients you connected with OAuth, the access each holds (Read-only or As me, plus a **DB Maintenance** badge when you granted it), when you connected it and when it last refreshed. **Disconnect** ends a client's access at once.
 
 ### Consent
 
-`/oauth/consent` is where an MCP client's sign-in lands. It shows the app, your account, where the browser returns and the deployment, then offers **Allow read-only**, **Allow as me** (when it grants more than read-only) and **Deny**. Signed-out visitors sign in first and return to it. See [Connect with OAuth](mcp.md#connect-with-oauth).
+`/oauth/consent` is where an MCP client's sign-in lands. It shows the app, your account, where the browser returns and the deployment, then offers **Allow read-only**, **Allow as me** (when it grants more than read-only) and **Deny**. A person with builder access also sees **Also allow DB Maintenance**, off by default, which gives the client the guided-retention tools (see [MCP access](mcp-access.md)). Signed-out visitors sign in first and return to it. See [Connect with OAuth](mcp.md#connect-with-oauth).
 
 ## Realtime Refresh Strategy
 

@@ -169,7 +169,7 @@ const printers = await claimByFacets(
 );
 ```
 
-A claim sets `assigned_to` + `assigned_until` (default 30 minutes). Availability is a
+Both claim pending rows only, whatever status the query names; resolved, cancelled and expired rows stay as they are. A claim sets `assigned_to` + `assigned_until` (default 30 minutes). Availability is a
 query, not a flag: a row is held iff `assigned_to` is set and `assigned_until > NOW()`.
 Resolve, release, or let the claim expire to return it to the pool.
 

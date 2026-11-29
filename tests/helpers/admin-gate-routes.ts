@@ -130,7 +130,7 @@ export const GATED_ROUTES: GatedRoute[] = [
 
   // routes/maintenance.ts
   { method: 'GET', path: '/config/maintenance', gate: 'none' },
-  { method: 'PUT', path: '/config/maintenance', gate: 'admin', body: {} },
+  { method: 'PUT', path: '/config/maintenance', gate: 'none', body: {} },
 
   // routes/retention.ts
   { method: 'GET', path: '/maintenance/retention/policy', gate: 'builder' },
@@ -150,8 +150,8 @@ export const GATED_ROUTES: GatedRoute[] = [
   { method: 'POST', path: `/maintenance/retention/schedules/${ID}/run`, gate: 'builder', body: {} },
 
   // routes/dba.ts
-  { method: 'POST', path: '/dba/prune', gate: 'admin', body: {} },
-  { method: 'POST', path: '/dba/deploy', gate: 'admin', body: {} },
+  { method: 'POST', path: '/dba/prune', gate: 'none', body: {} },
+  { method: 'POST', path: '/dba/deploy', gate: 'none', body: {} },
 
   // routes/diagnostics.ts
   { method: 'GET', path: '/diagnostics/jobs/sample-workflow', gate: 'admin' },

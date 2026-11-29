@@ -1,7 +1,7 @@
 import { getToolContext } from '../../../services/iam/context';
 import * as userService from '../../../services/user';
 import { capabilityAccess } from '../../../modules/capabilities';
-import { builtinServerFor, builtinToolGate } from '../../../api/mcp/tools';
+import { builtinServerFor, builtinToolGate, builtinToolGrant } from '../../../api/mcp/tools';
 import { isUuid } from '../../../lib/uuid';
 import type { CapabilityAccess } from '../../../types';
 
@@ -38,5 +38,6 @@ export async function permittedBuiltin(
 ): Promise<string | null | undefined> {
   const builtin = await builtinServerFor(serverName);
   if (!builtin) return (await principal.access('builder')) ? null : undefined;
+  if (builtinToolGrant(builtin, toolName)) return undefined;
   return (await principal.access(builtinToolGate(builtin, toolName))) ? builtin : undefined;
 }

@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   builtinServerFor: vi.fn(),
   callBuiltinToolAs: vi.fn(async () => ({ ok: 'as-principal' })),
   callServerTool: vi.fn(async () => ({ ok: 'lt-system-path' })),
-  listMcpServers: vi.fn(async () => ({ servers: [{ name: 'long-tail-admin', tags: [], tool_manifest: [{ name: 'list_bot_accounts' }, { name: 'find_escalations' }] }] })),
+  listMcpServers: vi.fn(async () => ({ servers: [{ name: 'long-tail-admin', tags: [], tool_manifest: [{ name: 'list_bot_accounts' }, { name: 'find_escalations' }, { name: 'start_retention_session' }] }] })),
 }));
 vi.mock('../../../services/iam/context', () => ({ getToolContext: () => mocks.ctx }));
 vi.mock('../../../services/user', () => ({ getUser: vi.fn(), getUserByExternalId: mocks.getUserByExternalId }));
@@ -17,6 +17,7 @@ vi.mock('../../../modules/capabilities', () => ({ capabilityAccess: () => mocks.
 vi.mock('../../../api/mcp/tools', () => ({
   builtinServerFor: mocks.builtinServerFor,
   builtinToolGate: (_s: string, tool: string) => (tool === 'list_bot_accounts' ? 'builder' : 'caller'),
+  builtinToolGrant: (_s: string, tool: string) => (tool === 'start_retention_session' ? 'retention' : undefined),
 }));
 vi.mock('../../../services/mcp/client', () => ({ callBuiltinToolAs: mocks.callBuiltinToolAs, callServerTool: mocks.callServerTool }));
 vi.mock('../../../services/mcp/db', () => ({ listMcpServers: mocks.listMcpServers, findServersByTags: vi.fn() }));
@@ -55,6 +56,14 @@ describe('callTool for a workflow principal', () => {
     );
   });
 
+  it('never runs a tool that needs a consent grant, whatever the principal holds', async () => {
+    mocks.access.mockImplementation(async () => true);
+    const granted = { toolServerMap: new Map([['long_tail_admin__start_retention_session', 'long-tail-admin']]), yamlWorkflowMap: new Map() };
+    const result = await callTool('long_tail_admin__start_retention_session', {}, granted);
+    expect(result).toMatchObject({ error: 'start_retention_session is not available to this caller' });
+    expect(mocks.callBuiltinToolAs).not.toHaveBeenCalled();
+  });
+
   it('a workflow with no principal keeps the internal path', async () => {
     mocks.ctx = null;
     expect(await callTool('long_tail_admin__list_bot_accounts', {}, caches())).toEqual({ ok: 'lt-system-path' });
@@ -67,10 +76,10 @@ describe('loadToolsFromServers for a workflow principal', () => {
     expect(toolIds).toEqual(['long_tail_admin__find_escalations']);
   });
 
-  it('with no principal, every tool', async () => {
+  it('with no principal, every tool but those that need a consent grant', async () => {
     mocks.ctx = null;
     const { toolIds } = await loadToolsFromServers(undefined, { toolServerMap: new Map(), toolDefCache: new Map() });
-    expect(toolIds).toHaveLength(2);
+    expect(toolIds).toEqual(['long_tail_admin__list_bot_accounts', 'long_tail_admin__find_escalations']);
   });
 
   it('an external server\'s tools are a builder\'s: refused for anyone else, listed and run for a builder', async () => {

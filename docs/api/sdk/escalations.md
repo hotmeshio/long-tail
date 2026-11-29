@@ -1170,7 +1170,7 @@ const result = await lt.escalations.searchByFacets({
 
 ## claimGroups
 
-Batch-claim complete origin groups (e.g. all units of an order) in priority order over a pond, assigned to the caller. RBAC-scoped to the pond role.
+Batch-claim complete origin groups (e.g. all units of an order) in priority order over a pond, assigned to the caller. Claims pending rows only, whatever status the query names. RBAC-scoped to the pond role.
 
 ```typescript
 const result = await lt.escalations.claimGroups({
@@ -1185,7 +1185,7 @@ const result = await lt.escalations.claimGroups({
 
 ## claimByFacets
 
-Batch-claim individual rows matching a facet query (`FOR UPDATE SKIP LOCKED`), assigned to the caller. With `allOrNone`, commits only when the full `limit` is acquired. RBAC-scoped to the pond role.
+Batch-claim individual rows matching a facet query (`FOR UPDATE SKIP LOCKED`), assigned to the caller. With `allOrNone`, commits only when the full `limit` is acquired. Claims pending rows only, whatever status the query names. RBAC-scoped to the pond role.
 
 ```typescript
 const result = await lt.escalations.claimByFacets({

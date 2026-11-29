@@ -4,6 +4,7 @@ import * as mcpDbService from '../../../services/mcp/db';
 import { generateStrategySection } from './strategy-advisors';
 import type { ServerInfo } from './types';
 import { currentToolPrincipal, permittedBuiltin } from './principal-tools';
+import { builtinToolGrant } from '../../../api/mcp/tools';
 
 /**
  * Discover MCP servers, cache tool definitions, and return a lightweight
@@ -40,6 +41,7 @@ export async function loadToolsFromServers(
   for (const server of servers) {
     const manifest: any[] = [];
     for (const t of server.tool_manifest || []) {
+      if (builtinToolGrant(server.name, t.name)) continue;
       if (!principal || (await permittedBuiltin(principal, server.name, t.name)) !== undefined) manifest.push(t);
     }
     const slug = server.name.replace(/[^a-zA-Z0-9]/g, '_');

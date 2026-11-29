@@ -7,8 +7,15 @@ import type { LTReadScope, LTWriteScope, LTRoleType } from './user';
  */
 export type LTGrantPreset = 'read_only' | 'just_me';
 
+/**
+ * An ability a person grants one client on its own, beyond the preset. A
+ * tool that names a grant answers only to an OAuth client holding it.
+ */
+export type LTMcpGrant = 'retention';
+
 export interface LTGrantPolicy {
   preset: LTGrantPreset;
+  grants?: LTMcpGrant[];
 }
 
 /** One of the person's role memberships, as of issue or refresh. */

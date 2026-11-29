@@ -1,4 +1,6 @@
 import { ensureSystemBot } from '../../services/iam';
+import { grantsOf } from '../../services/auth/oauth-server';
+import type { LTMcpGrant } from '../../types';
 import type { LTApiAuth } from '../../types/sdk';
 
 /** The `extra` argument the MCP SDK passes to a tool handler. */
@@ -30,4 +32,16 @@ export function externalCaller(extra?: ToolCallExtra): LTApiAuth | undefined {
 /** The external caller, or the lt-system principal for internal calls. */
 export async function callerAuth(extra?: ToolCallExtra): Promise<LTApiAuth> {
   return externalCaller(extra) ?? systemAuth();
+}
+
+/**
+ * The `/mcp` caller whose OAuth client holds `grant`. Throws for anyone else:
+ * other credentials, and internal dispatch, which passes no caller.
+ */
+export function grantedCaller(extra: ToolCallExtra | undefined, grant: LTMcpGrant): LTApiAuth {
+  const auth = externalCaller(extra);
+  if (!auth || !grantsOf(auth).includes(grant)) {
+    throw new Error(`This tool answers only to an MCP client granted "${grant}" at consent`);
+  }
+  return auth;
 }

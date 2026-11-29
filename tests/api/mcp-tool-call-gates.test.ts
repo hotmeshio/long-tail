@@ -26,7 +26,7 @@ vi.mock('../../services/workflow-invocation', async (importOriginal) => ({
 }));
 vi.mock('../../system', () => ({
   builtinMcpServerFactories: {
-    'long-tail-admin': { config: { toolManifest: [{ name: 'list_bot_accounts', gate: 'builder' }, { name: 'find_escalations', gate: 'caller' }] } },
+    'long-tail-admin': { config: { toolManifest: [{ name: 'list_bot_accounts', gate: 'builder' }, { name: 'find_escalations', gate: 'caller' }, { name: 'start_retention_session', gate: 'builder', grant: 'retention' }] } },
     'example-server': { config: {} },
   },
 }));
@@ -127,5 +127,15 @@ describe('callMcpTool on an external server', () => {
     const result = await callMcpTool({ id: 'remote-1', toolName: 'search' }, ME);
     expect(result.status).toBe(403);
     expect(mocks.callTool).not.toHaveBeenCalled();
+  });
+});
+
+describe('callMcpTool on a tool that needs a consent grant', () => {
+  it('refuses it outright, before any capability check, for any caller', async () => {
+    mocks.access.mockResolvedValue(true);
+    const result = await callMcpTool({ id: 'long-tail-admin', toolName: 'start_retention_session' }, { ...ME, role: 'superadmin' });
+    expect(result).toEqual({ status: 403, error: 'Forbidden: start_retention_session answers only to an MCP client granted it at consent' });
+    expect(mocks.access).not.toHaveBeenCalled();
+    expect(mocks.callBuiltinToolAs).not.toHaveBeenCalled();
   });
 });

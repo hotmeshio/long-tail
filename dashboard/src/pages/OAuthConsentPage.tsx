@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { AppLogo } from '../components/common/display/AppLogo';
@@ -9,6 +9,7 @@ import {
   useConsentDecision,
   type AuthorizationRequest,
   type GrantPreset,
+  type McpGrant,
 } from '../api/oauth-server';
 
 const REQUEST_FIELDS = [
@@ -24,6 +25,13 @@ const PRESET_COPY: Record<GrantPreset, { action: string; effect: string }> = {
   just_me: {
     action: 'Allow as me',
     effect: 'Acts with your full rights: claims, resolves, invokes, and administers wherever you may.',
+  },
+};
+
+const GRANT_COPY: Record<McpGrant, { label: string; effect: string }> = {
+  retention: {
+    label: 'Also allow DB Maintenance',
+    effect: 'Review and run deletion sessions on DB Maintenance. Schedules stay in the dashboard.',
   },
 };
 
@@ -45,8 +53,9 @@ function hostOf(uri: string): string {
 
 /**
  * The OAuth consent page: an MCP client asks to act for the signed-in person.
- * The person grants read-only access or their full rights, or denies. The
- * server re-validates the request on every decision.
+ * The person grants read-only access or their full rights, or denies, and may
+ * add abilities that each need their own yes, off by default. The server
+ * re-validates the request on every decision.
  */
 export function OAuthConsentPage() {
   const { isAuthenticated, user } = useAuth();
@@ -63,10 +72,14 @@ export function OAuthConsentPage() {
   const client = useOAuthClient(isAuthenticated && request ? request.client_id : null);
   const presets = useGrantablePresets(isAuthenticated && !!request);
   const decide = useConsentDecision();
+  const [grants, setGrants] = useState<McpGrant[]>([]);
+
+  const toggleGrant = (grant: McpGrant) =>
+    setGrants((held) => (held.includes(grant) ? held.filter((g) => g !== grant) : [...held, grant]));
 
   const decideAndLeave = (preset: GrantPreset | null) => {
     if (!request) return;
-    decide.mutate({ request, preset }, { onSuccess: ({ redirect }) => window.location.assign(redirect) });
+    decide.mutate({ request, preset, grants }, { onSuccess: ({ redirect }) => window.location.assign(redirect) });
   };
 
   if (!isAuthenticated) return null;
@@ -112,6 +125,25 @@ export function OAuthConsentPage() {
                 </div>
               ))}
             </dl>
+
+            {(presets.data?.grants ?? []).length > 0 && (
+              <fieldset className="space-y-3 mb-8">
+                {(presets.data?.grants ?? []).map((grant) => (
+                  <label key={grant} className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={grants.includes(grant)}
+                      onChange={() => toggleGrant(grant)}
+                    />
+                    <span>
+                      <span className="block text-sm font-medium text-text-primary">{GRANT_COPY[grant].label}</span>
+                      <span className="block text-sm text-text-secondary">{GRANT_COPY[grant].effect}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
 
             {decide.isError && (
               <p className="text-sm text-status-error mb-4" role="alert">

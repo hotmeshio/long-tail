@@ -1,16 +1,19 @@
 # lt.dba
 
-Database administration: prune stale data and deploy workflow schemas.
+> **Deprecated.** Use [`lt.retention`](retention.md): a reviewed plan, a typed confirmation, and a paced session with a minimum retention per table. `lt.dba` still runs in process; its HTTP routes answer `410 Gone`.
+
+On-demand cleanup of the HotMesh tables in PostgreSQL, and deployment of the server-side prune function.
 
 ## prune
 
-Prune stale HotMesh data from Redis. Selectively removes completed jobs, stream entries, engine/worker streams, and search attributes.
+Delete expired rows from an app schema: completed jobs, processed stream messages, and optionally execution attributes.
 
 ```typescript
 const result = await lt.dba.prune({
+  appId: 'durable',
+  expire: '7 days',
   jobs: true,
   streams: true,
-  expire: '7 days',
   entities: ['order', 'invoice'],
 });
 ```
@@ -19,17 +22,18 @@ const result = await lt.dba.prune({
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `expire` | `string` | No | Redis TTL expression for pruned keys |
-| `jobs` | `boolean` | No | Prune completed job hashes |
-| `streams` | `boolean` | No | Prune activity streams |
-| `engineStreams` | `boolean` | No | Prune engine consumer streams |
-| `engineStreamsExpire` | `string` | No | TTL for engine stream entries |
-| `workerStreams` | `boolean` | No | Prune worker consumer streams |
-| `workerStreamsExpire` | `string` | No | TTL for worker stream entries |
-| `attributes` | `boolean` | No | Prune FT.SEARCH attributes |
+| `appId` | `string` | Yes | App schema to prune |
+| `expire` | `string` | No | PostgreSQL interval: only rows older than this |
+| `jobs` | `boolean` | No | Delete expired jobs |
+| `streams` | `boolean` | No | Delete processed stream messages |
+| `engineStreams` | `boolean` | No | Delete processed engine stream messages |
+| `engineStreamsExpire` | `string` | No | Interval for engine stream messages |
+| `workerStreams` | `boolean` | No | Delete processed worker stream messages |
+| `workerStreamsExpire` | `string` | No | Interval for worker stream messages |
+| `attributes` | `boolean` | No | Strip execution attributes from jobs |
 | `entities` | `string[]` | No | Limit pruning to these entity types |
-| `pruneTransient` | `boolean` | No | Include transient keys |
-| `keepHmark` | `boolean` | No | Preserve hmark keys |
+| `pruneTransient` | `boolean` | No | Include transient jobs (entity is null) |
+| `keepHmark` | `boolean` | No | Keep `hmark` attributes while stripping |
 
 **Returns:** `LTApiResult<PruneResult>`
 
@@ -39,13 +43,13 @@ const result = await lt.dba.prune({
 
 ## deploy
 
-Deploy (or redeploy) all HotMesh workflow schemas. Updates the Redis execution graph across all registered entities. Safe to call repeatedly.
+Deploy the server-side prune function to an app schema. Safe to call repeatedly. Guided retention needs no deployed function.
 
 ```typescript
-const result = await lt.dba.deploy();
+const result = await lt.dba.deploy('durable');
 ```
 
-**Parameters:** None
+**Parameters:** `appId: string`
 
 **Returns:** `LTApiResult<{ ok: true }>`
 

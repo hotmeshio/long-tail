@@ -166,6 +166,8 @@ API key scopes control which tools are visible:
 
 A read key cannot invoke write operations (create, update, delete, invoke workflows). Use the read key for monitoring and exploration, the full key for automation.
 
+Tools that name a grant, such as the guided-retention tools (grant `retention`), stay hidden from API keys at every scope. They answer only to an OAuth client the person granted that ability at consent. See [MCP access](../../mcp-access.md).
+
 ### Seeded Service Account
 
 Long Tail seeds an `mcp-service` account at startup with two API keys:

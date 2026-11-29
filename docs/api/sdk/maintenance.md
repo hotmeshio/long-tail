@@ -1,6 +1,6 @@
 # lt.maintenance
 
-Configure and manage the automated maintenance cron for data pruning.
+Read the automated maintenance cron configured in `start()`. Clean up jobs, streams and escalations with [`lt.retention`](retention.md).
 
 ## getConfig
 
@@ -20,7 +20,9 @@ const result = lt.maintenance.getConfig();
 
 ## updateConfig
 
-Replace the maintenance configuration and restart the cron. The schedule begins executing immediately.
+> **Deprecated.** Set the maintenance configuration in `start()`; clean up with [`lt.retention`](retention.md). Its HTTP route, `PUT /api/config/maintenance`, answers `410 Gone`.
+
+Replace this process's maintenance configuration and restart its cron. The configuration is held in memory, so other containers keep theirs and a restart returns to the `start()` configuration.
 
 ```typescript
 const result = await lt.maintenance.updateConfig({
@@ -43,7 +45,7 @@ Each `LTMaintenanceRule` has:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `target` | `'streams' \| 'jobs'` | Yes | Which resource to target |
+| `target` | `'streams' \| 'jobs' \| 'escalations' \| 'oauth'` | Yes | Which resource to target. `oauth` ages out the `/mcp` authorization server's clients, grants, codes and refresh tokens; the others are deprecated in favor of guided retention |
 | `action` | `'delete' \| 'prune'` | Yes | `delete` = hard-delete rows; `prune` = strip execution artifacts |
 | `olderThan` | `string` | Yes | Retention window, e.g. `'7 days'`, `'90 days'` |
 | `hasEntity` | `boolean` | No | When target is `jobs`: true = entity jobs, false = transient |

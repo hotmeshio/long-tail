@@ -24,6 +24,7 @@ import { capabilityAccess } from '../modules/capabilities';
 import { loggerRegistry } from '../lib/logger';
 import { createUnifiedMcpServer } from '../services/mcp/external-server';
 import { getExposureConfig } from '../services/mcp/exposure';
+import { grantsOf } from '../services/auth/oauth-server';
 
 const router = Router();
 
@@ -39,7 +40,9 @@ router.post('/', requireMcpAuth, async (req, res) => {
   try {
     const exposure = getExposureConfig();
     const callerScopes = (req.auth as any)?.scopes as string[] | undefined;
-    const server = await createUnifiedMcpServer(capabilityAccess(req.auth), exposure, callerScopes, requestedToolName(req.body));
+    const server = await createUnifiedMcpServer(
+      capabilityAccess(req.auth), exposure, callerScopes, requestedToolName(req.body), grantsOf(req.auth),
+    );
 
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined, // stateless

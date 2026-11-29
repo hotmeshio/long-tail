@@ -32,6 +32,13 @@ describe('ConnectedAppsPage', () => {
     expect(screen.getByText('As me')).toBeInTheDocument();
   });
 
+  it('shows each separate grant beside the access', () => {
+    mocks.useConnectedApps.mockReturnValue({ data: { grants: [{ ...APP, policy: { preset: 'just_me', grants: ['retention'] } }] }, isLoading: false });
+    render(<ConnectedAppsPage />, { wrapper });
+    expect(screen.getByText('As me')).toBeInTheDocument();
+    expect(screen.getByText('DB Maintenance')).toBeInTheDocument();
+  });
+
   it('says how to connect when there are none', () => {
     mocks.useConnectedApps.mockReturnValue({ data: { grants: [] }, isLoading: false });
     render(<ConnectedAppsPage />, { wrapper });

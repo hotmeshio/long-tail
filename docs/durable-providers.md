@@ -201,7 +201,7 @@ The escalation, role, identity and admin surfaces work the same on every engine.
 | `POST /api/workflows/:type/invoke` | `provider.start` with the envelope; `501` when the provider does not start workflows |
 
 These routes answer `501` with the provider's name, because they read or start HotMesh workflows:
-- `/tasks`, `/controlplane`, `/dba`, `/pipelines`, `/yaml-workflows`, `/insight`, `/workflow-sets`, `/namespaces`, `/diagnostics` and `/config/maintenance`
+- `/tasks`, `/controlplane`, `/dba`, `/pipelines`, `/yaml-workflows`, `/insight`, `/workflow-sets`, `/namespaces`, `/diagnostics`, `/config/maintenance` and `/maintenance/retention`
 - the other `/workflows` and `/workflow-states` routes
 - `/escalations/bulk-triage`
 

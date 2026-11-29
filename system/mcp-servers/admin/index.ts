@@ -12,7 +12,7 @@
  *   yaml-workflows.ts      — routes/yaml-workflows/
  *   users.ts               — routes/users.ts + routes/roles.ts
  *   personas.ts            — routes/personas.ts + persona sub-routes on routes/users.ts
- *   maintenance.ts         — routes/dba.ts
+ *   retention.ts           : routes/retention.ts (schedules excluded)
  *   agents.ts              — routes/agents.ts
  *   agent-subscriptions.ts — routes/agents.ts (subscription sub-routes)
  *   bot-accounts.ts        — routes/bot-accounts.ts
@@ -46,7 +46,7 @@ import { registerMcpServerTools } from './mcp-servers';
 import { registerYamlWorkflowTools } from './yaml-workflows';
 import { registerUserTools } from './users';
 import { registerPersonaTools } from './personas';
-import { registerMaintenanceTools } from './maintenance';
+import { registerRetentionTools } from './retention';
 import { registerAgentTools } from './agents';
 import { registerAgentSubscriptionTools } from './agent-subscriptions';
 import { registerBotAccountTools } from './bot-accounts';
@@ -102,7 +102,7 @@ export async function createAdminServer(options?: {
   if (native) registerYamlWorkflowTools(instance);
   registerUserTools(instance);
   registerPersonaTools(instance);
-  if (native) registerMaintenanceTools(instance);
+  if (native) registerRetentionTools(instance);
   registerAgentTools(instance);
   registerAgentSubscriptionTools(instance);
   registerBotAccountTools(instance);
