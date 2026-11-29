@@ -34,6 +34,21 @@ Set `"x-lt-layout": "split"` to put the form's `document` fields in a pane besid
 }
 ```
 
+Fields sharing an `x-lt-column-group` name render as one pair cell in the field half, so paired values read on one row beside the document. The group fills each row in `x-lt-order`, first field on the left, so list the left member of each pair first. The pair splits 2-up when its cell is wide enough and stacks when the field half is narrow; every other field takes the full width of the field half.
+
+```json
+{
+  "x-lt-layout": "split",
+  "x-lt-order": ["prescription", "leftSphere", "rightSphere", "notes"],
+  "properties": {
+    "prescription": { "type": "string", "x-lt-widget": "document", "x-lt-source": "file.prescription" },
+    "leftSphere":   { "type": "number", "title": "Left sphere",  "x-lt-bind": "left.sphere",  "x-lt-column-group": "eyes" },
+    "rightSphere":  { "type": "number", "title": "Right sphere", "x-lt-bind": "right.sphere", "x-lt-column-group": "eyes" },
+    "notes":        { "type": "string", "format": "textarea" }
+  }
+}
+```
+
 See [files.md](files.md).
 
 ---
@@ -81,7 +96,7 @@ Sections are ordered by the first field that carries the section name (respects 
 
 ## Nested Column Groups (`x-lt-column-group`)
 
-In a two-column layout, consecutive fields sharing an `x-lt-column-group` name render inside a single grid cell as their own two-column pair — a 2×2 arrangement. One nesting level is supported; the token is ignored when the schema layout is not `two-column`.
+In a two-column layout, consecutive fields sharing an `x-lt-column-group` name render inside a single grid cell as their own two-column pair — a 2×2 arrangement. In a split layout the same pair cell renders in the field half beside the documents (see [Split Layout](#split-layout)). One nesting level is supported; column groups apply in `two-column` and `split` layouts.
 
 ```json
 {

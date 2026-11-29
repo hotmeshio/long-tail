@@ -28,6 +28,7 @@ import { seedFleetToolsKnowledge } from './seed-fleet-tools';
 import { seedPrinterFleetRoles, seedPrinterFleetEscalations } from './seed-fleet-sim';
 import { seedAutoResolveDemoRoles, seedAutoResolveDemoEscalations } from './seed-auto-resolve-demo';
 import { seedDocumentIntakeRole } from './seed-document-intake';
+import { seedPrescriptionReviewRole } from './seed-prescription-review';
 
 // ── Seed functions ───────────────────────────────────────────────────────────
 
@@ -146,6 +147,7 @@ export async function seedExamples(client: any): Promise<void> {
   await seedLookupCascadeRole();
   await seedLookupCascadeEscalations();
   await seedDocumentIntakeRole();
+  await seedPrescriptionReviewRole();
   await seedAutoResolveDemoRoles();
   await seedPersonas();
   await seedUsers();

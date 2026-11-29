@@ -7,7 +7,7 @@
  *   schema level)
  * - `column-group` — consecutive fields sharing an `x-lt-column-group` name,
  *   rendered as an inner two-column grid inside one cell of a two-column
- *   layout (the 2×2 nesting level)
+ *   layout (the 2×2 nesting level) or in the field half of a split layout
  * - `field` — everything else, one input per cell
  */
 
@@ -49,6 +49,12 @@ export type FormCell =
   | { kind: 'column-group'; name: string; entries: FormEntry[] };
 
 const DICTIONARY = 'dictionary';
+
+/** `x-lt-layout: "split"`: documents in a pane beside the fields they verify. */
+export const SPLIT_LAYOUT = 'split';
+
+/** Layouts that honor `x-lt-column-group`. */
+const COLUMN_GROUP_LAYOUTS = new Set(['two-column', SPLIT_LAYOUT]);
 
 /** Content widgets render blocks even when readOnly; embed widgets (lists, rosters, links) do too. */
 const CONTENT_WIDGETS = new Set(['markdown', 'attachment', 'image']);
@@ -107,7 +113,7 @@ export function partitionCells(
 
     const fieldSchema = formSchema?.properties?.[key] as Record<string, unknown> | undefined;
     const groupName = fieldSchema?.['x-lt-column-group'];
-    if (layout === 'two-column' && typeof groupName === 'string' && groupName.trim()) {
+    if (COLUMN_GROUP_LAYOUTS.has(layout ?? '') && typeof groupName === 'string' && groupName.trim()) {
       if (last?.kind === 'column-group' && last.name === groupName) {
         last.entries.push(entry);
       } else {
