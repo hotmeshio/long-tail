@@ -2,9 +2,9 @@
 
 HotMesh stores execution artifacts in PostgreSQL: stream messages that carry internal signals between activities, transient job rows that track bookkeeping for individual activity invocations, and entity job rows that represent durable workflow instances. Left unmanaged, these tables grow without bound. The maintenance system provides scheduled, rule-based cleanup that runs as a durable cron workflow inside HotMesh itself.
 
-Maintenance is opt-in. A default configuration ships with Long Tail: pass `maintenance: true` to `start()` and it runs weekly, Sundays at 2 AM, applying five rules in sequence. A config object of your own replaces it, and the rules can be replaced at runtime through the REST API.
+Maintenance is opt-in. A default configuration ships with Long Tail: pass `maintenance: true` to `start()` and it runs weekly, Sundays at 2 AM, applying five rules in sequence. A config object of your own replaces it. The configuration lives in code: `GET /api/config/maintenance` reads it.
 
-> **Deprecated for jobs, streams and escalations.** [Guided retention](#guided-retention) replaces the `streams`, `jobs` and `escalations` rules, `POST /api/dba/prune`, `POST /api/dba/deploy`, and the MCP `prune` tool: each cleanup is reviewed, confirmed and paced, with a minimum retention per table and schedules of its own. These surfaces keep working as before; the routes answer with `Deprecation: true` and a `Link` to `/api/maintenance/retention`, and each logs one warning per process when used. The `oauth` rule is current.
+> **Guided retention cleans jobs, streams and escalations.** [Guided retention](#guided-retention) is the cleanup for these tables: each cleanup is reviewed, confirmed and paced, with a minimum retention per table and schedules of its own. `POST /api/dba/prune`, `POST /api/dba/deploy` and `PUT /api/config/maintenance` are retired: each answers `410 Gone` with `Link: </api/maintenance/retention>; rel="successor-version"` and a body of `{ error, successor }`. The `streams`, `jobs` and `escalations` rules and the in-process `lt.dba` and `lt.maintenance.updateConfig` calls still run and are marked deprecated. The `oauth` rule is current.
 
 ## Configuration via start()
 
@@ -172,8 +172,6 @@ The registry accepts exactly one config at a time. Calling `register()` again ov
 
 ## Runtime API
 
-The REST API allows administrators to replace the maintenance config while the server is running.
-
 ### `GET /api/config/maintenance`
 
 Returns the current configuration. `active` is `true` when a configuration is registered; `config` is `null` and `active` is `false` when none is.
@@ -191,30 +189,7 @@ Returns the current configuration. `active` is `true` when a configuration is re
 
 ### `PUT /api/config/maintenance`
 
-Admin-only (requires `requireAdmin` middleware). Accepts a full replacement config in the request body:
-
-```json
-{
-  "appId": "durable",
-  "schedule": "0 4 * * *",
-  "rules": [
-    { "target": "streams", "action": "delete", "olderThan": "3 days" },
-    { "target": "jobs", "action": "delete", "olderThan": "3 days", "hasEntity": false },
-    { "target": "jobs", "action": "prune", "olderThan": "3 days", "hasEntity": true },
-    { "target": "jobs", "action": "delete", "olderThan": "60 days", "pruned": true }
-  ]
-}
-```
-
-The endpoint performs three operations in sequence:
-
-1. **Disconnect** -- calls `maintenanceRegistry.disconnect()`.
-2. **Register** -- calls `maintenanceRegistry.register()` with the new config.
-3. **Connect** -- calls `maintenanceRegistry.connect()`, which registers this container's cron worker with the new rules.
-
-The new rules apply to the ticks this container runs. The configuration is held in memory: other containers keep the rules they started with, and a restart returns this one to its `start()` configuration. The schedule is fixed when the cron job is first created: an existing job keeps its schedule (see [How it works internally](#how-it-works-internally)).
-
-Returns the new config and `{ "restarted": true }` on success. Returns `400` if `appId`, `schedule` or `rules` is missing, and `500` if any step fails.
+Retired. Answers `410 Gone` with a `Link` to `/api/maintenance/retention`. Change the maintenance configuration in the `start()` config and redeploy; run cleanups of jobs, streams and escalations through [guided retention](#guided-retention).
 
 ## Custom schedule example
 
@@ -244,13 +219,13 @@ The maintenance system runs on top of HotMesh's `Virtual.cron`, the same primiti
 1. **Registration.** `maintenanceRegistry.register(config)` stores the config in memory. No I/O occurs.
 2. **Connection.** `maintenanceRegistry.connect()` calls `Virtual.cron()` with a fixed topic (`lt.maintenance.prune`) and a fixed cron ID (`lt-maintenance-nightly`). This registers the container's worker for the topic and starts the cron job. HotMesh persists the job in PostgreSQL, making it durable across restarts. If a job with that ID already exists, it keeps running on the schedule it was created with, and no second job starts.
 3. **Execution.** On each tick of the schedule, the worker that takes the tick runs its rules in order. Stream and job rules call `dbaService.prune()`; escalation rules call the escalation client's batched prune until the window is drained; the `oauth` rule calls the OAuth server prune. A failure in one rule is logged and does not prevent subsequent rules from running.
-4. **Disconnection.** `maintenanceRegistry.disconnect()` marks the registry disconnected, during graceful shutdown and before reconfiguration via the REST API. It does not interrupt the cron job, which other containers keep servicing.
+4. **Disconnection.** `maintenanceRegistry.disconnect()` marks the registry disconnected, during graceful shutdown and before `maintenanceRegistry.register()` replaces the config. It does not interrupt the cron job, which other containers keep servicing.
 
 Because the cron is itself a durable workflow, the schedule survives process restarts. If the server goes down at 2 AM and comes back at 2:05 AM, the missed tick executes on reconnection.
 
 ## Guided retention
 
-Guided retention deletes finished jobs (with their attribute rows), processed engine messages, processed worker messages, and ended escalations in reviewed, paced sessions. It is used from the dashboard's DB Maintenance page by superadmins and engineers, and through `/api/maintenance/retention`.
+Guided retention deletes finished jobs (with their attribute rows), processed engine messages, processed worker messages, and ended escalations in reviewed, paced sessions. Superadmins and engineers use it from the dashboard's DB Maintenance page, through `/api/maintenance/retention`, and in process through `lt.retention`. An MCP client reaches it only when the person granted it DB Maintenance at consent (see [MCP access](mcp-access.md)).
 
 **Escalations.** Ended escalations (`resolved`, `cancelled`, `expired`) for the selected app are eligible once they ended before the cutoff. Pending escalations always stay. An ended escalation whose outcome the Temporal or DBOS relay has yet to deliver (an `lt_durable_waits` row with `delivered_at` still empty) stays until the relay delivers it. Escalations are the operational audit record, so their default minimum is 90 days.
 
@@ -266,8 +241,10 @@ start({
 
 A review, a session start, a resume, and every scheduled run check it, and each batch's query applies it again. A scheduled run whose ages fall inside the minimum is recorded as skipped with the reason, without counting toward the failure limit. An unknown key or a value outside 0 to 3650 whole days stops startup with a message naming it.
 
-- **Plan.** A dry run freezes absolute cutoffs at the database clock, counts what would be deleted and what is kept by reason, and returns a signed plan. Cutoffs closer to now than the deployment's minimum retention are refused (see below).
+- **Plan.** A dry run freezes absolute cutoffs at the database clock, counts what would be deleted and what is kept by reason, and returns a signed plan. Cutoffs closer to now than the deployment's minimum retention are refused (see **Minimum retention** above).
 - **Session.** Typing the plan's phrase starts a deletion session. One session runs at a time across all instances. It deletes oldest first in small batches, stops at the planned counts, and pauses itself on replication lag, backlog growth, blocked sessions, or vacuum debt. Sessions can be paused, resumed, or cancelled; a session whose runner stops is marked interrupted and can be resumed from where it left off. Every session is kept in `lt_retention_sessions` as history.
 - **Schedule.** A past session can be repeated on a cron cadence, with a cap on rows per run. Each run plans afresh against the same relative ages and appears in history as a scheduled session.
 
-The service and its API are described in `services/retention/README.md`.
+Jobs batches take a window of the oldest jobs in scope first, then check protections on that window, so each batch reads a bounded number of rows however many jobs the table holds.
+
+The service is described in [Guided retention](retention.md); the routes in [Retention HTTP API](api/http/retention.md), the in-process calls in [Retention SDK](api/sdk/retention.md).

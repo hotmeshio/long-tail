@@ -11,7 +11,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { loggerRegistry } from '../../lib/logger';
 import { builtinMcpServerFactories } from '../../system';
 import { getDomainIndex } from '../domain';
-import type { CapabilityAccess } from '../../types';
+import type { CapabilityAccess, LTMcpGrant } from '../../types';
 import type { ExposureConfig } from './exposure';
 
 /**
@@ -110,6 +110,13 @@ async function isToolPermitted(toolName: string, serverName: string, access: Cap
   return gate !== undefined && (await access(gate));
 }
 
+/** A tool that names a grant answers only to an OAuth client holding that grant. */
+function holdsToolGrant(toolName: string, serverName: string, grants: readonly LTMcpGrant[]): boolean {
+  const manifest = builtinMcpServerFactories[serverName]?.config?.toolManifest;
+  const grant = manifest?.find((t) => t.name === toolName)?.grant;
+  return grant === undefined || grants.includes(grant);
+}
+
 function isToolAllowed(
   toolName: string,
   serverName: string,
@@ -150,6 +157,7 @@ export async function createUnifiedMcpServer(
   exposure?: ExposureConfig,
   callerScopes?: string[],
   requestedTool?: string,
+  grants: readonly LTMcpGrant[] = [],
 ): Promise<McpServer> {
   const unified = new McpServer(
     { name: 'long-tail', version: '1.0.0' },
@@ -185,6 +193,7 @@ export async function createUnifiedMcpServer(
         named.add(finalName);
 
         if (requestedTool !== undefined && finalName !== requestedTool) continue;
+        if (!holdsToolGrant(toolName, name, grants)) continue;
         if (!(await isToolPermitted(toolName, name, access))) continue;
         if (!isToolAllowed(toolName, name, exposure, callerScopes)) continue;
         registered.add(finalName);

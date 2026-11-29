@@ -4,6 +4,7 @@ import type { EscalationLookupRef } from './escalation';
 
 import type { LTAuthAdapter, LTSSOConfig } from './auth';
 import type { CapabilityGate } from './capability';
+import type { LTMcpGrant } from './oauth-server';
 import type { ScanEncoding, ScanGrantScope, ScanSchemeKind, ScanStep, ScanRuleFallback } from './scan-code';
 import type { SchemeIdentifier } from './identifiers';
 import type { LTOAuthStartConfig } from './oauth';
@@ -112,6 +113,8 @@ export interface LTToolManifestEntry {
   read_safe?: boolean;
   /** Capability an external `/mcp` caller needs. Unlabelled tools are hidden at `/mcp`. */
   gate?: CapabilityGate;
+  /** Grant the caller's OAuth client must also hold; such a tool answers to no other caller. */
+  grant?: LTMcpGrant;
 }
 export interface LTMcpServerConfig {
   description?: string;
@@ -612,7 +615,7 @@ export interface LTStartConfig {
   /**
    * Guided retention minimums (opt-in). Each target's minimum keeps rows
    * completed or processed within that many days out of every cleanup.
-   * Omitted targets keep 30 days; 0 allows any age.
+   * Omitted targets keep their defaults: 30 days, escalations 90; 0 allows any age.
    */
   retention?: LTRetentionConfig;
 

@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   auth: { isAuthenticated: true, user: { userId: 'u1', displayName: 'Ada', username: 'ada' } },
   navigate: vi.fn(),
   client: { data: { client_id: 'ltc_1', client_name: 'Claude Code', redirect_uris: [] }, isError: false, isLoading: false },
-  presets: { data: { presets: ['read_only', 'just_me'] } },
+  presets: { data: { presets: ['read_only', 'just_me'], grants: [] as string[] } },
   mutate: vi.fn(),
 }));
 
@@ -36,6 +36,7 @@ beforeEach(() => {
   mocks.auth.isAuthenticated = true;
   mocks.client.isError = false;
   mocks.presets.data.presets = ['read_only', 'just_me'];
+  mocks.presets.data.grants = [];
 });
 
 describe('OAuthConsentPage', () => {
@@ -85,5 +86,22 @@ describe('OAuthConsentPage', () => {
     mocks.client.isError = true;
     renderAt(QUERY);
     expect(screen.getAllByText('Sign-in link not valid')).toHaveLength(2);
+  });
+
+  it('offers DB Maintenance only when the server allows it, off by default', () => {
+    renderAt(QUERY);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Allow as me' }));
+    expect(mocks.mutate.mock.calls[0][0].grants).toEqual([]);
+  });
+
+  it('sends the retention grant when the person checks it', () => {
+    mocks.presets.data.grants = ['retention'];
+    renderAt(QUERY);
+    const box = screen.getByRole('checkbox', { name: /Also allow DB Maintenance/ });
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Allow as me' }));
+    expect(mocks.mutate.mock.calls[0][0]).toMatchObject({ preset: 'just_me', grants: ['retention'] });
   });
 });

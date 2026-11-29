@@ -1,6 +1,6 @@
 # Admin
 
-Unified system management: tasks, escalations, workflows, diagnostics, agents, bot accounts, control plane, pipelines, topics, users, roles, personas, scan codes, label sheets, announcements, and settings.
+Unified system management: tasks, escalations, workflows, diagnostics, guided retention, agents, bot accounts, control plane, pipelines, topics, users, roles, personas, scan codes, label sheets, announcements, and settings.
 
 | Property | Value |
 |----------|-------|
@@ -11,7 +11,7 @@ Unified system management: tasks, escalations, workflows, diagnostics, agents, b
 
 ## Access
 
-Each tool below is marked **Read-safe**. A service-account key scoped `mcp:read` can call the Read-safe tools; the rest (Read-safe: No) change state and require an `mcp:full` key, and the account's role must permit the action on the target. Each tool also declares a role gate (`caller`, `admin`, `builder`, or `roleManager`); a tool appears only to accounts that hold it. See the MCP guide's [Access](../../mcp.md#access-which-tools-and-which-records) section for the full model.
+Each tool below is marked **Read-safe**. A service-account key scoped `mcp:read` can call the Read-safe tools; the rest (Read-safe: No) change state and require an `mcp:full` key, and the account's role must permit the action on the target. Each tool also declares a role gate (`caller`, `admin`, `builder`, or `roleManager`); a tool appears only to accounts that hold it. The retention tools also name a grant, so they appear only to an OAuth client the person granted that ability at consent. See the MCP guide's [Access](../../mcp.md#access-which-tools-and-which-records) section for the full model.
 
 ## Compile Hints
 
@@ -1208,25 +1208,110 @@ The personas a user holds plus the composed role and scope map their memberships
 |-------|------|----------|-------------|
 | user_id | string | Yes | User UUID |
 
-## Maintenance
+## Retention
 
-### prune
+Guided retention for the app's tables: jobs with their attributes, engine and worker messages, and ended escalations. Every tool here has gate `builder` and grant `retention`: it appears only to an OAuth client the person granted DB Maintenance at consent, and only while the person holds builder access. Read-only grants with DB Maintenance see the Read-safe tools. See [MCP access](../../mcp-access.md). Schedules are managed on the dashboard, over [HTTP](../http/retention.md) and in the [SDK](../sdk/retention.md).
 
-Deprecated: use guided retention in DB Maintenance. Prune expired jobs, streams, and execution artifacts from the database.
+### get_retention_overview
+
+Table sizes, row counts and oldest rows for the retention targets of one app schema, plus the active deletion session.
 
 | | |
 |---|---|
-| Read-safe | No |
+| Read-safe | Yes |
+| Gate | builder |
+| Grant | retention |
 
 **Parameters:**
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| expire | string | No | Expiration threshold |
-| jobs | boolean | No | Prune jobs |
-| streams | boolean | No | Prune streams |
-| entities | string[] | No | Specific entities to prune |
-| prune_transient | boolean | No | Prune transient data |
+| app_id | string | No | App schema (default: durable) |
+
+### review_retention
+
+Dry run: count what a cleanup would delete and keep per target, then return a signed plan (valid 15 minutes) with its confirmation phrase. Deletes nothing. Each target's deployment minimum applies.
+
+| | |
+|---|---|
+| Read-safe | Yes |
+| Gate | builder |
+| Grant | retention |
+
+**Parameters:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| app_id | string | Yes | App schema to review, e.g. `durable` |
+| targets | object[] | Yes | One entry per table: `target` (`jobs`, `engine_streams`, `worker_streams`, `escalations`), `older_than` (`{ amount, unit }`, unit `hours`, `days`, `weeks` or `months`) or `before` (ISO 8601), and `include_dead_lettered` for streams |
+
+### start_retention_session
+
+Delete what a reviewed plan counted, in paced batches that stop at the planned counts. One session runs at a time.
+
+| | |
+|---|---|
+| Read-safe | No |
+| Gate | builder |
+| Grant | retention |
+
+**Parameters:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| token | string | Yes | Plan token from `review_retention` |
+| confirm | string | Yes | The plan's confirmation phrase, typed exactly |
+
+### get_retention_session
+
+One deletion session: status, progress per target, rate, guardrails and who started it.
+
+| | |
+|---|---|
+| Read-safe | Yes |
+| Gate | builder |
+| Grant | retention |
+
+**Parameters:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| id | string | Yes | Session id |
+
+### list_retention_sessions
+
+Deletion session history, newest first.
+
+| | |
+|---|---|
+| Read-safe | Yes |
+| Gate | builder |
+| Grant | retention |
+
+**Parameters:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| status | string | No | `running`, `paused`, `cancelling`, `completed`, `cancelled`, `failed`, `interrupted` or `skipped` |
+| limit | integer | No | Page size (default 25) |
+| offset | integer | No | Rows to skip |
+
+### control_retention_session
+
+Pause, resume or cancel a deletion session after its current batch. Resume continues an interrupted session from where it stopped.
+
+| | |
+|---|---|
+| Read-safe | No |
+| Gate | builder |
+| Grant | retention |
+
+**Parameters:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| id | string | Yes | Session id |
+| command | string | Yes | `pause`, `resume` or `cancel` |
 
 ## Agents
 

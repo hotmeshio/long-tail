@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useConnectedApps, useDisconnectApp, type ConnectedApp, type GrantPreset } from '../../api/oauth-server';
+import { useConnectedApps, useDisconnectApp, type ConnectedApp, type GrantPreset, type McpGrant } from '../../api/oauth-server';
 import { PageHeader } from '../../components/common/layout/PageHeader';
 import { TimeAgo } from '../../components/common/display/TimeAgo';
 import { ConfirmDeleteModal } from '../../components/common/modal/ConfirmDeleteModal';
@@ -7,6 +7,10 @@ import { ConfirmDeleteModal } from '../../components/common/modal/ConfirmDeleteM
 const ACCESS_LABEL: Record<GrantPreset, string> = {
   read_only: 'Read-only',
   just_me: 'As me',
+};
+
+const GRANT_LABEL: Record<McpGrant, string> = {
+  retention: 'DB Maintenance',
 };
 
 /**
@@ -48,6 +52,11 @@ export function ConnectedAppsPage() {
                   <span className="text-2xs px-1.5 py-0.5 bg-accent-faint rounded text-accent shrink-0">
                     {ACCESS_LABEL[app.policy.preset] ?? app.scope}
                   </span>
+                  {(app.policy.grants ?? []).map((grant) => (
+                    <span key={grant} className="text-2xs px-1.5 py-0.5 bg-status-warning/10 rounded text-status-warning shrink-0">
+                      {GRANT_LABEL[grant] ?? grant}
+                    </span>
+                  ))}
                 </div>
                 <div className="flex items-center gap-3 mt-0.5 text-xs text-text-tertiary">
                   <span>Connected <TimeAgo date={app.created_at} /></span>

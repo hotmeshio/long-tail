@@ -2,7 +2,7 @@ import type { Types } from '@hotmeshio/hotmesh';
 
 /**
  * Guided retention for the tables that grow as work completes: jobs (with
- * their attributes), engine streams, and worker streams. Every delete runs
+ * their attributes), engine and worker streams, and ended escalations. Every delete runs
  * from a signed plan produced by a dry run, after a typed confirmation, in
  * small paced batches that stop at the planned row count.
  */
@@ -70,11 +70,11 @@ export interface RetentionTargetPolicy {
  * Deployment-wide retention minimums, set once in the start config. Rows
  * completed (jobs) or processed (streams) more recently than a target's
  * minimum are never deleted by guided retention: not by a review, a
- * session, or a schedule. Each key is optional and defaults to 30 days;
- * 0 allows any age.
+ * session, or a schedule. Each key is optional: jobs and streams default to
+ * 30 days, escalations to 90; 0 allows any age.
  *
  * @example
- * start({ retention: { minimumRetentionDays: { jobs: 90, worker_streams: 90, engine_streams: 90 } } })
+ * start({ retention: { minimumRetentionDays: { jobs: 60, worker_streams: 60, engine_streams: 60, escalations: 90 } } })
  */
 export interface LTRetentionConfig {
   minimumRetentionDays?: Partial<Record<RetentionTarget, number>>;

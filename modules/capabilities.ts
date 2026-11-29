@@ -134,7 +134,7 @@ export async function mayRevokeRole(callerId: string, targetId: string, role: st
 }
 
 /** Capabilities from memberships carried by the caller's token: the same outcomes, no lookup. */
-function capabilitiesFromRoles(roles: LTGrantRole[]): CapabilitySet {
+export function capabilitiesFromRoles(roles: Pick<LTGrantRole, 'role' | 'type'>[]): CapabilitySet {
   const superadmin = roles.some((r) => r.type === 'superadmin');
   const admin = superadmin || roles.some((r) => r.type === 'admin');
   const engineer = roles.some((r) => r.role === BUILDER_ROLE);

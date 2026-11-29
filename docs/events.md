@@ -119,6 +119,8 @@ System families declare the fields they populate. Which fields exist is a functi
 | milestone | `system.milestone.{wfId}` | `milestones` (+ workflow context) |
 | agent | `system.agent.{name}.{started\|completed\|failed\|…}` | `workflowId`=agentId, `workflowName`=agentName |
 | knowledge / file | `system.knowledge.{domain}.*` / `system.file.*` | none — payload only |
+| retention session | `system.maintenance.retention.session.{id}.{started\|progress\|paused\|resumed\|completed\|cancelled\|failed\|interrupted\|skipped}` | none — `data` is the whole `RetentionSession` |
+| retention schedule | `system.maintenance.retention.schedule.{id}.{created\|updated\|deleted\|fired\|disabled}` | none — `data` is the whole `RetentionSchedule` |
 
 `status` is a **per-family vocabulary**, not one global enum: workflow `started|in_progress|running|completed|failed`; task `created|in_progress|completed|needs_intervention|failed`; escalation `pending|claimed|released|resolved|cancelled|expired`.
 
@@ -217,6 +219,8 @@ Events are published to `{subjectPrefix}.{event.type}`. Every built-in type star
 | Agent | `lt.events.system.agent.<agentName>.<action>` |
 | Knowledge | `lt.events.system.knowledge.<domain>.<action>` |
 | File | `lt.events.system.file.<action>` |
+| Retention session | `lt.events.system.maintenance.retention.session.<sessionId>.<verb>` |
+| Retention schedule | `lt.events.system.maintenance.retention.schedule.<scheduleId>.<verb>` |
 
 A role is written as one subject token: each run of characters other than letters, digits, `_` and `-` becomes `-`. Subscribe to `lt.events.system.escalation.<role>.>` for one role's escalations. The machine surface publishes under `lt.events.machine.` ([machine surface events](#machine-surface-events)).
 

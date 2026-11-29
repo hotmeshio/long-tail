@@ -453,15 +453,46 @@ export const getUserPersonasSchema = z.object({
   user_id: z.string().describe('User UUID'),
 });
 
-// ── maintenance (routes/dba.ts) ─────────────────────────────────────────────
+// ── retention (routes/retention.ts) ─────────────────────────────────────────
 
-export const pruneSchema = z.object({
-  app_id: z.string().optional().default('durable').describe('HotMesh application namespace (default: durable)'),
-  expire: z.string().optional().default('7 days').describe('Retention period (PostgreSQL interval)'),
-  jobs: z.boolean().optional().default(true).describe('Hard-delete expired jobs'),
-  streams: z.boolean().optional().default(true).describe('Hard-delete expired streams'),
-  entities: z.array(z.string()).optional().describe('Entity allowlist'),
-  prune_transient: z.boolean().optional().default(false).describe('Delete transient jobs'),
+const RETENTION_TARGETS = ['jobs', 'engine_streams', 'worker_streams', 'escalations'] as const;
+
+export const getRetentionOverviewSchema = z.object({
+  app_id: z.string().optional().describe('App schema (default: durable)'),
+});
+
+export const reviewRetentionSchema = z.object({
+  app_id: z.string().describe('App schema whose tables to review, e.g. durable'),
+  targets: z.array(z.object({
+    target: z.enum(RETENTION_TARGETS).describe('Table to clean'),
+    older_than: z.object({
+      amount: z.number().int().positive(),
+      unit: z.enum(['hours', 'days', 'weeks', 'months']),
+    }).optional().describe('Completed or processed longer ago than this'),
+    before: z.string().optional().describe('Or: completed or processed before this ISO 8601 instant'),
+    include_dead_lettered: z.boolean().optional().describe('Streams only: include dead letters (default false)'),
+  })).min(1).describe('One entry per table'),
+});
+
+export const startRetentionSessionSchema = z.object({
+  token: z.string().describe('Plan token from review_retention'),
+  confirm: z.string().describe('Confirmation phrase from review_retention, typed exactly'),
+});
+
+export const getRetentionSessionSchema = z.object({
+  id: z.string().describe('Session id'),
+});
+
+export const listRetentionSessionsSchema = z.object({
+  status: z.enum(['running', 'paused', 'cancelling', 'completed', 'cancelled', 'failed', 'interrupted', 'skipped'])
+    .optional().describe('Filter by status'),
+  limit: z.number().int().positive().optional().describe('Page size (default 25)'),
+  offset: z.number().int().min(0).optional().describe('Rows to skip'),
+});
+
+export const controlRetentionSessionSchema = z.object({
+  id: z.string().describe('Session id'),
+  command: z.enum(['pause', 'resume', 'cancel']).describe('What to do after the current batch'),
 });
 
 // ── agents (routes/agents.ts) ───────────────────────────────────────────────

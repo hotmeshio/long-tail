@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 
-import { authorizationResponseUri, withQuery } from '../../../../services/auth/oauth-server/authorization';
+import {
+  authorizationResponseUri, grantableGrants, parseGrants, withQuery,
+} from '../../../../services/auth/oauth-server/authorization';
 
 const ISSUER = 'https://api.example.com/longtail';
 const params = (uri: string) => Object.fromEntries(new URL(uri).searchParams);
@@ -25,5 +27,29 @@ describe('authorizationResponseUri', () => {
 
   it('iss is always the issuer, whatever the params name', () => {
     expect(params(authorizationResponseUri('https://client.example/cb?iss=other', ISSUER, { iss: 'spoof' })).iss).toBe(ISSUER);
+  });
+});
+
+describe('grantableGrants', () => {
+  it('offers retention to a superadmin or an engineer only', () => {
+    expect(grantableGrants([{ role: 'ops', type: 'superadmin' }])).toEqual(['retention']);
+    expect(grantableGrants([{ role: 'engineer', type: 'member' }])).toEqual(['retention']);
+    expect(grantableGrants([{ role: 'ops', type: 'admin' }])).toEqual([]);
+    expect(grantableGrants([{ role: 'reviewer', type: 'member' }])).toEqual([]);
+    expect(grantableGrants([])).toEqual([]);
+  });
+});
+
+describe('parseGrants', () => {
+  it('accepts no grants, known grants, and drops repeats', () => {
+    expect(parseGrants(undefined)).toEqual([]);
+    expect(parseGrants([])).toEqual([]);
+    expect(parseGrants(['retention', 'retention'])).toEqual(['retention']);
+  });
+
+  it('refuses unknown grants and anything that is not a list', () => {
+    expect(parseGrants(['retention', 'prune'])).toBeNull();
+    expect(parseGrants('retention')).toBeNull();
+    expect(parseGrants([1])).toBeNull();
   });
 });

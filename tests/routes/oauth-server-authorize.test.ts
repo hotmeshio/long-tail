@@ -16,6 +16,7 @@ import { setOAuthServerConfig, clearOAuthServerConfig, getOAuthServerSettings } 
 import { authorizationServerMetadata } from '../../services/auth/oauth-server/metadata';
 import { setSSOConfig, clearSSOConfig } from '../../modules/sso';
 import { exchangeAuthorizationCode } from '../../services/auth/oauth-server';
+import { addUserRole, removeUserRole } from '../../services/user/roles';
 import { REDIRECT_URI, pkcePair, createGrantFixture, removeGrantFixture } from '../helpers/oauth-server-fixtures';
 
 const STAMP = `${Date.now()}-authorize`;
@@ -136,6 +137,24 @@ describe('POST /api/oauth/authorize and /deny', () => {
   it('re-validates the request and the preset', async () => {
     expect((await post('/authorize', { ...request({ redirect_uri: 'http://127.0.0.1:1/x' }), preset: 'read_only' })).status).toBe(400);
     expect((await post('/authorize', { ...request(), preset: 'superuser' })).status).toBe(400);
+  });
+
+  it('a grant must be known and the person must hold its capability', async () => {
+    expect((await post('/authorize', { ...request(), preset: 'just_me', grants: ['prune'] })).status).toBe(400);
+    const refused = await post('/authorize', { ...request(), preset: 'just_me', grants: ['retention'] });
+    expect(refused).toMatchObject({ status: 403, body: { error_description: 'you may not grant retention' } });
+
+    await addUserRole(fixture.userId, 'engineer', 'member');
+    try {
+      const granted = await post('/authorize', { ...request(), preset: 'just_me', grants: ['retention'] });
+      const exchanged = await exchangeAuthorizationCode({
+        code: new URL(granted.body.redirect).searchParams.get('code')!, codeVerifier: pkce.verifier,
+        clientId: fixture.clientId, redirectUri: REDIRECT_URI, refreshTtlSeconds: 60,
+      });
+      expect(exchanged?.snapshot.policy).toEqual({ preset: 'just_me', grants: ['retention'] });
+    } finally {
+      await removeUserRole(fixture.userId, 'engineer');
+    }
   });
 
   it('denying returns a redirect with access_denied', async () => {

@@ -78,9 +78,10 @@ The client mirrors the REST route structure:
 | `lt.botAccounts` | `/api/bot-accounts` | `list`, `get`, `create`, `update`, `delete`, `listKeys`, `createKey` |
 | `lt.workflowSets` | `/api/workflow-sets` | `create`, `list`, `get`, `updatePlan`, `build`, `deploy` |
 | `lt.settings` | `/api/settings` | `get` |
-| `lt.dba` | `/api/dba` | `prune`, `deploy` |
+| `lt.dba` | `/api/dba` (retired, 410) | `prune`, `deploy`; deprecated, use `lt.retention` |
+| `lt.retention` | `/api/maintenance/retention` | `getPolicy`, `getOverview`, `createPlan`, `startSession`, `listSessions`, `getSession`, `commandSession`, `listSchedules`, `previewSchedule`, `createSchedule`, `updateSchedule`, `deleteSchedule`, `runSchedule` — see the [Retention SDK reference](api/sdk/retention.md) |
 | `lt.namespaces` | `/api/namespaces` | `list`, `register` |
-| `lt.maintenance` | `/api/config/maintenance` | `getConfig`, `updateConfig` |
+| `lt.maintenance` | `/api/config/maintenance` | `getConfig`; `updateConfig` is deprecated |
 
 ### Direct imports
 

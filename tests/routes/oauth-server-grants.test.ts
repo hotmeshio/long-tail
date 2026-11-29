@@ -65,8 +65,8 @@ afterAll(async () => {
 
 describe('GET /api/oauth/presets', () => {
   it('offers Just be me only to a person who can write somewhere', async () => {
-    expect(await (await api('/presets', fixture.userId)).json()).toEqual({ presets: ['read_only', 'just_me'] });
-    expect(await (await api('/presets', readOnlyUserId)).json()).toEqual({ presets: ['read_only'] });
+    expect(await (await api('/presets', fixture.userId)).json()).toEqual({ presets: ['read_only', 'just_me'], grants: [] });
+    expect(await (await api('/presets', readOnlyUserId)).json()).toEqual({ presets: ['read_only'], grants: [] });
   });
 });
 

@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 const ensureSystemBot = vi.hoisted(() => vi.fn(async () => '11111111-1111-1111-1111-111111111111'));
 vi.mock('../../../services/iam', () => ({ ensureSystemBot }));
 
-import { callerAuth, externalCaller, systemAuth } from '../../../system/mcp-servers/caller-auth';
+import { callerAuth, externalCaller, grantedCaller, systemAuth } from '../../../system/mcp-servers/caller-auth';
 
 const CALLER = { userId: '22222222-2222-4222-8222-222222222222', role: 'member' };
 
@@ -27,5 +27,15 @@ describe('caller-auth', () => {
     expect(await callerAuth()).toEqual(expected);
     expect(await systemAuth()).toEqual(expected);
     expect(ensureSystemBot).toHaveBeenCalledTimes(1);
+  });
+
+  it('grantedCaller passes only an OAuth caller whose grant holds the ability', () => {
+    const oauth = { ...CALLER, principalType: 'oauth', policy: { preset: 'just_me', grants: ['retention'] } };
+    expect(grantedCaller({ authInfo: oauth }, 'retention')).toBe(oauth);
+    const refuse = (extra?: { authInfo?: unknown }) => expect(() => grantedCaller(extra, 'retention')).toThrow(/granted "retention"/);
+    refuse();
+    refuse({ authInfo: CALLER });
+    refuse({ authInfo: { ...oauth, policy: { preset: 'just_me' } } });
+    refuse({ authInfo: { ...CALLER, principalType: 'bot', policy: { preset: 'just_me', grants: ['retention'] } } });
   });
 });

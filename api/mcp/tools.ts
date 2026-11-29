@@ -5,7 +5,7 @@ import { capabilityAccess } from '../../modules/capabilities';
 import { assertMayActAs, InvocationError } from '../../services/workflow-invocation';
 import { builtinMcpServerFactories } from '../../system';
 import { isUuid } from '../../lib/uuid';
-import type { CapabilityGate } from '../../types';
+import type { CapabilityGate, LTMcpGrant } from '../../types';
 import type { LTApiResult, LTApiAuth } from '../../types/sdk';
 
 const ROLE_TYPE_ORDER = ['superadmin', 'admin', 'member'] as const;
@@ -37,6 +37,13 @@ export function builtinToolGate(serverName: string, toolName: string): Capabilit
   const manifest = mcpClient.getBuiltinToolManifest(serverName)
     ?? builtinMcpServerFactories[serverName]?.config?.toolManifest;
   return manifest?.find((t) => t.name === toolName)?.gate ?? 'builder';
+}
+
+/** The grant a built-in tool's manifest requires; such a tool answers only at `/mcp`. */
+export function builtinToolGrant(serverName: string, toolName: string): LTMcpGrant | undefined {
+  const manifest = mcpClient.getBuiltinToolManifest(serverName)
+    ?? builtinMcpServerFactories[serverName]?.config?.toolManifest;
+  return manifest?.find((t) => t.name === toolName)?.grant;
 }
 
 /** The principal a tool call acts as: the caller, or an execute_as target the caller outranks. */
@@ -114,6 +121,9 @@ export async function callMcpTool(
     // role claim), and runs as that principal rather than as lt-system.
     const builtin = await builtinServerFor(input.id);
     if (builtin) {
+      if (builtinToolGrant(builtin, input.toolName)) {
+        return { status: 403, error: `Forbidden: ${input.toolName} answers only to an MCP client granted it at consent` };
+      }
       const permitted = await capabilityAccess({ userId: actor.userId })(builtinToolGate(builtin, input.toolName));
       if (!permitted) return { status: 403, error: `Forbidden: ${input.toolName} is not available to you` };
       const result = await mcpClient.callBuiltinToolAs(builtin, input.toolName, args, actor);

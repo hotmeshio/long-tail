@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 
 import { config } from '../../../modules/config';
 import { OAUTH_ACCESS_TOKEN_TTL_SECONDS } from '../../../modules/defaults';
-import type { AuthPayload, LTGrantPolicy, LTGrantRole, LTGrantSnapshot, LTRoleType } from '../../../types';
+import type { AuthPayload, LTGrantPolicy, LTGrantRole, LTGrantSnapshot, LTMcpGrant, LTRoleType } from '../../../types';
 import { ACCESS_TOKEN_TYPE, OAUTH_PRINCIPAL_TYPE } from './constants';
 
 /**
@@ -102,4 +102,11 @@ export function accessTokenPrincipal(claims: LTAccessTokenClaims, live: LTGrantS
     policy: live.policy,
     grantRoles: live.roles,
   };
+}
+
+/** The abilities the caller's OAuth grant holds on its own; none for any other credential. */
+export function grantsOf(auth: AuthPayload | undefined): LTMcpGrant[] {
+  if (auth?.principalType !== OAUTH_PRINCIPAL_TYPE) return [];
+  const grants = (auth.policy as LTGrantPolicy | undefined)?.grants;
+  return Array.isArray(grants) ? grants : [];
 }

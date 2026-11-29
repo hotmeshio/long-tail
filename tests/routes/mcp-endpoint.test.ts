@@ -102,10 +102,10 @@ describe('/mcp caller identity', () => {
 
   it('a hidden tool gets the same reply as an unknown one', async () => {
     const token = signToken({ userId: MEMBER, role: 'member' });
-    const hidden = await rpc(token, 'tools/call', { name: 'prune', arguments: {} });
+    const hidden = await rpc(token, 'tools/call', { name: 'find_orphaned_signals', arguments: {} });
     const unknown = await rpc(token, 'tools/call', { name: 'no_such_tool', arguments: {} });
     expect(hidden.error?.code).not.toBe(-32601);
-    expect(hidden.result?.content?.[0]?.text).toBe('MCP error -32602: Tool prune not found');
+    expect(hidden.result?.content?.[0]?.text).toBe('MCP error -32602: Tool find_orphaned_signals not found');
     expect(unknown.result?.content?.[0]?.text).toBe('MCP error -32602: Tool no_such_tool not found');
   });
 });

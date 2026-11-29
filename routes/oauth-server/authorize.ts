@@ -4,7 +4,8 @@ import { getOAuthServerSettings } from '../../modules/oauth-server';
 import { OAUTH_CODE_TTL_SECONDS } from '../../modules/defaults';
 import { getClient, issueAuthorizationCode, PRESET_SCOPE } from '../../services/auth/oauth-server';
 import {
-  authorizationResponseUri, checkAuthorizationRequest, grantablePresets, isGrantPreset, withQuery, type AuthorizationCheck,
+  authorizationResponseUri, checkAuthorizationRequest, grantableGrants, grantablePresets, isGrantPreset, parseGrants, withQuery,
+  type AuthorizationCheck,
 } from '../../services/auth/oauth-server/authorization';
 import { getUserRoles } from '../../services/user';
 
@@ -51,7 +52,9 @@ function refuseBots(req: Request, res: Response): boolean {
 /**
  * POST /api/oauth/authorize
  * The person approves. Body: the authorization request plus
- * { preset: 'read_only' | 'just_me' }. Returns { redirect } for the consent
+ * { preset: 'read_only' | 'just_me', grants?: ['retention'] }. Each grant is
+ * an ability the person holds and gives this client on its own. Returns
+ * { redirect } for the consent
  * page to navigate to, carrying the code. Only the dashboard's own bearer
  * credential approves: a host session cookie, which any same-site script
  * could send, does not.
@@ -66,13 +69,25 @@ router.post('/authorize', requireCredentialAuth, async (req, res) => {
     res.status(400).json({ error: 'invalid_request', error_description: 'preset must be read_only or just_me' });
     return;
   }
-  if (!grantablePresets(await getUserRoles(req.auth!.userId)).includes(preset)) {
+  const grants = parseGrants(req.body?.grants);
+  if (!grants) {
+    res.status(400).json({ error: 'invalid_request', error_description: 'grants must be a list of known grants' });
+    return;
+  }
+  const roles = await getUserRoles(req.auth!.userId);
+  if (!grantablePresets(roles).includes(preset)) {
     res.status(403).json({ error: 'access_denied', error_description: `you may not grant ${preset}` });
     return;
   }
+  const refused = grants.find((grant) => !grantableGrants(roles).includes(grant));
+  if (refused) {
+    res.status(403).json({ error: 'access_denied', error_description: `you may not grant ${refused}` });
+    return;
+  }
+  const policy = grants.length ? { preset, grants } : { preset };
   const { client, redirectUri, codeChallenge, state, resource } = check.request;
   const { code } = await issueAuthorizationCode({
-    userId: req.auth!.userId, clientId: client.client_id, policy: { preset }, scope: PRESET_SCOPE[preset],
+    userId: req.auth!.userId, clientId: client.client_id, policy, scope: PRESET_SCOPE[preset],
     redirectUri, codeChallenge, resource, ttlSeconds: OAUTH_CODE_TTL_SECONDS,
   });
   res.json({ redirect: authorizationResponseUri(redirectUri, settings.issuer, { code, state }) });

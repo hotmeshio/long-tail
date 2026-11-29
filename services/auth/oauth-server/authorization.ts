@@ -1,8 +1,9 @@
 import type { OAuthServerSettings } from '../../../modules/oauth-server';
 import { hasControlCharacters } from './registration';
-import type { LTGrantPreset, LTOAuthClient } from '../../../types/oauth-server';
+import type { LTGrantPreset, LTMcpGrant, LTOAuthClient } from '../../../types/oauth-server';
+import { capabilitiesFromRoles } from '../../../modules/capabilities';
 import { getClient } from './store';
-import { PRESET_SCOPE } from './constants';
+import { MCP_GRANT_GATE, MCP_GRANT_LIST, PRESET_SCOPE } from './constants';
 
 /**
  * Validation of an authorization request (RFC 6749 §4.1.1 with PKCE, RFC 7636,
@@ -84,4 +85,19 @@ export function authorizationResponseUri(redirectUri: string, issuer: string, pa
 export function grantablePresets(roles: Array<{ type: string; write_scope?: string | null }>): LTGrantPreset[] {
   const canWrite = roles.some((r) => r.type === 'admin' || r.type === 'superadmin' || (r.write_scope ?? 'all') !== 'none');
   return canWrite ? ['read_only', 'just_me'] : ['read_only'];
+}
+
+/** The abilities the person may grant one by one: each needs its capability. */
+export function grantableGrants(roles: Array<{ role: string; type: string }>): LTMcpGrant[] {
+  const held = capabilitiesFromRoles(roles as Parameters<typeof capabilitiesFromRoles>[0]);
+  return MCP_GRANT_LIST.filter((grant) => held[MCP_GRANT_GATE[grant]]);
+}
+
+/** The requested grants when every one is known; null for anything else. */
+export function parseGrants(value: unknown): LTMcpGrant[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return null;
+  const known = new Set<string>(MCP_GRANT_LIST);
+  if (!value.every((g) => typeof g === 'string' && known.has(g))) return null;
+  return [...new Set(value as LTMcpGrant[])];
 }

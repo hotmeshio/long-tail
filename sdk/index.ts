@@ -18,6 +18,7 @@ import * as workflowSetsApi from '../api/workflow-sets';
 import * as dbaApi from '../api/dba';
 import * as namespacesApi from '../api/namespaces';
 import * as maintenanceApi from '../api/maintenance';
+import * as retentionApi from '../api/retention';
 import * as filesApi from '../api/files';
 import * as knowledgeApi from '../api/knowledge';
 import * as agentsApi from '../api/agents';
@@ -26,6 +27,7 @@ import * as identifiersApi from '../api/identifiers';
 import { eventRegistry } from '../lib/events';
 import { CallbackEventAdapter } from '../lib/events/callback';
 import type { LTApiAuth, LTApiResult } from '../types/sdk';
+import type { RetentionSchedulePatch, RetentionSessionCommand } from '../types/retention';
 import type { LTEvent, LTEventType } from '../types/events';
 
 /**
@@ -348,9 +350,37 @@ export function createClient(options: LTClientOptions = {}) {
     },
 
     // ── DBA ────────────────────────────────────────────────────────────────
+    /** @deprecated Use `retention`: a reviewed, confirmed, paced cleanup. */
     dba: {
+      /** @deprecated Use `retention.createPlan` then `retention.startSession`. */
       prune: dbaApi.prune,
+      /** @deprecated Guided retention needs no deployed function. */
       deploy: dbaApi.deploy,
+    },
+
+    // ── Retention ──────────────────────────────────────────────────────────
+    retention: {
+      getPolicy: retentionApi.getRetentionPolicy,
+      getOverview: retentionApi.getRetentionOverview,
+      createPlan: bindAuth(retentionApi.createRetentionPlan, auth),
+      startSession: bindAuth(retentionApi.startRetentionSession, auth),
+      listSessions: retentionApi.listRetentionSessions,
+      getSession: retentionApi.getRetentionSession,
+      commandSession: (id: string, command: RetentionSessionCommand, callAuth?: LTApiAuth) => {
+        const resolved = callAuth ?? auth;
+        if (!resolved) return Promise.resolve({ status: 401, error: 'Auth context required' } as LTApiResult);
+        return retentionApi.commandRetentionSession(id, command, resolved);
+      },
+      listSchedules: retentionApi.listRetentionSchedules,
+      previewSchedule: retentionApi.previewRetentionSchedule,
+      createSchedule: bindAuth(retentionApi.createRetentionSchedule, auth),
+      updateSchedule: (id: string, patch: RetentionSchedulePatch, callAuth?: LTApiAuth) => {
+        const resolved = callAuth ?? auth;
+        if (!resolved) return Promise.resolve({ status: 401, error: 'Auth context required' } as LTApiResult);
+        return retentionApi.updateRetentionSchedule(id, patch, resolved);
+      },
+      deleteSchedule: bindAuth(retentionApi.deleteRetentionSchedule, auth),
+      runSchedule: bindAuth(retentionApi.runRetentionSchedule, auth),
     },
 
     // ── Namespaces ─────────────────────────────────────────────────────────
@@ -362,6 +392,7 @@ export function createClient(options: LTClientOptions = {}) {
     // ── Maintenance ────────────────────────────────────────────────────────
     maintenance: {
       getConfig: maintenanceApi.getMaintenanceConfig,
+      /** @deprecated Set the maintenance schedule in the start config; clean up with `retention`. */
       updateConfig: maintenanceApi.updateMaintenanceConfig,
     },
 

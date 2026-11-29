@@ -4,19 +4,19 @@ import type { LTApiResult } from '../types/sdk';
 /**
  * @deprecated Use guided retention (`services/retention`, `/api/maintenance/retention`).
  *
- * Prune stale HotMesh data from Redis.
+ * Prune stale HotMesh data from Postgres.
  *
  * Selectively removes completed jobs, stream entries, engine/worker
  * streams, and search attributes. Delegates to the HotMesh DBA service.
  *
- * @param input.expire — Redis TTL expression for pruned keys
+ * @param input.expire: Postgres interval for the retention window, e.g. '7 days'
  * @param input.jobs — prune completed job hashes
  * @param input.streams — prune activity streams
  * @param input.engineStreams — prune engine consumer streams
  * @param input.engineStreamsExpire — TTL for engine stream entries
  * @param input.workerStreams — prune worker consumer streams
  * @param input.workerStreamsExpire — TTL for worker stream entries
- * @param input.attributes — prune FT.SEARCH attributes
+ * @param input.attributes: strip execution artifacts from job attributes
  * @param input.entities — limit pruning to these entity types
  * @param input.pruneTransient — include transient keys
  * @param input.keepHmark — preserve hmark keys
@@ -63,7 +63,7 @@ export async function prune(input: {
  * Deploy (or redeploy) all HotMesh workflow schemas.
  *
  * Triggers a full schema deployment across all registered entities,
- * updating the Redis execution graph. Safe to call repeatedly.
+ * updating the Postgres execution graph. Safe to call repeatedly.
  *
  * @returns `{ status: 200, data: { ok: true } }`
  */

@@ -24,4 +24,5 @@ export {
   type AccessTokenTarget,
   type LTAccessTokenClaims,
 } from './access-token';
-export { MCP_SCOPES, PRESET_SCOPE, ACCESS_TOKEN_TYPE, OAUTH_PRINCIPAL_TYPE } from './constants';
+export { grantsOf } from './access-token';
+export { MCP_SCOPES, MCP_GRANTS, MCP_GRANT_LIST, PRESET_SCOPE, ACCESS_TOKEN_TYPE, OAUTH_PRINCIPAL_TYPE } from './constants';

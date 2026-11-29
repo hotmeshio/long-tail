@@ -4,6 +4,9 @@ import { apiFetch } from './client';
 /** The rights a person grants an MCP client at consent. */
 export type GrantPreset = 'read_only' | 'just_me';
 
+/** An ability a person gives one client on its own, beyond the preset. */
+export type McpGrant = 'retention';
+
 export interface OAuthClientInfo {
   client_id: string;
   client_name: string | null;
@@ -14,7 +17,7 @@ export interface ConnectedApp {
   grant_id: string;
   client_id: string;
   client_name: string | null;
-  policy: { preset: GrantPreset };
+  policy: { preset: GrantPreset; grants?: McpGrant[] };
   scope: string;
   created_at: string;
   last_used_at: string | null;
@@ -44,7 +47,7 @@ export function useOAuthClient(clientId: string | null) {
 export function useGrantablePresets(enabled: boolean) {
   return useQuery({
     queryKey: ['oauth-presets'],
-    queryFn: () => apiFetch<{ presets: GrantPreset[] }>('/oauth/presets'),
+    queryFn: () => apiFetch<{ presets: GrantPreset[]; grants?: McpGrant[] }>('/oauth/presets'),
     enabled,
   });
 }
@@ -52,10 +55,12 @@ export function useGrantablePresets(enabled: boolean) {
 /** Approve or deny; both answer with the URL to send the browser to. */
 export function useConsentDecision() {
   return useMutation({
-    mutationFn: (decision: { request: AuthorizationRequest; preset: GrantPreset | null }) =>
+    mutationFn: (decision: { request: AuthorizationRequest; preset: GrantPreset | null; grants?: McpGrant[] }) =>
       apiFetch<{ redirect: string }>(decision.preset ? '/oauth/authorize' : '/oauth/deny', {
         method: 'POST',
-        body: JSON.stringify(decision.preset ? { ...decision.request, preset: decision.preset } : decision.request),
+        body: JSON.stringify(decision.preset
+          ? { ...decision.request, preset: decision.preset, grants: decision.grants ?? [] }
+          : decision.request),
       }),
   });
 }
