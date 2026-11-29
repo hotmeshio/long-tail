@@ -147,7 +147,8 @@ Ordered as a learning path — each file adds one capability to the same form:
 | `x-lt-max-length` | field | Dynamic maximum string length — resolves a `"domain.path"` |
 | `x-lt-pattern-error` | field | Human-readable label for a `pattern` validation failure |
 | `x-lt-order` | schema | Field render sequence |
-| `x-lt-layout` | schema | `"two-column"` grid layout (form) or `"active-history"` / `"facet-table"` / `"facet-board"` (list) |
+| `x-lt-layout` | schema | `"two-column"` grid layout or `"split"` document pane (form), or `"active-history"` / `"facet-table"` / `"facet-board"` (list) |
+| `x-lt-column-group` | field | Pairs consecutive fields in one cell; applies in `two-column` and in the field half of `split` |
 | `x-lt-group-by` | schema (list) | `facet-board`: the `"domain.path"` identifying each entity |
 | `x-lt-card` | schema (list) | `facet-board`: per-entity card — `{ title, state?, fields? }`; fields accept `format: "age"` |
 | `x-lt-help` | schema | Markdown guidance for the side panel's Help view |

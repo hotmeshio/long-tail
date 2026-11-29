@@ -26,6 +26,8 @@ import * as checklistConfirmationWorkflow from './workflows/checklist-confirmati
 import * as relabelWorkflow from './workflows/relabel';
 import * as documentIntakeWorkflow from './workflows/document-intake';
 import { INTAKE_ROLE } from './workflows/document-intake/forms';
+import * as prescriptionReviewWorkflow from './workflows/prescription-review';
+import { PRESCRIPTION_ROLE } from './workflows/prescription-review/forms';
 import * as constraintFormWorkflow from './workflows/constraint-form';
 import * as parameterizedFormWorkflow from './workflows/parameterized-form';
 import { VERDICT_ROLE } from './workflows/parameterized-form/forms';
@@ -263,6 +265,17 @@ const documentIntakeConfig: LTWorkerConfig = {
   defaultRole: INTAKE_ROLE,
   envelopeSchema: {
     data: { applicationId: 'APP-1043' },
+    metadata: { source: 'dashboard' },
+  },
+};
+
+const prescriptionReviewConfig: LTWorkerConfig = {
+  description: 'Prescription review — reference example for paired values beside a document. Stores a sample signed prescription (PDF), proposes each eye\'s values with a confidence score, and parks one review on prescription-verifier: the prescription sits in the split pane, and the eight eye fields share x-lt-column-group "eyes", so each measure reads left | right on one row in the field half and stacks when it is narrow.',
+  invocable: true,
+  invocationRoles: INVOCATION_ROLES,
+  defaultRole: PRESCRIPTION_ROLE,
+  envelopeSchema: {
+    data: { orderId: 'RX-2043' },
     metadata: { source: 'dashboard' },
   },
 };
@@ -709,6 +722,7 @@ export const exampleWorkers = [
   { taskQueue: 'long-tail-examples', workflow: checklistConfirmationWorkflow.checklistConfirmation, config: checklistConfirmationConfig },
   { taskQueue: 'long-tail-examples', workflow: relabelWorkflow.relabel, config: relabelConfig },
   { taskQueue: 'long-tail-examples', workflow: documentIntakeWorkflow.documentIntake, config: documentIntakeConfig },
+  { taskQueue: 'long-tail-examples', workflow: prescriptionReviewWorkflow.prescriptionReview, config: prescriptionReviewConfig },
   { taskQueue: 'long-tail-examples', workflow: constraintFormWorkflow.constraintForm, config: constraintFormConfig },
   { taskQueue: 'long-tail-examples', workflow: parameterizedFormWorkflow.parameterizedForm, config: parameterizedFormConfig },
   { taskQueue: 'long-tail-examples', workflow: lookupCascadeWorkflow.lookupCascade, config: lookupCascadeConfig },

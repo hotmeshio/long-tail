@@ -93,7 +93,40 @@ describe('partitionCells', () => {
     expect(cells[0].kind === 'column-group' && cells[0].entries.length).toBe(2);
   });
 
-  it('ignores column groups outside two-column layout', () => {
+  it('groups a run of same-named fields in split layout and leaves the rest as fields', () => {
+    const schema = {
+      properties: {
+        doc: { 'x-lt-widget': 'document' },
+        right: { 'x-lt-column-group': 'eyes' },
+        left: { 'x-lt-column-group': 'eyes' },
+        pd: { type: 'number' },
+        notes: {},
+      },
+    };
+    const cells = partitionCells(entries({ doc: '', right: 1, left: 2, pd: 62, notes: '' }), schema, null, 'split');
+    expect(cells.map((c) => c.kind)).toEqual(['field', 'column-group', 'field', 'field']);
+    expect(cells[1].kind === 'column-group' && cells[1].entries.map(([k]) => k)).toEqual(['right', 'left']);
+  });
+
+  it('starts a new split cell when the group name changes', () => {
+    const schema = {
+      properties: {
+        a: { 'x-lt-column-group': 'one' },
+        b: { 'x-lt-column-group': 'one' },
+        c: { 'x-lt-column-group': 'two' },
+      },
+    };
+    const cells = partitionCells(entries({ a: 1, b: 2, c: 3 }), schema, null, 'split');
+    expect(cells.map((c) => c.kind === 'column-group' && c.name)).toEqual(['one', 'two']);
+  });
+
+  it('partitions a split form without column groups exactly as before', () => {
+    const schema = { properties: { doc: { 'x-lt-widget': 'document' }, a: {}, b: {} } };
+    const fields = entries({ doc: '', a: 1, b: 2 });
+    expect(partitionCells(fields, schema, null, 'split')).toEqual(partitionCells(fields, schema, null, undefined));
+  });
+
+  it('ignores column groups outside two-column and split layouts', () => {
     const schema = {
       properties: {
         left: { 'x-lt-column-group': 'qty' },

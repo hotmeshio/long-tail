@@ -108,7 +108,7 @@ export const SEED_ROLES = ['reviewer', 'engineer', 'admin', 'superadmin'];
 // Process 5 -- "Basic Echo"
 //   Minimal durable workflow -- echoes a message and reveals IAM context.
 
-export type SeedWorkflowName = 'reviewContent' | 'kitchenSink' | 'basicEcho' | 'basicSignal' | 'richForm' | 'policyDocument' | 'acmeWidget' | 'transitionChain' | 'documentIntake';
+export type SeedWorkflowName = 'reviewContent' | 'kitchenSink' | 'basicEcho' | 'basicSignal' | 'richForm' | 'policyDocument' | 'acmeWidget' | 'transitionChain' | 'documentIntake' | 'prescriptionReview';
 
 export const SEED_ENVELOPES: Array<{
   workflowName: SeedWorkflowName;
@@ -324,6 +324,17 @@ export const SEED_ENVELOPES: Array<{
     envelope: {
       data: { applicationId: 'APP-1042' },
       metadata: { source: 'seed', process: 'document-intake' },
+    },
+  },
+  // -- Process 11: Prescription Review
+  //   Left and right eye values pair on one row beside the signed prescription.
+  {
+    label: 'Process 11 — Prescription Review',
+    workflowName: 'prescriptionReview',
+    taskQueue: 'long-tail-examples',
+    envelope: {
+      data: { orderId: 'RX-2042' },
+      metadata: { source: 'seed', process: 'prescription-review' },
     },
   },
 ];

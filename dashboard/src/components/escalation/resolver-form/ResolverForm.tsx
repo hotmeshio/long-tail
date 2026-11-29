@@ -14,10 +14,7 @@ import { formatReviewValue } from './review-value';
 import { SectionGroup } from './SectionGroup';
 import { DocumentPaneContext, DocumentLocatorContext, createDocumentLocator } from './document-pane';
 import { ListReviewProvider } from './list/list-review';
-import { type FormEntry, type JsonValue } from './form-cells';
-
-/** `x-lt-layout: "split"`: documents in a pane beside the fields they verify. */
-export const SPLIT_LAYOUT = 'split';
+import { SPLIT_LAYOUT, type FormEntry, type JsonValue } from './form-cells';
 
 /** Clicks inside a live region of a locked form stay there, not on the claim nudge. */
 const keepClick = (e: MouseEvent) => e.stopPropagation();
@@ -192,7 +189,7 @@ export function ResolverForm({ value, onChange, disabled, submitAttempted, escal
           name={group.name}
           entries={group.entries}
           formSchema={formSchema}
-          layout={isSplit ? undefined : layout}
+          layout={layout}
           renderField={renderField}
         />
       ))}
