@@ -4,6 +4,8 @@ import type { PruneOptions, PruneResult } from '@hotmeshio/hotmesh/build/types/d
 import { getConnection } from '../lib/db';
 
 /**
+ * @deprecated Guided retention (`services/retention`) needs no deployed function.
+ *
  * Deploy the server-side prune() Postgres function and run
  * any schema migrations (e.g. adding the `pruned_at` column).
  * Idempotent — safe to call on every startup.
@@ -13,6 +15,9 @@ export async function deploy(appId: string): Promise<void> {
 }
 
 /**
+ * @deprecated Use guided retention (`services/retention`): a reviewed, confirmed,
+ * paced session with minimum retention per table.
+ *
  * Prune expired jobs, streams, and/or execution artifacts.
  *
  * - `appId` — HotMesh application namespace (required)

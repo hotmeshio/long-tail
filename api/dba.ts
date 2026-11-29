@@ -2,6 +2,8 @@ import * as dbaService from '../services/dba';
 import type { LTApiResult } from '../types/sdk';
 
 /**
+ * @deprecated Use guided retention (`services/retention`, `/api/maintenance/retention`).
+ *
  * Prune stale HotMesh data from Redis.
  *
  * Selectively removes completed jobs, stream entries, engine/worker
@@ -56,6 +58,8 @@ export async function prune(input: {
 }
 
 /**
+ * @deprecated Guided retention needs no deployed prune function.
+ *
  * Deploy (or redeploy) all HotMesh workflow schemas.
  *
  * Triggers a full schema deployment across all registered entities,

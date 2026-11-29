@@ -132,6 +132,23 @@ export const GATED_ROUTES: GatedRoute[] = [
   { method: 'GET', path: '/config/maintenance', gate: 'none' },
   { method: 'PUT', path: '/config/maintenance', gate: 'admin', body: {} },
 
+  // routes/retention.ts
+  { method: 'GET', path: '/maintenance/retention/policy', gate: 'builder' },
+  { method: 'POST', path: '/maintenance/retention/plans', gate: 'builder', body: {} },
+  { method: 'GET', path: '/maintenance/retention/overview', gate: 'builder' },
+  { method: 'GET', path: '/maintenance/retention/sessions', gate: 'builder' },
+  { method: 'POST', path: '/maintenance/retention/sessions', gate: 'builder', body: {} },
+  { method: 'GET', path: `/maintenance/retention/sessions/${ID}`, gate: 'builder' },
+  { method: 'POST', path: `/maintenance/retention/sessions/${ID}/pause`, gate: 'builder', body: {} },
+  { method: 'POST', path: `/maintenance/retention/sessions/${ID}/resume`, gate: 'builder', body: {} },
+  { method: 'POST', path: `/maintenance/retention/sessions/${ID}/cancel`, gate: 'builder', body: {} },
+  { method: 'GET', path: '/maintenance/retention/schedules', gate: 'builder' },
+  { method: 'POST', path: '/maintenance/retention/schedules/preview', gate: 'builder', body: {} },
+  { method: 'POST', path: '/maintenance/retention/schedules', gate: 'builder', body: {} },
+  { method: 'PATCH', path: `/maintenance/retention/schedules/${ID}`, gate: 'builder', body: {} },
+  { method: 'DELETE', path: `/maintenance/retention/schedules/${ID}`, gate: 'builder' },
+  { method: 'POST', path: `/maintenance/retention/schedules/${ID}/run`, gate: 'builder', body: {} },
+
   // routes/dba.ts
   { method: 'POST', path: '/dba/prune', gate: 'admin', body: {} },
   { method: 'POST', path: '/dba/deploy', gate: 'admin', body: {} },

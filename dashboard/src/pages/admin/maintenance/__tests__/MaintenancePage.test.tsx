@@ -1,189 +1,99 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { OVERVIEW, POLICY, SESSION } from '../retention/__tests__/fixtures';
 
-// ── Mocks ───────────────────────────────────────────────────────────────────
+let overview = OVERVIEW;
+const overviewApps: Array<string | null> = [];
 
-const mockMutate = vi.fn();
-const mockUseMaintenanceConfig = vi.fn();
-
-vi.mock('../../../../api/maintenance', () => ({
-  usePrune: () => ({
-    mutate: mockMutate,
-    isPending: false,
-    error: null,
-  }),
-  useMaintenanceConfig: (...args: unknown[]) => mockUseMaintenanceConfig(...args),
-  useUpdateMaintenanceConfig: () => ({
-    mutate: vi.fn(),
-    isPending: false,
-    error: null,
-  }),
-}));
-
-const DEFAULT_CONFIG = {
-  data: {
-    config: {
-      schedule: '0 2 * * *',
-      rules: [
-        { target: 'streams', action: 'delete', olderThan: '1 day' },
-        { target: 'jobs', action: 'delete', olderThan: '30 days', pruned: true },
-      ],
-    },
-    active: true,
+vi.mock('../../../../api/retention', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useRetentionPolicy: () => ({ data: POLICY, isLoading: false, error: null }),
+  useRetentionOverview: (appId: string | null) => {
+    overviewApps.push(appId);
+    return { data: overview };
   },
-  isLoading: false,
-};
-
-// ── Helpers ─────────────────────────────────────────────────────────────────
-
-function renderPage() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/admin/maintenance']}>
-        <MaintenancePage />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-}
+  useRetentionEvents: () => undefined,
+}));
+vi.mock('../retention/cleanup/CleanupWizard', () => ({ CleanupWizard: () => <div>Cleanup wizard</div> }));
+vi.mock('../retention/history/HistorySection', () => ({ HistorySection: () => <div>History list</div> }));
+vi.mock('../retention/schedules/SchedulesSection', () => ({ SchedulesSection: () => <div>Schedules list</div> }));
 
 import { MaintenancePage } from '../MaintenancePage';
 
-// ── Tests ───────────────────────────────────────────────────────────────────
+function Search() {
+  return <span data-testid="search">{useLocation().search}</span>;
+}
+
+function renderPage(entry = '/admin/maintenance') {
+  return render(
+    <MemoryRouter initialEntries={[entry]}>
+      <MaintenancePage />
+      <Search />
+    </MemoryRouter>,
+  );
+}
 
 describe('MaintenancePage', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseMaintenanceConfig.mockReturnValue(DEFAULT_CONFIG);
+    overview = OVERVIEW;
   });
 
-  it('renders the page header', () => {
+  it('renders the header and the retention hub, with no legacy screens', () => {
     renderPage();
     expect(screen.getByText('DB Maintenance')).toBeInTheDocument();
+    expect(screen.queryByText('Prune Now')).not.toBeInTheDocument();
+    expect(screen.queryByText('Schedule')).not.toBeInTheDocument();
+    expect(screen.getByText('Cleanup wizard')).toBeInTheDocument();
   });
 
-  it('renders the mode toggle with both options', () => {
+  it('keeps the overview in view: sizes, oldest rows, session and schedules', () => {
     renderPage();
-    expect(screen.getAllByText('Prune Now').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Schedule').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('region', { name: 'Table overview' })).toBeInTheDocument();
+    expect(screen.getByText(/325K attributes/)).toBeInTheDocument();
+    expect(screen.getByText(/Idle/)).toBeInTheDocument();
+    expect(screen.getByText('1 of 1 schedules on')).toBeInTheDocument();
   });
 
-  it('renders the info callout', () => {
+  it('switches sections through the URL', () => {
     renderPage();
-    expect(screen.getByText(/Workflow data grows as jobs complete/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /History/ }));
+    expect(screen.getByText('History list')).toBeInTheDocument();
+    expect(screen.getByTestId('search')).toHaveTextContent('section=history');
+    fireEvent.click(screen.getByRole('tab', { name: /Schedules/ }));
+    expect(screen.getByText('Schedules list')).toBeInTheDocument();
   });
 
-  it('defaults to Schedule mode and shows schedule section', () => {
+  it('puts the app picker before the overview it controls', () => {
     renderPage();
-    expect(screen.getByPlaceholderText('0 2 * * *')).toBeInTheDocument();
-    expect(screen.getByText('Active')).toBeInTheDocument();
+    const picker = screen.getByLabelText('App schema');
+    const overviewRegion = screen.getByRole('region', { name: 'Table overview' });
+    expect(picker.compareDocumentPosition(overviewRegion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(picker).toHaveValue(POLICY.defaultAppId);
   });
 
-  it('switches to Prune Now mode when clicked', () => {
+  it('switches the app through the URL and reads that app', () => {
     renderPage();
-    fireEvent.click(screen.getByText('Prune Now'));
-    const pruneButtons = screen.getAllByText('Prune Now');
-    expect(pruneButtons.length).toBeGreaterThanOrEqual(2);
+    const other = POLICY.apps.find((a) => a.schema !== POLICY.defaultAppId)!.schema;
+    fireEvent.change(screen.getByLabelText('App schema'), { target: { value: other } });
+    expect(screen.getByTestId('search')).toHaveTextContent(`app=${other}`);
+    expect(overviewApps[overviewApps.length - 1]).toBe(other);
   });
 
-  it('renders Stream Messages section', () => {
-    renderPage();
-    expect(screen.getByText('Stream Messages')).toBeInTheDocument();
-    expect(screen.getByText('Engine messages')).toBeInTheDocument();
-    expect(screen.getByText('Worker messages')).toBeInTheDocument();
+  it('falls back to the default app for an unknown app in the URL', () => {
+    renderPage('/admin/maintenance?app=nope');
+    expect(screen.getByLabelText('App schema')).toHaveValue(POLICY.defaultAppId);
   });
 
-  it('renders Completed Workflows section with radio options', () => {
-    renderPage();
-    expect(screen.getByText('Completed Workflows')).toBeInTheDocument();
-    expect(screen.getByText('Keep as-is')).toBeInTheDocument();
-    expect(screen.getByText('Reduce completed workflows')).toBeInTheDocument();
-    expect(screen.getByText('Delete completed workflows')).toBeInTheDocument();
+  it('lands on the section named in the URL', () => {
+    renderPage('/admin/maintenance?section=schedules');
+    expect(screen.getByText('Schedules list')).toBeInTheDocument();
   });
 
-  it('renders cron preset pills in Schedule mode', () => {
-    renderPage();
-    expect(screen.getAllByText('Daily at 2 AM').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Weekly (Sun 2 AM)').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Monthly (1st at 2 AM)').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Every 6 hours').length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('renders the Save Schedule button in Schedule mode', () => {
-    renderPage();
-    expect(screen.getByText('Save Schedule')).toBeInTheDocument();
-  });
-
-  it('renders the How It Works callout in Schedule mode', () => {
-    renderPage();
-    expect(screen.getByText('How It Works')).toBeInTheDocument();
-    expect(screen.getByText(/Rules execute sequentially/)).toBeInTheDocument();
-  });
-});
-
-describe('MaintenancePage - Prune mode', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseMaintenanceConfig.mockReturnValue(DEFAULT_CONFIG);
-  });
-
-  function renderPruneMode() {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/admin/maintenance']}>
-          <MaintenancePage />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-    fireEvent.click(screen.getByText('Prune Now'));
-  }
-
-  it('shows the destructive warning text', () => {
-    renderPruneMode();
-    expect(screen.getByText(/permanently deletes data/)).toBeInTheDocument();
-  });
-
-  it('opens confirm modal when Prune Now button is clicked', () => {
-    renderPruneMode();
-    const actionButtons = screen.getAllByText('Prune Now');
-    const actionButton = actionButtons[actionButtons.length - 1];
-    fireEvent.click(actionButton);
-    expect(screen.getAllByText('Confirm Prune').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/This will permanently delete data/)).toBeInTheDocument();
-  });
-
-  it('shows cancel button in confirm modal', () => {
-    renderPruneMode();
-    const actionButtons = screen.getAllByText('Prune Now');
-    fireEvent.click(actionButtons[actionButtons.length - 1]);
-    expect(screen.getByText('Cancel')).toBeInTheDocument();
-  });
-
-  it('closes confirm modal on Cancel', () => {
-    renderPruneMode();
-    const actionButtons = screen.getAllByText('Prune Now');
-    fireEvent.click(actionButtons[actionButtons.length - 1]);
-    fireEvent.click(screen.getByText('Cancel'));
-    expect(screen.queryByText('Confirm Prune')).not.toBeInTheDocument();
-  });
-});
-
-describe('MaintenancePage - Schedule loading state', () => {
-  it('renders loading skeleton when config is loading', () => {
-    mockUseMaintenanceConfig.mockReturnValue({ data: undefined, isLoading: true });
-
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const { container } = render(
-      <QueryClientProvider client={qc}>
-        <MemoryRouter>
-          <MaintenancePage />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-
-    expect(container.querySelector('.animate-pulse')).toBeInTheDocument();
+  it('links the live session in the overview back to the cleanup view', () => {
+    overview = { ...OVERVIEW, active: SESSION };
+    renderPage('/admin/maintenance?section=history');
+    fireEvent.click(screen.getByRole('button', { name: /50% running/ }));
+    expect(screen.getByTestId('search')).toHaveTextContent('section=cleanup');
   });
 });

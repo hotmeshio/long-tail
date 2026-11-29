@@ -11,6 +11,7 @@ import { withMachineRoles } from '../services/machines/roles';
 import { syncDeclaredLines, watchLineRegistry } from '../services/machines/registry-sync';
 import { maintenanceRegistry } from '../services/maintenance';
 import { cronRegistry } from '../services/cron';
+import { disconnectRetention } from '../services/retention';
 import { mcpRegistry } from '../services/mcp';
 import { escalationStrategyRegistry } from '../services/escalation-strategy';
 
@@ -135,6 +136,7 @@ export async function start(startConfig: LTStartConfig): Promise<LTInstance> {
     if (maintenanceRegistry.hasConfig) {
       await maintenanceRegistry.disconnect();
     }
+    await disconnectRetention();
     if (eventRegistry.hasAdapters) {
       await eventRegistry.disconnect();
     }

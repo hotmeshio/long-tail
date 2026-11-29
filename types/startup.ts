@@ -17,6 +17,7 @@ import type { LineDef } from './machines';
 import type { LineCodec } from '../lib/machines/protocol/codec';
 import type { HandoffRowAdapter } from '../services/machines/rows';
 import type { LTMaintenanceConfig } from './maintenance';
+import type { LTRetentionConfig } from './retention';
 import type { LTMcpAdapter } from './mcp';
 import type { LTEscalationStrategy } from './escalation-strategy';
 import type { LTDurableConfig } from './durable-provider';
@@ -607,6 +608,13 @@ export interface LTStartConfig {
    * - `LTMaintenanceConfig` → custom schedule and rules
    */
   maintenance?: LTMaintenanceConfig | boolean;
+
+  /**
+   * Guided retention minimums (opt-in). Each target's minimum keeps rows
+   * completed or processed within that many days out of every cleanup.
+   * Omitted targets keep 30 days; 0 allows any age.
+   */
+  retention?: LTRetentionConfig;
 
   /**
    * Escalation strategy. Controls what happens when a resolver submits.

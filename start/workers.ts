@@ -11,6 +11,7 @@ import { telemetryRegistry } from '../lib/telemetry';
 import { eventRegistry } from '../lib/events';
 import { maintenanceRegistry } from '../services/maintenance';
 import { cronRegistry } from '../services/cron';
+import { connectRetention } from '../services/retention';
 import { mcpRegistry } from '../services/mcp';
 import * as yamlWorkflowWorkers from '../services/yaml-workflow/workers';
 import { migrate } from '../lib/db/migrate';
@@ -312,6 +313,13 @@ export async function startWorkers(
     // Start workflow cron schedules (skip in readonly/API mode)
     if (!isReadonly) {
       await cronRegistry.connect();
+    }
+
+    // Retention: settle orphaned sessions and arm retention schedules (skip in readonly/API mode)
+    if (!isReadonly) {
+      await connectRetention().catch((err) => {
+        loggerRegistry.error(`[long-tail] retention schedules not armed: ${err?.message}`);
+      });
     }
 
     // Connect MCP adapter
