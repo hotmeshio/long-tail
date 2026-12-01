@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
 import { machineRoleConfigs, withMachineRoles } from '../../../services/machines/roles';
+import { orderRolesByParent } from '../../../services/role/apply-order';
 
 describe('machine line roles', () => {
   it('chains the station roles in route order into exit, with the operator beside them', () => {
@@ -23,5 +24,14 @@ describe('machine line roles', () => {
     expect(merged.filter((r) => r.role === 'line-exit')).toEqual(host);
     expect(merged.map((r) => r.role).filter((r) => r === 'line-bond')).toHaveLength(1);
     expect(merged).toHaveLength(6);
+  });
+
+  it('apply in an order where each role exists before a role that names it', () => {
+    const ordered = orderRolesByParent(withMachineRoles([], [DEFAULT_LINE])).map((r) => r.role);
+    for (const cfg of machineRoleConfigs(DEFAULT_LINE)) {
+      for (const named of [cfg.parent_role, ...(cfg.upstream_roles ?? [])].filter(Boolean) as string[]) {
+        expect(ordered.indexOf(named), `${named} before ${cfg.role}`).toBeLessThan(ordered.indexOf(cfg.role));
+      }
+    }
   });
 });

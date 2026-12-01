@@ -22,6 +22,22 @@ describe('orderRolesByParent', () => {
     expect(() => orderRolesByParent([{ role: 'self', parent_role: 'self' }])).toThrow(/self → self/);
   });
 
+  it('applies the roles a role names as upstream or as escalation targets before it', () => {
+    const roles = [
+      { role: 'line-print' },
+      { role: 'print-unload', parent_role: 'line-print', upstream_roles: ['print-servicing'] },
+      { role: 'print-servicing' },
+      { role: 'intake', escalation_targets: ['lead'] },
+      { role: 'lead' },
+    ];
+    expect(names(orderRolesByParent(roles))).toEqual(['line-print', 'print-servicing', 'print-unload', 'lead', 'intake']);
+  });
+
+  it('applies a cycle through upstream roles without refusing it', () => {
+    const roles = [{ role: 'a', upstream_roles: ['b'] }, { role: 'b', upstream_roles: ['a'] }];
+    expect(names(orderRolesByParent(roles))).toEqual(['b', 'a']);
+  });
+
   it('applies each role once', () => {
     const roles = [{ role: 'child', parent_role: 'mid' }, { role: 'mid', parent_role: 'root' }, { role: 'root' }, { role: 'other', parent_role: 'root' }];
     expect(names(orderRolesByParent(roles))).toEqual(['root', 'mid', 'child', 'other']);
