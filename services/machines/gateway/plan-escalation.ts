@@ -26,6 +26,7 @@ import { DISPATCH_STATE, ROW_END, type GatewayState, type HandoffRow } from './s
 import { standardRows, type HandoffRowAdapter } from '../rows';
 import { planRegistrationRow, reachable } from './registration';
 import { planWatchRow } from './watch';
+import { watchHandoff } from './watch/handoff-watch';
 
 const VERB = { CREATED: 'created', CLAIMED: 'claimed', UPDATED: 'updated', RESOLVED: 'resolved', CANCELLED: 'cancelled', EXPIRED: 'expired' } as const;
 
@@ -175,28 +176,30 @@ function planHandoff(state: GatewayState, line: LineDef, event: EscalationEvent,
     if (state.isClosed(id) || !facets) return [];
     state.index(handoffRow(id, event.role, facets, event.data));
     const row = state.get(id)!;
+    const watched = onLine(line, row.toMachine) ? watchHandoff(state, row, event.data?.metadata) : [];
     // The units now wait on the sender as this row's sender job, when the sender holds them under it.
     if (row.fromMachine) for (const u of row.units) if (heldUnder(state, row.fromMachine, u.unitId, row.senderJobId)) state.letGo(row.fromMachine, u.unitId);
-    if (!onLine(line, row.toMachine) || row.dispatch !== DISPATCH_STATE.NONE) return [];
+    if (!onLine(line, row.toMachine) || row.dispatch !== DISPATCH_STATE.NONE) return watched;
     // Read back already claimed: the machine accepted it before this gateway started.
     if (event.data?.assigned_to) {
       row.dispatch = DISPATCH_STATE.ACCEPTED;
-      return [];
+      return watched;
     }
     // A machine paced by ready asks for its job, so the job goes on creation, on any line.
     if (state.dispatchOnArrival && !state.readyPaced.has(row.toMachine!)) {
       const refused = refuseUnfit(state, line, row);
-      if (refused.length) return refused;
+      if (refused.length) return [...watched, ...refused];
       row.dispatch = DISPATCH_STATE.ARRIVING;
-      return arrivedAlready(state, row, dispatchTtlMs);
+      return [...watched, ...arrivedAlready(state, row, dispatchTtlMs)];
     }
     const refused = !!softwareRefusal(state, line, row.toMachine) || !!jobRefusal(state, row);
     if (state.holdDispatch || (!refused && (!hasRoom(state, line, row) || !reachable(state, line, row.toMachine)))) {
       row.dispatch = DISPATCH_STATE.WAITING;
-      return [];
+      return watched;
     }
-    return admit(state, line, row, dispatchTtlMs);
+    return [...watched, ...admit(state, line, row, dispatchTtlMs)];
   }
+  if (event.verb === VERB.CANCELLED || event.verb === VERB.EXPIRED || event.verb === VERB.RESOLVED) state.watches.end(id);
   if (event.verb === VERB.CANCELLED || event.verb === VERB.EXPIRED) {
     const row = state.close(id, event.verb === VERB.CANCELLED ? ROW_END.CANCELLED : ROW_END.EXPIRED);
     return row ? cancelDispatch(state, row) : [];

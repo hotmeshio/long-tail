@@ -47,6 +47,8 @@ export interface HandoffRow extends HandoffFacets {
   noted?: string[];
   /** Parked with a limit on its items, which lifecycle notes must never use up. */
   capped?: boolean;
+  /** Names its own items in `metadata.watch`, so lifecycle notes leave it alone (watch/handoff-watch.ts). */
+  watched?: boolean;
   /** When the row was created (epoch ms). */
   createdAt?: number;
   /** When its last unit arrived (epoch ms, dispatch on arrival); its dispatch windows count from here, else from createdAt. */

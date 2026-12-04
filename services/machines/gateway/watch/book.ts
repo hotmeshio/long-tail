@@ -21,6 +21,8 @@ export interface WatchTrack {
   createdAt: number;
   /** When this gateway began tracking it (epoch ms); events heard first before this are not news to it. */
   openedAt: number;
+  /** A handoff's own items: its arrivals end it, never the watch. */
+  handoff?: boolean;
 }
 
 const RECENT_LIMIT = 64;
