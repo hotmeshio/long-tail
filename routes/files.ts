@@ -2,7 +2,11 @@ import { Router } from '../lib/http';
 import jwt from 'jsonwebtoken';
 
 import { getStorageBackend } from '../lib/storage';
-import { mimeFromPath } from '../lib/storage/mime';
+import { buildFileResponseHeaders, resolveFileActiveContentMode } from '../lib/storage/file-response';
+import { config } from '../modules/config';
+
+// Fail at startup on an unknown mode.
+resolveFileActiveContentMode(config.LT_FILE_ACTIVE_CONTENT);
 
 const router = Router();
 
@@ -44,10 +48,12 @@ router.get('/{*filePath}', async (req, res) => {
 
   try {
     const stream = await getStorageBackend().createReadStream(filePath);
-    const contentType = mimeFromPath(filePath);
-
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Cache-Control', 'public, max-age=300');
+    const mode = resolveFileActiveContentMode(config.LT_FILE_ACTIVE_CONTENT);
+    for (const [name, value] of Object.entries(buildFileResponseHeaders(filePath, mode))) {
+      // Appended, so a policy already on the response is enforced as well.
+      if (name === 'Content-Security-Policy') res.append(name, value);
+      else res.setHeader(name, value);
+    }
     (stream as any).pipe(res);
   } catch {
     res.status(404).json({ error: 'File not found' });

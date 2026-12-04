@@ -236,6 +236,11 @@ export type {
 } from './startup';
 
 export type {
+  SecurityHeadersPolicy,
+  ContentSecurityPolicyOptions,
+} from './security-headers';
+
+export type {
   LTMessage,
   LTSubscription,
   LTPubSub,

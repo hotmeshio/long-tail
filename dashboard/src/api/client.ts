@@ -1,5 +1,6 @@
 import { isTokenExpired } from '../lib/jwt';
 import { LT_BASE } from '../lib/base-path';
+import { readStoredCredentials } from '../lib/stored-credentials';
 
 const BASE_URL = `${LT_BASE}/api`;
 
@@ -74,11 +75,11 @@ function isActingIdentityError(body: unknown): boolean {
  * Returns the new token on success, null on failure.
  */
 async function tryRefresh(): Promise<string | null> {
-  const creds = sessionStorage.getItem('lt_credentials');
+  const creds = readStoredCredentials();
   if (!creds) return null;
 
   try {
-    const { username, password } = JSON.parse(creds);
+    const { username, password } = creds;
     const res = await fetch(`${BASE_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

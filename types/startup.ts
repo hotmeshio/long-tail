@@ -18,6 +18,7 @@ import type { LineDef } from './machines';
 import type { LineCodec } from '../lib/machines/protocol/codec';
 import type { HandoffRowAdapter } from '../services/machines/rows';
 import type { LTMaintenanceConfig } from './maintenance';
+import type { SecurityHeadersPolicy } from './security-headers';
 import type { LTRetentionConfig } from './retention';
 import type { LTMcpAdapter } from './mcp';
 import type { LTEscalationStrategy } from './escalation-strategy';
@@ -432,6 +433,14 @@ export interface LTStartConfig {
   server?: {
     enabled?: boolean;
     port?: number;
+    /**
+     * Security headers on every response. Default: none, or what
+     * LT_SECURITY_HEADERS selects. An embedding host calls
+     * `adapter.setSecurityHeaders()` instead.
+     */
+    securityHeaders?: SecurityHeadersPolicy;
+    /** Origins allowed to open the Socket.IO connection. Default: any, or LT_SOCKET_CORS_ORIGINS. */
+    socketCorsOrigins?: string[];
   };
 
   /**
