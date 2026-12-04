@@ -1,9 +1,12 @@
 import { describe, it, expect, afterEach } from 'vitest';
 
-import { CHANNEL, buildEnvelope, machineTopic } from '../../../lib/machines/protocol';
+import { CHANNEL, OP, buildEnvelope, machineTopic } from '../../../lib/machines/protocol';
+import { toEscalationEvent, type EscalationEvent } from '../../../lib/machines/transport';
 import { identOf } from '../../../lib/machines/line';
 import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
-import { dispatchCommandId } from '../../../services/machines/contracts';
+import { commandRow, commandTarget } from '../../../services/machines/commands';
+import { ROW_TYPE, dispatchCommandId } from '../../../services/machines/contracts';
+import type { FakeRow } from '../../../services/machines/testing/fake-long-tail';
 import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
 import { ROOT, until } from '../../helpers/machine-line-fixtures';
@@ -68,5 +71,30 @@ describe('dispatch: replies to nothing', () => {
     laterReply('not-a-row', 'failed', 'whatever');
     await rig.gateway.idle();
     expect([...rig.lt.rows.values()]).toEqual([]);
+  });
+});
+
+describe('taking the line', () => {
+  it('a command row created while the gateway reads back its rows is still sent', async () => {
+    rig = await startRig();
+    await rig.gateway.stop();
+    // As the in-process feed does: an event reaches only a gateway already listening.
+    let listening: ((event: EscalationEvent) => Promise<unknown>) | null = null;
+    rig.feed.consume = async (handler) => { listening = handler; };
+    rig.feed.unsubscribe = async () => { listening = null; };
+    rig.feed.emit = (body) => {
+      const event = toEscalationEvent(body);
+      if (event && listening) void listening(event);
+    };
+    const listOpen = rig.lt.listOpen.bind(rig.lt);
+    let asked: FakeRow | undefined;
+    rig.lt.listOpen = async (query) => {
+      const open = await listOpen(query);
+      if (query.type === ROW_TYPE.MACHINE_COMMAND) asked ??= rig.lt.parkRow(commandRow(commandTarget(DEFAULT_LINE, 'press-01'), OP.PAUSE, {}));
+      return open;
+    };
+    rig.gateway = await rig.startGateway();
+    const ended = await rig.lt.ended(asked!.id);
+    expect(ended.resolver_payload).toMatchObject({ accepted: true, op: 'pause' });
   });
 });

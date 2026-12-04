@@ -7,8 +7,12 @@ import { commandRow, commandTarget } from '../services/machines/commands';
 import { argsRefusal } from '../services/machines/command-args';
 import { LineVersionConflict, getLineWithHealth, listLines, listSites, type LineListQuery } from '../services/machines/registry';
 import { declareLine, retireLine } from '../services/machines/registry-sync';
+import { FleetOwnedByCode, MachineHoldsWork, NoSuchFleet, putMachine, removeMachine } from '../services/machines/fleet-machines';
+import { machineHistory } from '../services/machines/history';
+import { MACHINE_SORT, listMachines, type MachineSort } from '../services/machines/machine-index';
 import { emptyLineHealth, lineSummaryOf, toLineIndexRow, wirePayloadOf } from '../services/machines/line-index';
 import { isTopicLevel } from '../lib/machines/protocol/topics';
+import { fleetLine } from '../lib/machines/line-roles';
 import { viewerFor } from '../lib/events/browser-view';
 import { isWireDirection, isWireKind } from '../services/machines/gateway/wire-window';
 import type { LineIndex, LineViewResponse, LineWireResponse, WireEvent, WireWindowQuery } from '../types/machines-view';
@@ -82,6 +86,25 @@ router.get('/lines', requireRoleManager, async (req, res) => {
   res.status(200).json(body);
 });
 
+const MACHINE_SORTS = new Set<string>(Object.values(MACHINE_SORT));
+
+router.get('/machines', requireRoleManager, async (req, res) => {
+  if (!getMachineSurface()) {
+    res.status(404).json({ error: NO_LINES });
+    return;
+  }
+  const sort = queryString(req.query.sort);
+  if (sort && !MACHINE_SORTS.has(sort)) {
+    res.status(400).json({ error: `sort must be one of ${[...MACHINE_SORTS].join(', ')}` });
+    return;
+  }
+  res.status(200).json(await listMachines({
+    site: queryString(req.query.site), fleet: queryString(req.query.fleet), process: queryString(req.query.process),
+    state: queryString(req.query.state), attention: queryBoolean(req.query.attention), q: queryString(req.query.q),
+    sort: sort as MachineSort | undefined, limit: queryInt(req.query.limit), offset: queryInt(req.query.offset),
+  }));
+});
+
 router.put('/lines/:siteId/:lineId', requireAdmin, async (req, res) => {
   const surface = getMachineSurface();
   if (!surface) {
@@ -94,11 +117,12 @@ router.put('/lines/:siteId/:lineId', requireAdmin, async (req, res) => {
     return;
   }
   const { siteId, lineId } = named;
-  const definition = req.body?.definition;
-  if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+  const given = req.body?.definition;
+  if (!given || typeof given !== 'object' || Array.isArray(given)) {
     res.status(400).json({ error: 'definition is required' });
     return;
   }
+  const definition = fleetLine(given);
   if (definition.siteId !== siteId || definition.lineId !== lineId) {
     res.status(400).json({ error: `definition must be for ${siteId}/${lineId}` });
     return;
@@ -141,6 +165,86 @@ router.delete('/lines/:siteId/:lineId', requireAdmin, async (req, res) => {
   res.status(204).end();
 });
 
+/** The registry's answer to a refused machine change, as a status and a message. */
+function machineChangeFailure(res: { status(code: number): { json(body: unknown): void } }, err: unknown): void {
+  if (err instanceof NoSuchFleet) return res.status(404).json({ error: err.message });
+  if (err instanceof LineVersionConflict || err instanceof FleetOwnedByCode || err instanceof MachineHoldsWork) return res.status(409).json({ error: err.message });
+  res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+}
+
+function versionOf(v: unknown): number | undefined | null {
+  if (v === undefined) return undefined;
+  return Number.isInteger(v) && (v as number) >= 1 ? (v as number) : null;
+}
+
+router.put('/lines/:siteId/:lineId/machines/:machineId', requireAdmin, async (req, res) => {
+  const surface = getMachineSurface();
+  if (!surface) {
+    res.status(404).json({ error: NO_LINES });
+    return;
+  }
+  const named = pathLine(req);
+  const machineId = String(req.params.machineId);
+  if (!named || !isTopicLevel(machineId)) {
+    res.status(400).json({ error: 'siteId, lineId and machineId must be topic levels' });
+    return;
+  }
+  const machine = req.body?.machine;
+  if (!machine || typeof machine !== 'object' || Array.isArray(machine) || machine.machineId !== machineId) {
+    res.status(400).json({ error: `machine is required, with machineId ${machineId}` });
+    return;
+  }
+  const version = versionOf(req.body?.version);
+  if (version === null) {
+    res.status(400).json({ error: 'version must be a whole number of at least 1' });
+    return;
+  }
+  try {
+    const record = await putMachine(surface, named.siteId, named.lineId, machine, version);
+    const stored = (await getLineWithHealth(named.siteId, named.lineId)) ?? { ...record, health: emptyLineHealth(record.definition.machines.length) };
+    res.status(200).json({ line: toLineIndexRow(surface, stored) });
+  } catch (err) {
+    machineChangeFailure(res, err);
+  }
+});
+
+router.delete('/lines/:siteId/:lineId/machines/:machineId', requireAdmin, async (req, res) => {
+  const surface = getMachineSurface();
+  if (!surface) {
+    res.status(404).json({ error: NO_LINES });
+    return;
+  }
+  const named = pathLine(req);
+  const machineId = String(req.params.machineId);
+  if (!named || !isTopicLevel(machineId)) {
+    res.status(404).json({ error: 'no such machine' });
+    return;
+  }
+  try {
+    const record = await removeMachine(surface, named.siteId, named.lineId, machineId);
+    if (!record) {
+      res.status(404).json({ error: `no machine ${machineId} in ${named.siteId}/${named.lineId}` });
+      return;
+    }
+    res.status(204).end();
+  } catch (err) {
+    machineChangeFailure(res, err);
+  }
+});
+
+router.get('/lines/:siteId/:lineId/machines/:machineId/history', requireRoleManager, async (req, res) => {
+  const named = pathLine(req);
+  const machineId = String(req.params.machineId);
+  if (!named || !isTopicLevel(machineId)) {
+    res.status(404).json({ error: 'no such machine' });
+    return;
+  }
+  const page = await machineHistory(req.auth!.userId, {
+    siteId: named.siteId, fleetId: named.lineId, machineId, status: queryString(req.query.status),
+    type: queryString(req.query.type), limit: queryInt(req.query.limit), offset: queryInt(req.query.offset),
+  });
+  res.status(200).json(page);
+});
 
 router.get('/lines/:siteId/:lineId', requireRoleManager, (req, res) => {
   const { surface, siteId, lineId, line } = lineOf(req);

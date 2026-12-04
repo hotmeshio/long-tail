@@ -35,6 +35,30 @@ describe('the codec a line runs on', () => {
     await surface.stop();
   });
 
+  it('calls a codec factory with the fleet, again each time the fleet changes', async () => {
+    const seen: string[][] = [];
+    const factory = (fleet: { fleetId: string; machines: { machineId: string }[] }) => {
+      seen.push(fleet.machines.map((m) => m.machineId));
+      return { ...genericCodec({ root: 'cell/v2' }), rowOps: [fleet.fleetId] };
+    };
+    const surface = MachineSurface.start({ lines: [second], env: ENV, codecs: { 'site-1/line-2': factory } });
+    expect(surface.commandOps('site-1', 'line-2')).toContain('line-2');
+    const grown = { ...second, machines: [...second.machines, { ...second.machines[0], machineId: 'press-09', address: 'press-09' }] };
+    expect(await surface.declare(grown)).toBe('replaced');
+    expect(seen).toEqual([second.machines.map((m) => m.machineId), grown.machines.map((m) => m.machineId)]);
+    await surface.stop();
+  });
+
+  it('runs only machines in service, and stops a fleet with none', async () => {
+    const surface = MachineSurface.start({ lines: [second], env: ENV });
+    const offFirst = { ...second, machines: second.machines.map((m, i) => (i === 0 ? { ...m, enabled: false } : m)) };
+    expect(await surface.declare(offFirst)).toBe('replaced');
+    expect(surface.findLine('site-1', 'line-2')!.machines.map((m) => m.machineId)).toEqual(second.machines.slice(1).map((m) => m.machineId));
+    expect(await surface.declare({ ...second, machines: second.machines.map((m) => ({ ...m, enabled: false })) })).toBe('stopped');
+    expect(surface.findLine('site-1', 'line-2')).toBeUndefined();
+    await surface.stop();
+  });
+
   it('knows every codec a site runs, so the site streams keep all their subjects', async () => {
     const elsewhere = { ...DEFAULT_LINE, siteId: 'site-2', lineId: 'line-1' };
     const surface = MachineSurface.start({ lines: [DEFAULT_LINE, second, elsewhere], env: ENV, codecs: { 'site-1/line-2': own, 'site-2/line-1': shared } });

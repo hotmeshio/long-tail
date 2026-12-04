@@ -56,13 +56,23 @@ export function mqttOptions(endpoint: MqttEndpoint, clientId: string, will?: Lin
   };
 }
 
+/** MQTT 5 subscribes retain-as-published, so a live message keeps its publisher's retain flag. */
+export function subscribeOptions(protocolVersion?: number): { qos: 1; rap?: true } {
+  return protocolVersion === 5 ? { qos: 1, rap: true } : { qos: 1 };
+}
+
+/** The publisher's retain flag; unknown under MQTT 3.1.1, where every live message arrives unretained. */
+export function retainedFlag(protocolVersion: number | undefined, retain: boolean): boolean | undefined {
+  return protocolVersion === 5 || retain ? retain : undefined;
+}
+
 export class MqttSession {
   private handlers: { filter: string; handler: Handler }[] = [];
   private held: InboundMessage[] = [];
 
   private constructor(readonly client: MqttClient) {
     client.on('message', (topic, payload, packet) => {
-      this.route({ topic, payload: payload.toString(), retained: packet.retain, deliveries: packet.dup ? 2 : 1 });
+      this.route({ topic, payload: payload.toString(), retained: retainedFlag(client.options.protocolVersion, packet.retain), deliveries: packet.dup ? 2 : 1 });
     });
   }
 
@@ -93,7 +103,7 @@ export class MqttSession {
     this.handlers.push({ filter, handler });
     const ready = this.held.filter((m) => topicMatches(filter, m.topic));
     this.held = this.held.filter((m) => !topicMatches(filter, m.topic));
-    await this.client.subscribeAsync(filter, { qos: 1 });
+    await this.client.subscribeAsync(filter, subscribeOptions(this.client.options.protocolVersion));
     for (const m of ready) handler(m);
   }
 

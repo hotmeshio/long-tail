@@ -4,7 +4,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { loadFleet, loadFleets, resolveFleets } from '../../../lib/machines/fleet';
-import { clientIds, controllerId, exitRole, fleetLine, identOf, loadLine } from '../../../lib/machines/line';
+import { clientIds, controllerId, exitRole, fleetLine, identOf, loadLine, servedLine, validateLine } from '../../../lib/machines/line';
 import { bridgeId } from '../../../lib/machines/site/site-conf';
 import { genericCodec } from '../../../lib/machines/protocol/codec';
 import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
@@ -74,6 +74,12 @@ describe('resolveFleets', () => {
     expect(resolved).not.toHaveProperty('fleets');
   });
 
+  it('collects the owner each fleet names, and keeps reset off the definition', () => {
+    const resolved = resolveFleets({ fleets: [{ ...printers, reset: false }, { ...printers, fleetId: 'kilns', reset: true }, { ...printers, fleetId: 'plain' }] });
+    expect(resolved.resets).toEqual({ 'shop/printers': false, 'shop/kilns': true });
+    expect(resolved.lines[0]).not.toHaveProperty('reset');
+  });
+
   it('leaves a fleet without a codec to the default codec', () => {
     const { codec: _codec, ...plain } = printers;
     const resolved = resolveFleets({ fleets: [plain], codec });
@@ -98,6 +104,23 @@ describe('resolveFleets', () => {
   });
 
   it('resolves an empty configuration to no gateways', () => {
-    expect(resolveFleets({})).toEqual({ lines: [] });
+    expect(resolveFleets({})).toEqual({ lines: [], resets: {} });
+  });
+});
+
+describe('machines in service', () => {
+  it('serves only enabled machines, the fleet unchanged when all are', () => {
+    expect(servedLine(DEFAULT_LINE)).toBe(DEFAULT_LINE);
+    const off = { ...DEFAULT_LINE, machines: DEFAULT_LINE.machines.map((m, i) => (i === 0 ? { ...m, enabled: false } : m)) };
+    expect(servedLine(off)!.machines.map((m) => m.machineId)).toEqual(DEFAULT_LINE.machines.slice(1).map((m) => m.machineId));
+    expect(servedLine({ ...DEFAULT_LINE, machines: DEFAULT_LINE.machines.map((m) => ({ ...m, enabled: false })) })).toBeNull();
+  });
+
+  it('accepts scalar attributes and refuses anything else', () => {
+    const withAttrs = (attributes: unknown) => ({ ...DEFAULT_LINE, machines: [{ ...DEFAULT_LINE.machines[0], attributes }] }) as any;
+    expect(() => validateLine(withAttrs({ model: 'x', bay: 2, heated: false }))).not.toThrow();
+    expect(() => validateLine(withAttrs({ nested: { a: 1 } }))).toThrow(/attributes/);
+    expect(() => validateLine(withAttrs(['a']))).toThrow(/attributes/);
+    expect(() => validateLine({ ...DEFAULT_LINE, machines: [{ ...DEFAULT_LINE.machines[0], enabled: 'no' }] } as any)).toThrow(/enabled/);
   });
 });

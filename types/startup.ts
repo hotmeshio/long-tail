@@ -15,7 +15,7 @@ import type { LTMessagingProvider } from './messaging';
 import type { DomainDictionary } from './domain-manifest';
 import type { LTLoggerAdapter } from './logger';
 import type { FleetDef, LineDef } from './machines';
-import type { LineCodec } from '../lib/machines/protocol/codec';
+import type { FleetCodecSource } from '../lib/machines/protocol/codec';
 import type { HandoffRowAdapter } from '../services/machines/rows';
 import type { NamedReducer } from '../services/machines/gateway/watch/reducers';
 import type { LTMaintenanceConfig } from './maintenance';
@@ -236,9 +236,9 @@ export interface LTMachinesConfig {
   /** Declare each fleet's station, exit and operator roles where `roles` does not. Default true. */
   declareRoles?: boolean;
   /** The codec of every fleet that names none; the generic line protocol under MACHINE_TOPIC_ROOT by default. */
-  codec?: LineCodec;
+  codec?: FleetCodecSource;
   /** @deprecated Give the fleet its `codec`. */
-  codecs?: Record<string, LineCodec>;
+  codecs?: Record<string, FleetCodecSource>;
   /** Reads the host's rows into machine handoffs; the standard handoff facets by default. */
   rows?: HandoffRowAdapter;
   /**

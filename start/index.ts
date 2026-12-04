@@ -99,7 +99,7 @@ export async function start(startConfig: LTStartConfig): Promise<LTInstance> {
   let unwatchLines: (() => void) | null = null;
   if (machinesConfig) {
     const callbacks = eventRegistry.getAdapter(CallbackEventAdapter);
-    const { lines } = await syncDeclaredLines(machinesConfig.lines, (startConfig.configSource ?? 'db') === 'code');
+    const { lines } = await syncDeclaredLines(machinesConfig.lines, (startConfig.configSource ?? 'db') === 'code', machinesConfig.resets);
     machines = MachineSurface.start({ ...machinesConfig, lines, callbacks });
     if (callbacks) unwatchLines = watchLineRegistry(machines, callbacks);
   }

@@ -184,6 +184,8 @@ export interface LineIndexRow extends LineSummary {
   /** This replica leads the line now. */
   leading: boolean;
   health: LineHealth;
+  /** The fleet as the registry stores it, every field, to edit and declare again. */
+  definition: Record<string, unknown>;
 }
 
 export interface SiteSummary {
@@ -198,6 +200,62 @@ export interface LineIndex {
   total: number;
   /** Every site in the registry, whatever the page shows. */
   sites: SiteSummary[];
+  limit: number;
+  offset: number;
+}
+
+/** One machine's pending work and condition, counted from its open escalations. */
+export interface MachineHealth {
+  /** A machine-offline escalation is open. */
+  offline: boolean;
+  quiet: boolean;
+  alarms: number;
+  /** Escalations waiting on a person about this machine: handoff errors, contract violations, registrations. */
+  people: number;
+  /** Handoffs parked for it and not yet taken. */
+  waiting: number;
+  /** Handoffs it holds. */
+  working: number;
+  commands: number;
+  watches: number;
+  /** Offline, an alarm, or a person needed. */
+  attention: boolean;
+}
+
+/** A machine in the machine index: its definition, where it is, and how it is now. */
+export interface MachineIndexRow {
+  siteId: string;
+  fleetId: string;
+  machineId: string;
+  process: string;
+  role: string;
+  address: string | null;
+  description: string;
+  enabled: boolean;
+  attributes: Record<string, string | number | boolean>;
+  health: MachineHealth;
+  /** The state its twin last parked a watch for (the watch's subtype), when a twin watches it. */
+  state: string | null;
+  /** The order of the handoff it holds, when it holds one. */
+  job: string | null;
+  /** The machine as the registry stores it, every field, to edit and save back. */
+  definition: Record<string, unknown>;
+}
+
+/** Machines by twin state and by condition, across the index's filters other than state. */
+export interface MachineCounts {
+  total: number;
+  states: Record<string, number>;
+  offline: number;
+  alarms: number;
+  attention: number;
+  disabled: number;
+}
+
+export interface MachineIndex {
+  machines: MachineIndexRow[];
+  total: number;
+  counts: MachineCounts;
   limit: number;
   offset: number;
 }

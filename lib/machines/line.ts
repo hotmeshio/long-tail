@@ -69,6 +69,13 @@ export function validateLine(line: LineDef): LineDef {
     if (m.paceBy !== undefined && !Object.values(PACE_BY).includes(m.paceBy)) {
       throw new Error(`${m.machineId}: paceBy must be one of ${Object.values(PACE_BY).join(', ')}`);
     }
+    if (m.enabled !== undefined && typeof m.enabled !== 'boolean') throw new Error(`${m.machineId}: enabled must be true or false`);
+    if (m.attributes !== undefined) {
+      const scalar = (v: unknown) => ['string', 'number', 'boolean'].includes(typeof v);
+      if (!m.attributes || typeof m.attributes !== 'object' || Array.isArray(m.attributes) || !Object.values(m.attributes).every(scalar)) {
+        throw new Error(`${m.machineId}: attributes must map names to strings, numbers or booleans`);
+      }
+    }
   }
   return line;
 }
@@ -94,6 +101,13 @@ export function loadLines(paths: string | undefined, fallback?: LineDef): LineDe
     seen.add(key);
   }
   return lines;
+}
+
+/** The fleet as its gateway runs it: only the machines in service; null when none is. */
+export function servedLine(line: LineDef): LineDef | null {
+  const machines = line.machines.filter((m) => m.enabled !== false);
+  if (!machines.length) return null;
+  return machines.length === line.machines.length ? line : { ...line, machines };
 }
 
 export function identOf(fleet: FleetDef | LineDef, machineId: string): MachineIdent {

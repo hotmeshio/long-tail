@@ -6,10 +6,11 @@
  * host whose machines speak another protocol supplies a codec for it.
  */
 
-import type { LineDef } from '../../../types/machines';
+import type { FleetDef, LineDef } from '../../../types/machines';
 import { CHANNEL, JOB_EVENT, type Op } from './constants';
 import { inspectMessage, type Inspection } from './contract';
 import { buildEnvelope, type Envelope, type MachineIdent } from './envelope';
+import { declaredRowOps } from './ops';
 import { MESSAGE_KIND, machineTopic } from './topics';
 
 export interface WireMessage {
@@ -67,6 +68,12 @@ export interface TopicScope {
 
 /** What a fleet's machines speak: their wire, read into the line protocol's events and written from rows. */
 export type FleetCodec = LineCodec;
+
+/**
+ * A codec, or how to make one from the fleet. A factory is called each time the fleet's
+ * definition changes, so a codec that maps addresses to stations knows every machine.
+ */
+export type FleetCodecSource = LineCodec | ((fleet: FleetDef) => LineCodec);
 
 export interface LineCodec {
   readonly root: string;
@@ -164,6 +171,8 @@ export interface GenericCodecOptions {
   receiptFrom?: ReceiptFrom;
   unitsPerDispatch?: number | null;
   dispatchOn?: DispatchOn;
+  /** Commands of the machines' own, sent and heard on the cmd channel beside the protocol's. */
+  rowOps?: readonly RowOp[];
 }
 
 export const GENERIC_CHANNELS: CodecChannels = {
@@ -212,14 +221,16 @@ function inferReceipt(seen: Inspection, from: ReceiptFrom): Inspection[] {
 export function genericCodec(opts: GenericCodecOptions): LineCodec {
   const receiptFrom = opts.receiptFrom ?? RECEIPT_FROM.ARRIVED;
   const ids = addressMap(opts.line);
+  const rowOps = opts.rowOps ? declaredRowOps({ rowOps: opts.rowOps }) : [];
   return {
     root: opts.root,
     channels: GENERIC_CHANNELS,
     unitsPerDispatch: opts.unitsPerDispatch ?? null,
     dispatchOn: opts.dispatchOn ?? DISPATCH_ON.CREATED,
     retainedAlarms: true,
+    ...(opts.rowOps ? { rowOps: opts.rowOps } : {}),
     decode(topic, payload, retained) {
-      const seen = atMachine(inspectMessage(opts.root, topic, payload, retained), ids);
+      const seen = atMachine(inspectMessage(opts.root, topic, payload, retained, rowOps), ids);
       if (!seen.parsed) return [];
       return receiptFrom === RECEIPT_FROM.ARRIVED ? [seen] : inferReceipt(seen, receiptFrom);
     },

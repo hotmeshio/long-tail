@@ -5,7 +5,7 @@
  */
 
 import type { Delivery } from './messaging';
-import type { FleetCodec } from '../lib/machines/protocol/codec';
+import type { FleetCodecSource } from '../lib/machines/protocol/codec';
 
 /** What a consumer tells the transport about one delivered message. */
 export type MachineDisposition = Delivery;
@@ -85,6 +85,13 @@ export interface MachineDef {
   paceBy?: 'ready';
   /** Refuse a handoff whose row has no artifact (url and sha256) before anything is sent. */
   requireArtifact?: boolean;
+  /**
+   * `false` takes the machine out of service: the gateway neither hears it nor sends it work, and
+   * escalations parked for it wait on its role. It keeps its station, role and bot account.
+   */
+  enabled?: boolean;
+  /** Anything the host records about the machine (model, nozzle, material, bay), shown and searchable. */
+  attributes?: Record<string, string | number | boolean>;
 }
 
 export interface LineDef {
@@ -116,11 +123,20 @@ export interface FleetDef {
   /** The fleet on its site: a topic level, and the id its rows carry. */
   fleetId: string;
   machines: MachineDef[];
-  /** What the machines speak. The surface's `codec` when unset, else the generic line protocol. */
-  codec?: FleetCodec;
+  /**
+   * What the machines speak, or a function of the fleet that makes it, called again whenever
+   * the fleet changes. The surface's `codec` when unset, else the generic line protocol.
+   */
+  codec?: FleetCodecSource;
   /** The people the machines hand to: the exit, the operator, quality and other receivers. */
   roles?: LineDef['roles'];
   addressing?: LineDef['addressing'];
+  /**
+   * Who owns the fleet after boot, over `configSource`: `true`, code (every boot writes the
+   * declaration); `false`, the registry (code seeds it once, and machines join and change at
+   * runtime through the API).
+   */
+  reset?: boolean;
 }
 
 export interface InboundMessage {

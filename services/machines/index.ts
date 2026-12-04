@@ -12,5 +12,8 @@ export * from './registry';
 export * from './registry-sync';
 export * from './rows';
 export * from './watch';
+export * from './machine-index';
+export * from './history';
+export * from './fleet-machines';
 export * from '../../lib/machines';
 export type * from '../../types/machines-view';

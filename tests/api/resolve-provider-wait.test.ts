@@ -26,7 +26,7 @@ vi.mock('../../services/durable-provider', async (importOriginal) => ({
 
 import * as escalationService from '../../services/escalation';
 import * as userService from '../../services/user';
-import { resolveEscalation } from '../../api/escalations/resolve';
+import { resolveBySignalKey, resolveEscalation } from '../../api/escalations/resolve';
 import { durableProviderRegistry } from '../../services/durable-provider';
 import { FakeDurableProvider } from '../helpers/fake-durable-provider';
 
@@ -76,6 +76,14 @@ describe('resolve: provider waits', () => {
     expect(cancelWaitsIfRunClosed).toHaveBeenCalledWith(WAIT);
     expect(escalationService.resolveEscalation).not.toHaveBeenCalled();
     expect(kickDurableRelay).toHaveBeenCalled();
+  });
+
+  it('by signal key, resolves with no claim asserted, so a row another principal holds still ends', async () => {
+    getWaitByEscalationId.mockResolvedValue(WAIT);
+    vi.mocked(escalationService.getEscalationBySignalKey).mockResolvedValue({ ...ROW, assigned_to: 'machine-bot' });
+    const result = await resolveBySignalKey({ signalKey: 'twin-1-unloading', resolverPayload: { unloaded: true } }, AUTH);
+    expect(result.status).toBe(200);
+    expect(escalationService.resolveEscalation).toHaveBeenCalledWith('esc-1', { unloaded: true }, expect.objectContaining({ resolved_by: 'user-uuid' }), undefined);
   });
 
   it('skips the wait lookup on HotMesh', async () => {

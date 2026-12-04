@@ -5,14 +5,14 @@
  */
 
 import type { FleetDef, LineDef } from '../../types/machines';
-import type { LineCodec } from './protocol/codec';
+import type { FleetCodecSource } from './protocol/codec';
 import { loadLine, loadLines } from './line';
 import { fleetLine } from './line-roles';
 
 const keyOf = (line: Pick<LineDef, 'siteId' | 'lineId'>) => `${line.siteId}/${line.lineId}`;
 
 /** A fleet read back as the deployment declared it. */
-function asFleet(line: LineDef): FleetDef {
+export function asFleet(line: LineDef): FleetDef {
   const { lineId, ...rest } = line;
   return { ...rest, fleetId: lineId };
 }
@@ -31,16 +31,24 @@ export function loadFleets(paths: string): FleetDef[] {
 export interface FleetConfig {
   fleets?: FleetDef[];
   lines?: LineDef[];
-  codecs?: Record<string, LineCodec>;
+  codecs?: Record<string, FleetCodecSource>;
 }
 
-/** The gateways a configuration runs: every fleet, with its codec keyed by site and id. */
-export function resolveFleets<C extends FleetConfig>(config: C): Omit<C, 'fleets'> & { lines: LineDef[] } {
+export type ResolvedFleets<C> = Omit<C, 'fleets'> & {
+  lines: LineDef[];
+  /** Fleets that name their owner, keyed by site and id: `true` code, `false` the registry. */
+  resets: Record<string, boolean>;
+};
+
+/** The gateways a configuration runs: every fleet, with its codec and its owner keyed by site and id. */
+export function resolveFleets<C extends FleetConfig>(config: C): ResolvedFleets<C> {
   const { fleets = [], lines: declared = [], codecs: given, ...rest } = config;
-  const codecs: Record<string, LineCodec> = { ...given };
+  const codecs: Record<string, FleetCodecSource> = { ...given };
+  const resets: Record<string, boolean> = {};
   const lines = [...fleets.map((fleet) => {
     const line = fleetLine(fleet);
     if (fleet.codec) codecs[keyOf(line)] = fleet.codec;
+    if (fleet.reset !== undefined) resets[keyOf(line)] = fleet.reset;
     return line;
   }), ...declared];
   const seen = new Set<string>();
@@ -48,5 +56,5 @@ export function resolveFleets<C extends FleetConfig>(config: C): Omit<C, 'fleets
     if (seen.has(keyOf(line))) throw new Error(`fleet ${keyOf(line)} is declared twice`);
     seen.add(keyOf(line));
   }
-  return { ...rest, lines, ...(Object.keys(codecs).length ? { codecs } : {}) } as Omit<C, 'fleets'> & { lines: LineDef[] };
+  return { ...rest, lines, resets, ...(Object.keys(codecs).length ? { codecs } : {}) } as ResolvedFleets<C>;
 }
