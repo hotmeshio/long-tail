@@ -9,7 +9,7 @@
 import { isUuid } from '../../../lib/uuid';
 import type { EndedRowQuery, OpenRowQuery } from '../rows';
 import { CONTROLLER, type Actor, type CreateRowInput } from './actions';
-import { OPEN_PAGE, VERB_OUTCOME, endedListQuery, readAllPages, verbOutcomeOf, type CreatedRow, type LineEscalations, type RowItem, type VerbResult } from './escalations';
+import { OPEN_PAGE, VERB_OUTCOME, endedListQuery, isClaimExpired, readAllPages, verbOutcomeOf, type CreatedRow, type LineEscalations, type RowItem, type VerbResult } from './escalations';
 
 export class LtHttpError extends Error {
   readonly cause?: unknown;
@@ -72,11 +72,19 @@ export class HttpLineEscalations implements LineEscalations {
   }
 
   accumulate(as: Actor, id: string, itemKey: string, payload: Record<string, any>, metadata?: Record<string, any>): Promise<VerbResult> {
-    return this.verb(as, 'POST', `/escalations/${id}/accumulate`, { itemKey, payload, ...(metadata ? { metadata } : {}) });
+    return this.held(as, id, () => this.verb(as, 'POST', `/escalations/${id}/accumulate`, { itemKey, payload, ...(metadata ? { metadata } : {}) }));
   }
 
   resolve(as: Actor, id: string, payload: Record<string, any>): Promise<VerbResult> {
-    return this.verb(as, 'POST', `/escalations/${id}/resolve`, { resolverPayload: payload });
+    return this.held(as, id, () => this.verb(as, 'POST', `/escalations/${id}/resolve`, { resolverPayload: payload }));
+  }
+
+  /** A verb on a row whose claim lapsed while the gateway held it, as a long watch: claim again, then repeat it once. */
+  private async held(as: Actor, id: string, run: () => Promise<VerbResult>): Promise<VerbResult> {
+    const first = await run();
+    if (!first.expired) return first;
+    const claimed = await this.claim(as, id);
+    return claimed.outcome === VERB_OUTCOME.DONE ? run() : first;
   }
 
   async create(as: Actor, input: CreateRowInput): Promise<CreatedRow> {
@@ -134,7 +142,8 @@ export class HttpLineEscalations implements LineEscalations {
     } catch (err) {
       const outcome = err instanceof LtHttpError && err.status !== undefined ? verbOutcomeOf(err.status) : null;
       if (!outcome) throw err;
-      return { outcome, detail: JSON.stringify((err as LtHttpError).body), status: (err as LtHttpError).status };
+      const { body, status } = err as LtHttpError;
+      return { outcome, detail: JSON.stringify(body), status, ...(isClaimExpired(body) ? { expired: true } : {}) };
     }
   }
 }

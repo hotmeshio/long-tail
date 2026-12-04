@@ -2,6 +2,7 @@ import * as escalationService from '../../services/escalation';
 import * as userService from '../../services/user';
 import { publishEscalationEvent } from '../../lib/events/publish';
 import type { LTReadScope, LTRoleType, LTWriteScope } from '../../types';
+import { CLAIM_EXPIRED_OUTCOME } from '../../modules/defaults';
 
 // ── Private helpers ────────────────────────────────────────────────────────
 
@@ -150,7 +151,7 @@ export async function assertWriteAccess(
 export function assertLiveClaimant(
   userId: string,
   escalation: { assigned_to?: string | null; assigned_until?: Date | string | null },
-): { status: number; error: string } | null {
+): { status: number; error: string; data?: { error: string; outcome: string } } | null {
   if (!escalation.assigned_to || !escalation.assigned_until) return null;
   const live = new Date(escalation.assigned_until).getTime() > Date.now();
   const mine = escalation.assigned_to === userId;
@@ -158,7 +159,8 @@ export function assertLiveClaimant(
     return { status: 409, error: 'Escalation is claimed by another user' };
   }
   if (!live && mine) {
-    return { status: 409, error: 'Your claim has expired — re-claim this escalation to resolve it' };
+    const error = 'Your claim has expired — re-claim this escalation to resolve it';
+    return { status: 409, error, data: { error, outcome: CLAIM_EXPIRED_OUTCOME } };
   }
   return null;
 }

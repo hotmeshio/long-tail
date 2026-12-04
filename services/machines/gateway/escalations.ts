@@ -5,6 +5,7 @@
  * held) are not errors: replays and races land there.
  */
 
+import { CLAIM_EXPIRED_OUTCOME } from '../../../modules/defaults';
 import type { EndedRowQuery, OpenRowQuery } from '../rows';
 import type { Actor, CreateRowInput } from './actions';
 
@@ -22,6 +23,8 @@ export interface VerbResult {
   detail?: string;
   /** The HTTP status behind an `already` or `invalid` outcome. */
   status?: number;
+  /** Refused because the actor's own claim lapsed. */
+  expired?: boolean;
   /** After an accumulate: the item keys the row now holds, when the response carries them. */
   itemKeys?: string[];
 }
@@ -95,6 +98,11 @@ export async function readAllPages(page: (offset: number) => Promise<Record<stri
 }
 
 /** Map an HTTP status to a verb outcome; anything else is a real failure. */
+/** A verb refused because the actor's own claim lapsed, as on a watch open longer than the claim. */
+export function isClaimExpired(body: unknown): boolean {
+  return !!body && typeof body === 'object' && (body as { outcome?: unknown }).outcome === CLAIM_EXPIRED_OUTCOME;
+}
+
 export function verbOutcomeOf(status: number): VerbOutcome | null {
   if (status >= 200 && status < 300) return VERB_OUTCOME.DONE;
   if (status === 404 || status === 409) return VERB_OUTCOME.ALREADY;

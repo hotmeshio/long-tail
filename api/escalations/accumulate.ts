@@ -17,6 +17,7 @@ import { validationFailure, redactPasswords, resolverIdentity } from './resolve'
 import { restrictScopeRoles } from './metadata';
 import { hasFacetValue } from '../../lib/facet-value';
 import type { FacetValue } from '../../types/facets';
+import { CLAIM_EXPIRED_OUTCOME } from '../../modules/defaults';
 
 /** Names the second row of a reciprocal add or removal. Exactly one selector. */
 export interface ReciprocalInput {
@@ -631,8 +632,8 @@ function accumulateOutcomeResult(
       return { status: 409, error: 'Accumulator is full', data: { error: 'Accumulator is full', itemKey, outcome: 'full' } };
     case 'claimed-by-other':
       return { status: 409, error: 'Escalation is claimed by another user', data: { error: 'Escalation is claimed by another user', outcome: 'claimed-by-other' } };
-    case 'claim-expired':
-      return { status: 409, error: 'Your claim has expired; re-claim this escalation to add to it', data: { error: 'Your claim has expired; re-claim this escalation to add to it', outcome: 'claim-expired' } };
+    case CLAIM_EXPIRED_OUTCOME:
+      return { status: 409, error: 'Your claim has expired; re-claim this escalation to add to it', data: { error: 'Your claim has expired; re-claim this escalation to add to it', outcome: CLAIM_EXPIRED_OUTCOME } };
     case 'not-found':
       return { status: 404, error: 'Escalation not found', data: { error: 'Escalation not found', outcome: 'not-found' } };
     case 'not-accumulator':

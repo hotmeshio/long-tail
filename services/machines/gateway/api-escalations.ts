@@ -6,7 +6,7 @@
 import * as escalationApi from '../../../api/escalations';
 import { isUuid } from '../../../lib/uuid';
 import type { Actor, CreateRowInput } from './actions';
-import { OPEN_PAGE, VERB_OUTCOME, endedListQuery, readAllPages, verbOutcomeOf, type CreatedRow, type LineEscalations, type RowItem, type VerbResult } from './escalations';
+import { OPEN_PAGE, VERB_OUTCOME, endedListQuery, isClaimExpired, readAllPages, verbOutcomeOf, type CreatedRow, type LineEscalations, type RowItem, type VerbResult } from './escalations';
 import { CONTROLLER } from './actions';
 import type { LTApiResult } from '../../../types/sdk';
 import type { EndedRowQuery, OpenRowQuery } from '../rows';
@@ -32,11 +32,19 @@ export class ApiLineEscalations implements LineEscalations {
   }
 
   async accumulate(as: Actor, id: string, itemKey: string, payload: Record<string, any>, metadata?: Record<string, any>): Promise<VerbResult> {
-    return this.verb(await escalationApi.accumulateItem({ id, itemKey, payload, ...(metadata ? { metadata } : {}) }, this.auth(as)));
+    return this.held(as, id, () => escalationApi.accumulateItem({ id, itemKey, payload, ...(metadata ? { metadata } : {}) }, this.auth(as)));
   }
 
   async resolve(as: Actor, id: string, payload: Record<string, any>): Promise<VerbResult> {
-    return this.verb(await escalationApi.resolveEscalation({ id, resolverPayload: payload }, this.auth(as)));
+    return this.held(as, id, () => escalationApi.resolveEscalation({ id, resolverPayload: payload }, this.auth(as)));
+  }
+
+  /** A verb on a row whose claim lapsed while the gateway held it, as a long watch: claim again, then repeat it once. */
+  private async held(as: Actor, id: string, run: () => Promise<LTApiResult>): Promise<VerbResult> {
+    const first = await run();
+    if (!isClaimExpired(first.data)) return this.verb(first);
+    const claimed = await this.claim(as, id);
+    return this.verb(claimed.outcome === VERB_OUTCOME.DONE ? await run() : first);
   }
 
   async create(as: Actor, input: CreateRowInput): Promise<CreatedRow> {
