@@ -53,7 +53,8 @@ async function main(): Promise<void> {
     const file = join(certDir, printerCaFile('.', printer.serial));
     if (!existsSync(file)) writeFileSync(file, await readPrinterCa(printer));
   }
-  writeFileSync(join(dir, 'line.json'), `${JSON.stringify(line, null, 2)}\n`);
+  const { lineId, ...fleet } = line;
+  writeFileSync(join(dir, 'line.json'), `${JSON.stringify({ ...fleet, fleetId: lineId }, null, 2)}\n`);
   console.log(JSON.stringify({ level: 'info', event: 'bambu_site.ready', dir, printers: bridged.map((p) => p.station) }));
 }
 

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 
 import { migrate } from '../../../lib/db/migrate';
 import { getPool } from '../../../lib/db';
+import * as escalationService from '../../../services/escalation';
 import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
 import {
   LineVersionConflict, applyCodeLine, applyDeclaredLines, declareApiLine, deleteLine, getLine,
@@ -84,6 +85,19 @@ describe('line registry', () => {
 
     const site = (await listSites()).find((s) => s.siteId === SITE);
     expect(site).toEqual({ siteId: SITE, lines: 4, attention: 0 });
+  });
+
+  it('counts pending rows that name their fleet as fleetId', async () => {
+    const created = await Promise.all(['fleetId', 'lineId'].map((key) => escalationService.createEscalation({
+      type: 'line-alarm', role: 'line-operator', envelope: '{}', description: `fleet health by ${key}`,
+      metadata: { siteId: SITE, [key]: 'code-2', machineId: 'press-01' },
+    })));
+    try {
+      const { lines } = await listLines({ site: SITE, q: 'code-2' });
+      expect(lines.find((l) => l.lineId === 'code-2')!.health).toMatchObject({ alarms: 2, attention: true });
+    } finally {
+      await getPool().query('DELETE FROM lt_escalations WHERE id = ANY($1)', [created.map((r) => r.id)]);
+    }
   });
 
   it('deletes a line and says when there was none', async () => {

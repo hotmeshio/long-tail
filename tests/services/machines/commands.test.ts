@@ -10,6 +10,11 @@ describe('commandTarget', () => {
     expect(commandTarget(DEFAULT_LINE, 'press-01')).toEqual({ siteId: DEFAULT_LINE.siteId, lineId: DEFAULT_LINE.lineId, machineId: 'press-01', role: 'line-bond' });
   });
 
+  it('names a machine in a fleet the same way', () => {
+    const { lineId, ...rest } = DEFAULT_LINE;
+    expect(commandTarget({ ...rest, fleetId: lineId }, 'press-01')).toEqual(commandTarget(DEFAULT_LINE, 'press-01'));
+  });
+
   it('throws for a machine that is not on the line', () => {
     expect(() => commandTarget(DEFAULT_LINE, 'mill-99')).toThrow(/not on/);
   });
@@ -32,6 +37,11 @@ describe('readCommandFacets', () => {
   it('reads the facets back', () => {
     const { metadata } = commandRow(commandTarget(DEFAULT_LINE, 'cut-01'), OP.START);
     expect(readCommandFacets(metadata)).toMatchObject({ machineId: 'cut-01', op: 'start', args: {} });
+  });
+
+  it('reads the fleet a row names as fleetId', () => {
+    expect(readCommandFacets({ siteId: 's', fleetId: 'printers', machineId: 'm', op: 'pause' })).toMatchObject({ lineId: 'printers', machineId: 'm' });
+    expect(readCommandFacets({ siteId: 's', machineId: 'm', op: 'pause' })).toBeNull();
   });
 
   it('is null without a machine or op', () => {

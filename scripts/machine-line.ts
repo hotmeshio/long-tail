@@ -22,7 +22,7 @@
  *   NATS_URL      Long Tail NATS (default nats://localhost:4222), NATS_TOKEN (default dev_api_secret)
  *   UNITS         units to run (default 6); BATCH units per route (default 2)
  *   MIX           percent of routes on the automated manifest (default 100); the rest run manual
- *   MACHINE_LINE_CONFIG, MACHINE_MANIFESTS   line and manifests (default the factory line and route-manifests.json)
+ *   MACHINE_FLEET_CONFIG, MACHINE_MANIFESTS   line and manifests (default the factory line and route-manifests.json)
  *   FAULT         jam | incomplete | carrier_mismatch | unreadable | stall | reject | hold | estop | offline
  *   FAULT_AT      machine the fault happens at (default the first machine)
  *   DECIDE        operator decision on a failed handoff: retry | manual | scrap (default retry;
@@ -40,6 +40,7 @@ import { exitRole, operatorRole, qualityRole, stationRoles } from '../lib/machin
 import { FACTORY_LINE_PATH, automatedAt, loadManifests, manifestSteps } from '../examples/workflows/machine-line/manifests';
 import { loadLine } from '../examples/workflows/machine-line/line';
 import { MODE } from '../lib/machines/protocol';
+import { fleetConfigPaths } from '../services/machines/config';
 import { UNIT_ROUTE_WORKFLOW, type UnitRouteInput } from '../examples/workflows/machine-line/workflows/route';
 
 const env = process.env;
@@ -61,7 +62,7 @@ const TRANSFER_FAULTS = ['jam', 'incomplete', 'carrier_mismatch', 'unreadable', 
 const RESULT_FAULTS = ['reject', 'hold'];
 const STOPPED = new Set<string>([MODE.FAULTED, MODE.EMERGENCY_STOP]);
 
-const line = loadLine(env.MACHINE_LINE_CONFIG || FACTORY_LINE_PATH);
+const line = loadLine(fleetConfigPaths(env) || FACTORY_LINE_PATH);
 const manifests = loadManifests(env.MACHINE_MANIFESTS || undefined);
 const MANIFEST = { AUTOMATED: 'automated', MANUAL: 'manual' } as const;
 const machineRoles = new Set(stationRoles(line));

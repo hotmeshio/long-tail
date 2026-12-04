@@ -7,7 +7,7 @@
  * sent, so a restarted machine gets them back.
  */
 
-import { ROW_TYPE, arrivedUnit, handoffProgress } from '../contracts';
+import { ROW_TYPE, arrivedUnit, handoffProgress, rowFleetId } from '../contracts';
 import { readAnswer } from '../requests';
 import { learnsAddress, operatorRole, type LineDef } from '../../../lib/machines/line';
 import type { AddressBook } from './address-book';
@@ -16,7 +16,7 @@ import { overdueDecision, trackRequest } from './plan-request';
 import { resolverPayloadOf, type LineEscalations } from './escalations';
 import { dispatchJobs } from './jobs';
 import { dispatchAction, latestArrival } from './pacing';
-import type { HandoffRowAdapter } from '../rows';
+import type { EndedRowQuery, HandoffRowAdapter } from '../rows';
 import { restoreReady } from './ready';
 import { readTrace } from './trace';
 import { DISPATCH_STATE, ROW_END, type GatewayState, type HandoffRow } from './state';
@@ -32,7 +32,7 @@ export interface RestoredRows {
 
 export async function restoreLineRows(state: GatewayState, lt: LineEscalations, line: LineDef): Promise<RestoredRows> {
   const role = operatorRole(line);
-  const mine = (row: Record<string, any>) => row.metadata?.siteId === line.siteId && row.metadata?.lineId === line.lineId && row.metadata?.machineId;
+  const mine = (row: Record<string, any>) => row.metadata?.siteId === line.siteId && rowFleetId(row.metadata) === line.lineId && row.metadata?.machineId;
   const [alarms, offline, quiet, registrations] = await Promise.all(
     [ROW_TYPE.ALARM, ROW_TYPE.MACHINE_OFFLINE, ROW_TYPE.MACHINE_QUIET, ROW_TYPE.MACHINE_REGISTRATION]
       .map(async (type) => (await lt.listOpen({ type, role })).filter(mine)),
@@ -58,16 +58,28 @@ export async function restoreLineRows(state: GatewayState, lt: LineEscalations, 
 /** Ended handoffs read back on taking the line, newest first. */
 export const ENDED_READ = 500;
 
+/** The fleet's most recent ended rows of one kind, newest first, whichever id field each names. */
+async function endedForFleet(lt: LineEscalations, line: LineDef, query: Omit<EndedRowQuery, 'facets' | 'limit'>): Promise<Record<string, any>[]> {
+  const [byLine, byFleet] = await Promise.all([
+    lt.listEnded({ ...query, facets: { siteId: line.siteId, lineId: line.lineId }, limit: ENDED_READ }),
+    lt.listEnded({ ...query, facets: { siteId: line.siteId, fleetId: line.lineId }, limit: ENDED_READ }),
+  ]);
+  const seen = new Set<string>();
+  return [...byLine, ...byFleet]
+    .filter((row) => !seen.has(row.id) && seen.add(row.id))
+    .sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))
+    .slice(0, ENDED_READ);
+}
+
 /**
  * The line's recently received handoffs, so a machine that restarts after a
  * takeover is sent the jobs it lost: each job the receiver took is remembered
  * by the row that sent it, and a replayed event for the row is known as done.
  */
 export async function restoreSentJobs(state: GatewayState, lt: LineEscalations, line: LineDef, rows: HandoffRowAdapter): Promise<number> {
-  const facets = { siteId: line.siteId, lineId: line.lineId };
   let restored = 0;
   for (const query of rows.openRows(line)) {
-    const ended = await lt.listEnded({ ...query, facets, limit: ENDED_READ });
+    const ended = await endedForFleet(lt, line, query);
     // Oldest first, so a later row for the same job is the one remembered.
     for (const data of ended.reverse()) {
       const handoff = rows.toHandoff({ ...data, id: data.id, role: data.role });
@@ -150,7 +162,7 @@ export async function notesOnRows(state: GatewayState, lt: LineEscalations): Pro
  * creation. An overdue row whose request has ended is closed.
  */
 export async function restoreRequests(state: GatewayState, lt: LineEscalations, line: LineDef): Promise<{ open: number; actions: Action[] }> {
-  const mine = (row: Record<string, any>) => row.metadata?.siteId === line.siteId && row.metadata?.lineId === line.lineId;
+  const mine = (row: Record<string, any>) => row.metadata?.siteId === line.siteId && rowFleetId(row.metadata) === line.lineId;
   const actions: Action[] = [];
   const requests = (await lt.listOpen({ type: ROW_TYPE.MACHINE_REQUEST })).filter(mine);
   for (const row of requests) {

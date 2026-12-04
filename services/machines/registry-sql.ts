@@ -67,7 +67,7 @@ const PENDING = 'pending';
 /** Pending rows per line, counted by kind: $1 is the list of row types. */
 const HEALTH_CTE = `
   health AS (
-    SELECT metadata->>'siteId' AS site_id, metadata->>'lineId' AS line_id,
+    SELECT metadata->>'siteId' AS site_id, COALESCE(metadata->>'fleetId', metadata->>'lineId') AS line_id,
       COUNT(*) FILTER (WHERE type = '${ROW_TYPE.MACHINE_OFFLINE}')::int AS offline,
       COUNT(*) FILTER (WHERE type = '${ROW_TYPE.MACHINE_QUIET}')::int AS quiet,
       COUNT(*) FILTER (WHERE type = '${ROW_TYPE.ALARM}')::int AS alarms,
@@ -75,7 +75,7 @@ const HEALTH_CTE = `
       COUNT(*) FILTER (WHERE type = '${ROW_TYPE.HANDOFF}')::int AS handoff,
       COUNT(*) FILTER (WHERE type = '${ROW_TYPE.MACHINE_COMMAND}')::int AS command
     FROM public.lt_escalations
-    WHERE status = '${PENDING}' AND type = ANY($1::text[]) AND metadata ? 'siteId' AND metadata ? 'lineId'
+    WHERE status = '${PENDING}' AND type = ANY($1::text[]) AND metadata ? 'siteId' AND (metadata ? 'fleetId' OR metadata ? 'lineId')
     GROUP BY 1, 2
   ),
   lines AS (

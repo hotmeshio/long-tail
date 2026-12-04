@@ -4,9 +4,9 @@ A workflow step parks an escalation row and waits. A person resolves it on the d
 
 This page is the contract for a host. A runnable factory lives in [examples/workflows/machine-line](../examples/workflows/machine-line/README.md).
 
-## Declaration
+## Fleets and the gateway
 
-Lines are declared two ways, and both land in one registry (`lt_machine_lines`) that every replica reads: in code, through `start({ machines })`, and through the API, `PUT /api/machines/lines/:siteId/:lineId`.
+A fleet is the machines one gateway hears, all speaking one codec: the printers on a shop floor, the presses and inspection stations of a finishing line. Long Tail runs one gateway per fleet. The gateway is the ear: the single listener for its machines, reading every message they send through the fleet's codec and writing every command they receive. Workflows never listen to a machine directly; they park rows, and the gateway serves them.
 
 ```typescript
 import { start, Machines } from '@hotmeshio/long-tail';
@@ -14,33 +14,40 @@ import { start, Machines } from '@hotmeshio/long-tail';
 await start({
   // ...database, workers, roles
   machines: {
-    lines: [Machines.loadLine('/etc/line.json')],   // code lines; [] when every line comes through the API
-    codec: myCodec,     // optional: the machines' wire protocol (default: the generic line protocol)
-    codecs: { 'site-1/line-2': otherCodec },   // optional: a codec of its own for one line
+    fleets: [
+      { ...Machines.loadFleet('/etc/printers.json'), codec: printerCodec },   // the printers, and what they speak
+      Machines.loadFleet('/etc/finishing.json'),                               // the generic line protocol
+    ],
     rows: myRows,       // optional: how your rows read as handoffs (default: the standard handoff facets)
   },
 });
 ```
 
-`codec` is the protocol every line speaks; `codecs` gives one line a protocol of its own, keyed `<siteId>/<lineId>`, so a print farm and a finishing line on different protocols run on one surface. A line declared through the API runs on `codec` unless `codecs` names it. Transports come from the environment (see [Configuration](#configuration)). `mqtt` is an optional peer dependency; install it in the host when a line runs. Declaring `machines` opens the dashboard's [Lines view](#lines-view), with or without code lines.
+A fleet without a `codec` speaks `machines.codec`, or the generic line protocol when that is unset too. Transports come from the environment (see [Configuration](#configuration)). `mqtt` is an optional peer dependency; install it in the host when a fleet runs. Declaring `machines` opens the dashboard's [Lines view](#lines-view), which lists every fleet.
 
-The registry keeps each line's definition, who declared it (`source`: `code` or `api`), and a `version` that advances once per change. Ownership follows `configSource`, as roles do:
+For each fleet, one replica leads (a Postgres advisory lock held on its own connection), makes sure the fleet's bot accounts exist, and runs the gateway. Other replicas wait on the lock and take over when the leader's session ends; the new leader reads the fleet's open rows back, so it carries on where its predecessor stopped. A replica whose connection drops or is refused, as while Postgres restarts, contends again every 5 seconds.
 
-- `db` (the default): a code line is inserted when absent and left as it is afterwards; a declaration that differs from the row is logged as drift and the row stands.
-- `code`: a code line is written whenever its declaration differs, advancing the version once; the row then matches the code again.
+What the gateway does with what it hears is the workflow's to say, row by row: [assign](#rows) a job with a handoff, [ask](#commands) for a command, [watch](#watches) for what matters.
 
-Boot applies the code lines under these rules, logs one report (applied, unchanged, db-owned, and code lines the registry still holds that code no longer declares), then runs every enabled line the registry holds, code and API alike. Boot never deletes a line: a line leaves the registry only through `DELETE /api/machines/lines/:siteId/:lineId`. An API declaration applies the line's station, exit and operator roles where none exist (the host's own role declarations win), runs the line on the replica that took the request, and publishes `machine.line.<site>.<line>.declared`; every other replica reads the row back and runs it too. Retiring a line publishes `machine.line.<site>.<line>.retired` and each replica stops it; the line's roles and bot accounts stay.
+### The fleet registry
 
-The registry is Long Tail's side of a line. The site's side, its broker's certificates and ACL and its NATS permissions, is rendered from the lines it serves (see [Topology and identity](#topology-and-identity)); a line declared through the API leads only once the site knows it too. Until then the replica stands by and logs `machine_gateway.line.leadership_lost` with the broker's refusal, and the registry row waits.
+Fleets are declared two ways, and both land in one registry (`lt_machine_lines`) that every replica reads: in code, through `start({ machines })`, and through the API, `PUT /api/machines/lines/:siteId/:fleetId`. A fleet declared through the API speaks `machines.codec`.
 
-For each line, one replica leads (a Postgres advisory lock held on its own connection), makes sure the line's bot accounts exist, and runs the gateway. Other replicas wait on the lock and take over when the leader's session ends. A replica whose connection drops or is refused, as while Postgres restarts, contends again every 5 seconds.
+The registry keeps each fleet's definition, who declared it (`source`: `code` or `api`), and a `version` that advances once per change. Ownership follows `configSource`, as roles do:
 
-## The line
+- `db` (the default): a code fleet is inserted when absent and left as it is afterwards; a declaration that differs from the row is logged as drift and the row stands.
+- `code`: a code fleet is written whenever its declaration differs, advancing the version once; the row then matches the code again.
+
+Boot applies the code fleets under these rules, logs one report (applied, unchanged, db-owned, and code fleets the registry still holds that code no longer declares), then runs every enabled fleet the registry holds, code and API alike. Boot never deletes a fleet: a fleet leaves the registry only through `DELETE /api/machines/lines/:siteId/:fleetId`. An API declaration applies the fleet's station, exit and operator roles where none exist (the host's own role declarations win), runs the fleet on the replica that took the request, and publishes `machine.line.<site>.<fleet>.declared`; every other replica reads the row back and runs it too. Retiring a fleet publishes `machine.line.<site>.<fleet>.retired` and each replica stops it; the fleet's roles and bot accounts stay.
+
+The registry is Long Tail's side of a fleet. The site's side, its broker's certificates and ACL and its NATS permissions, is rendered from the fleets it serves (see [Topology and identity](#topology-and-identity)); a fleet declared through the API leads only once the site knows it too. Until then the replica stands by and logs `machine_gateway.line.leadership_lost` with the broker's refusal, and the registry row waits.
+
+## The fleet file
 
 ```json
 {
   "siteId": "site-1",
-  "lineId": "line-1",
+  "fleetId": "line-1",
   "roles": { "exit": "inspector", "operator": "line-operator", "receivers": ["harvester"] },
   "machines": [
     { "machineId": "bond-cell-1", "process": "bond", "role": "bond-cell", "carrier": "none",
@@ -48,6 +55,8 @@ For each line, one replica leads (a Postgres advisory lock held on its own conne
   ]
 }
 ```
+
+`siteId` and `fleetId` are topic levels, and a handoff names its fleet with the same two facets.
 
 | Field | Meaning |
 |---|---|
@@ -58,20 +67,20 @@ For each line, one replica leads (a Postgres advisory lock held on its own conne
 | `roles.operator` | The role that gets failed handoffs, stopping alarms, and offline or quiet machines. Default `line-operator`. A workflow that parks its own failure decisions reads it too: `machineUnitRoute` takes it as `operatorRole` |
 | `roles.quality` | The role that decides units a machine finished on hold: release, rework or scrap. Default `line-quality` |
 | `roles.receivers` | Other roles of people who take units straight from a machine. Machine bots join these roles and the exit role, so they can record their releases on those rows |
-| `machines[].allowedSoftware` | Versions the line accepts. A machine reporting another version is refused before any dispatch |
+| `machines[].allowedSoftware` | Versions the fleet accepts. A machine reporting another version is refused before any dispatch |
 | `machines[].queueDepth` | Most jobs the machine is sent or holds at once. Unset: no limit. See [Pacing](#pacing) |
-| `machines[].paceBy` | `ready`: the machine takes a job only after it says it is ready for one, and is sent its job on creation on any line. See [Pacing](#pacing) |
+| `machines[].paceBy` | `ready`: the machine takes a job only after it says it is ready for one, and is sent its job on creation in any fleet. See [Pacing](#pacing) |
 | `machines[].requireArtifact` | The machine needs a job file. A handoff with neither the job's `artifactUrl` and `artifactSha256` nor an `artifact` on every unit is refused before anything is sent |
 
 `start({ machines })` declares the station, exit and operator roles unless `roles` already declares them; set `declareRoles: false` to own them all.
 
 ## Rows
 
-A machine handoff is a row on the receiving machine's role (a handoff to a person goes on one of the line's receiver roles) whose metadata says what to move:
+A machine handoff is a row on the receiving machine's role (a handoff to a person goes on one of the fleet's receiver roles) whose metadata says what to move:
 
 | Facet | Meaning |
 |---|---|
-| `siteId`, `lineId` | The line; a gateway acts only on its own line's rows |
+| `siteId`, `fleetId` | The site and fleet; a gateway acts only on its own fleet's rows |
 | `units` | `[{ unitId, carrierId, artifact?, artifacts?, parameters?, refs? }]`: the units that move together; any of a route's units, all or some. A unit's `artifact` is its own file, such as a per-unit model, and `artifacts` its files when it has several; each is `{ url, sha256, id?, contentType?, sizeBytes? }`. Its `parameters` are its own settings and its `refs` its own references |
 | `jobId`, `senderJobId` | The receiver's job and the sender's. Each open handoff into a machine names its own job; a second open row naming the same job there resolves `dispatch-refused`. A row for some of a sender job's units still receives their releases, however the codec split that job |
 | `fromMachine`, `toMachine` | Machine ids, or null for line entry and for a person |
@@ -92,7 +101,7 @@ When a handoff ends without every unit (a failure, a timeout, a cancel), the gat
 
 `Machines.handoffProgress(units, items)` reads where a handoff's units stand from its items (a row's items, or `$accumulated` on a finished wait): `{ released, arrived, missing }`. A workflow reads it to decide what a split means for its own process.
 
-On arrival dispatch, the units are already at the receiver, so the row resolves `received` once the machine has the job: at its acceptance, or, when the acceptance says `preparing: true`, at the `completed` reply that follows, however soon after the acceptance it comes; a `failed` reply meanwhile ends the row `dispatch-failed`. A gateway taking the line over resolves such a row at once if the machine's snapshot holds the job, since the reply it waited for may have passed. A new row for units the machine already holds from an earlier attempt (a job it failed to prepare, then the operator's retry) is dispatched at once with the arrivals the gateway kept, so the units are not scanned in twice. The job then runs with its row ended; the gateway remembers the row for as long as the machine holds the job's units, so a machine that restarts with the job unfinished is sent it again from that row (the same command id and issue time while the validity round lasts, flagged as a retry), with no verb on the row. A gateway taking the line reads the line's 500 most recently resolved handoff rows back, so it remembers the jobs an earlier gateway sent the same way. A restart that loses a job no row covers logs `machine_gateway.dispatch.unrecoverable` with the jobs, and the next hop's row times out as its route decides.
+On arrival dispatch, the units are already at the receiver, so the row resolves `received` once the machine has the job: at its acceptance, or, when the acceptance says `preparing: true`, at the `completed` reply that follows, however soon after the acceptance it comes; a `failed` reply meanwhile ends the row `dispatch-failed`. A gateway taking the fleet over resolves such a row at once if the machine's snapshot holds the job, since the reply it waited for may have passed. A new row for units the machine already holds from an earlier attempt (a job it failed to prepare, then the operator's retry) is dispatched at once with the arrivals the gateway kept, so the units are not scanned in twice. The job then runs with its row ended; the gateway remembers the row for as long as the machine holds the job's units, so a machine that restarts with the job unfinished is sent it again from that row (the same command id and issue time while the validity round lasts, flagged as a retry), with no verb on the row. A gateway taking the fleet reads the fleet's 500 most recently resolved handoff rows back, so it remembers the jobs an earlier gateway sent the same way. A restart that loses a job no row covers logs `machine_gateway.dispatch.unrecoverable` with the jobs, and the next hop's row times out as its route decides.
 
 A hop with no receiving machine (`toMachine` null) and `exit: 'finish'` ends when the sender is done with its units: once every unit's release is on the row, from an ok `finished` or a pass-through release, the row resolves `{ received: true, units }` as the sender; a not-ok finish resolves it `sender-rejected`. Without `exit`, such a row waits for a person on its role.
 
@@ -103,7 +112,7 @@ When the handoff ends without a receipt, the row resolves `{ received: false, er
 | `dispatch-refused` | The machine refused or failed the dispatch (mode, recipe, queue, artifact), or the machine requires an artifact and the row has none. The reason is in `detail`, and `code` is the reply's code when it had one |
 | `dispatch-failed` | The machine accepted the job, then could not prepare it (artifact, recipe). The reason is in `detail`, and `code` is the reply's code when it had one |
 | `no-reply` | No reply after every attempt with the same command id, and the machine's snapshot does not list the job, or it sent none (`detail` then says the state is unknown). A job the snapshot lists counts as accepted. The dispatch is cancelled, so a copy still queued for an absent machine never runs |
-| `software-unsupported` | The machine runs a version the line does not allow |
+| `software-unsupported` | The machine runs a version the fleet does not allow |
 | `sender-rejected` | The sender finished a unit as reject, hold, scrap or rework; `result` says which. Its reason is in `reason` and `detail` |
 | `jam`, `incomplete-handshake`, `carrier-mismatch`, `unreadable-id` | The move between machines failed |
 | `withdrawn` | The receiver gave the job back |
@@ -135,6 +144,8 @@ With `MACHINE_LIFECYCLE=on`, while a machine works a job, the gateway notes the 
 | `paused:<alarm>:<raisedAt>` | A stopping alarm is raised at the machine (the alarm row still goes to the operator role) |
 | `resumed:<alarm>:<raisedAt>` | The machine clears that alarm |
 
+A handoff can name its own items instead, with `metadata.watch` (see [A handoff's own items](#a-handoffs-own-items)).
+
 Every other progress message stays in the stream, so an hour-long job leaves a handful of items on its row. A row parked with a limit on its items (`accumulate: { max }`) gets no notes, so they never take a slot its units need. Off, the rows hold only their releases and arrivals. A machine whose job runs before its units arrive, such as a printer whose part exists only once the print finishes, reports the arrival at the end, and the whole job lands on the one row. A `progress` job event may carry `percent` (0 to 100), `remainingSec`, a `stage` name and a `detail` object.
 
 ### Decisions on a failed handoff
@@ -147,7 +158,7 @@ A host whose rows already carry their own facets supplies a `HandoffRowAdapter`:
 
 ```typescript
 const rows: Machines.HandoffRowAdapter = {
-  openRows: () => [{ type: 'station-step' }],          // read when a replica takes the line
+  openRows: () => [{ type: 'station-step' }],          // read when a replica takes the fleet
   toHandoff: (row) => row.type === 'station-step' ? { siteId: row.metadata.plant, /* ... */ } : null,
 };
 ```
@@ -161,15 +172,15 @@ A machine's load is every job it has been sent or still holds:
 - rows whose units still wait on it to move on;
 - units that arrived and have not left.
 
-A unit leaves when the machine releases it, when it arrives at the next machine, or when the machine's snapshot no longer lists its job. A replica taking the line reads every open row back before it sends anything, so pacing survives a restart; a handoff row that was never given items, one parked by hand on a machine's role, reads as holding none.
+A unit leaves when the machine releases it, when it arrives at the next machine, or when the machine's snapshot no longer lists its job. A replica taking the fleet reads every open row back before it sends anything, so pacing survives a restart; a handoff row that was never given items, one parked by hand on a machine's role, reads as holding none.
 
-A machine declared `paceBy: 'ready'` is sent one job per ready it says: a `ready` message, or a snapshot with `ready: true`. Each ready is a `machine-ready` row on the machine's role, created once per message (keyed `machine-ready:{site}:{line}:{machine}:{message id}`), so a replayed message raises nothing new. A ready said while nothing waits is kept for the next row, and its queue depth still applies. The next dispatch spends the ready: once the machine accepts the job, the row resolves `{ decision: 'dispatched', rowId }`, naming the handoff, and a dispatch the machine refuses or never answers gives the ready back. `ready: false` resolves the machine's unspent readies `{ decision: 'withdrawn' }`. While a spent ready waits for the machine's acceptance, a further ready from it raises nothing.
+A machine declared `paceBy: 'ready'` is sent one job per ready it says: a `ready` message, or a snapshot with `ready: true`. Each ready is a `machine-ready` row on the machine's role, created once per message (keyed `machine-ready:{site}:{fleet}:{machine}:{message id}`), so a replayed message raises nothing new. A ready said while nothing waits is kept for the next row, and its queue depth still applies. The next dispatch spends the ready: once the machine accepts the job, the row resolves `{ decision: 'dispatched', rowId }`, naming the handoff, and a dispatch the machine refuses or never answers gives the ready back. `ready: false` resolves the machine's unspent readies `{ decision: 'withdrawn' }`. While a spent ready waits for the machine's acceptance, a further ready from it raises nothing.
 
-A new leader reads open ready rows back before it sends anything, so a ready said before a takeover still admits one job, with no new ready from the machine. When the last ready a machine spent names a handoff that is still open and unclaimed, the new leader gives that ready back and sends the handoff again under the same job. A person or workflow may mark a machine ready by hand: `Machines.readyRow(Machines.commandTarget(line, 'printer-1'), 'plate swapped')` builds the row, with `siteId`, `lineId`, `machineId` and `reason` as metadata.
+A new leader reads open ready rows back before it sends anything, so a ready said before a takeover still admits one job, with no new ready from the machine. When the last ready a machine spent names a handoff that is still open and unclaimed, the new leader gives that ready back and sends the handoff again under the same job. A person or workflow may mark a machine ready by hand: `Machines.readyRow(Machines.commandTarget(fleet, 'printer-1'), 'plate swapped')` builds the row, with `siteId`, `lineId`, `machineId` and `reason` as metadata.
 
-A machine paced by ready asks for its job, so it is sent the job on creation on any line; on a line whose codec dispatches on arrival, the other machines still wait for their units to arrive. Its handoff ends the way one on a creation line does: on the receiver's `arrived` job event, which a codec may infer from another event (see [The wire](#the-wire)).
+A machine paced by ready asks for its job, so it is sent the job on creation in any fleet; in a fleet whose codec dispatches on arrival, the other machines still wait for their units to arrive. Its handoff ends the way one on a creation line does: on the receiver's `arrived` job event, which a codec may infer from another event (see [The wire](#the-wire)).
 
-A `machine-hold` row keeps its machine from every dispatch while it is open, whatever its depth, as for a plate swap; rows for the machine wait in its queue, and the oldest goes once the hold resolves, is cancelled or expires. `Machines.holdRow(Machines.commandTarget(line, 'printer-1'), 'fresh plate')` builds one on the machine's role, with `siteId`, `lineId`, `machineId` and `reason` as metadata. A hold carries no job, so lifecycle notes never land on it. A new leader reads open holds back before it sends anything. A hold takes effect once the gateway sees the row's create event, a few milliseconds after the row is written; a dispatch sent before then stands, so a person or workflow that needs the machine idle waits for its current job to end.
+A `machine-hold` row keeps its machine from every dispatch while it is open, whatever its depth, as for a plate swap; rows for the machine wait in its queue, and the oldest goes once the hold resolves, is cancelled or expires. `Machines.holdRow(Machines.commandTarget(fleet, 'printer-1'), 'fresh plate')` builds one on the machine's role, with `siteId`, `lineId`, `machineId` and `reason` as metadata. A hold carries no job, so lifecycle notes never land on it. A new leader reads open holds back before it sends anything. A hold takes effect once the gateway sees the row's create event, a few milliseconds after the row is written; a dispatch sent before then stands, so a person or workflow that needs the machine idle waits for its current job to end.
 
 ## Commands
 
@@ -177,7 +188,7 @@ A host asks a machine to start, stop, pause, resume, change over, cancel a job (
 
 ```typescript
 const reply = await conditional<Machines.CommandResolution>(`changeover-${orderId}`, {
-  ...Machines.commandRow(Machines.commandTarget(line, 'bond-cell-1'), 'changeover', { recipe: { id: 'RCP-BOND-B', version: '1' } }),
+  ...Machines.commandRow(Machines.commandTarget(fleet, 'bond-cell-1'), 'changeover', { recipe: { id: 'RCP-BOND-B', version: '1' } }),
   timeout: '10m',
 });
 ```
@@ -196,22 +207,99 @@ The gateway sends the command and resolves the row with the reply, as the machin
 | `completed` | The machine carried out a command it first accepted as `preparing` (see below) |
 | `refused`, `failed` | The machine said no; its reason is in `reason` (a changeover to a version it does not hold is refused), and `code` is the reply's structured code when it carried one |
 | `no-reply` | No reply after every attempt. The command expired at the end of the asking, so a copy that reaches the machine later is refused, never run |
-| `unsupported` | Not a command a row may ask for (a control op the codec declares, `snapshot`, or one of its row ops), args that fail the op's declared schema, not a machine on this line, or a command the line's codec has no message for; nothing was sent |
+| `unsupported` | Not a command a row may ask for (a control op the codec declares, `snapshot`, or one of its row ops), args that fail the op's declared schema, not a machine in this fleet, or a command the fleet's codec has no message for; nothing was sent |
 | `sent` | A one-way command (`rowOps` entry `{ op, reply: false }`): published once, with nothing to wait for |
 
 `accepted` is true for `accepted` and `completed`. A reply's `data`, such as a value the machine read, is on the resolution as `data`.
 
-A reply with `preparing: true` holds the row: the machine took the command and will say more under the same `cmdId`. The row resolves with that later reply (`completed`, `failed`, `refused`), keeping the held reply's `data` unless the later one brings its own. When none comes within the op's `settleMs` (or, without one, the command's own window), the row resolves with the held reply, so a change the machine accepted and had no need to make still ends `accepted`. A gateway taking the line while the row is open sends the command again under the same `cmdId`.
+A reply with `preparing: true` holds the row: the machine took the command and will say more under the same `cmdId`. The row resolves with that later reply (`completed`, `failed`, `refused`), keeping the held reply's `data` unless the later one brings its own. When none comes within the op's `settleMs` (or, without one, the command's own window), the row resolves with the held reply, so a change the machine accepted and had no need to make still ends `accepted`. A gateway taking the fleet while the row is open sends the command again under the same `cmdId`.
 
 A `snapshot` row resolves with the reply like any command, and the machine's snapshot follows on its own channel; a dashboard or a workflow asks for a machine's state this way.
 
 A command's `args.expiresAt` is the end of the gateway's own wait for the reply. A protocol with no expiry on the wire leaves it unread; nothing else depends on it.
 
-A command is sent again, under the same `cmdId` and with the same arguments, by a gateway that takes over the line while its row is open. Its `expiresAt` counts in rounds of the asking from the row's creation, and a round begins only once the one before it has expired; a command sent in a later round goes out as a new one, `<row>:command:r<n>`, never as an old one with changed arguments. Dispatches work the same way with `MACHINE_DISPATCH_TTL_MS`, counted from the row's creation, or for `dispatchOn: 'arrival'` from the last unit's arrival, so a machine never holds two valid commands for one row.
+A command is sent again, under the same `cmdId` and with the same arguments, by a gateway that takes over the fleet while its row is open. Its `expiresAt` counts in rounds of the asking from the row's creation, and a round begins only once the one before it has expired; a command sent in a later round goes out as a new one, `<row>:command:r<n>`, never as an old one with changed arguments. Dispatches work the same way with `MACHINE_DISPATCH_TTL_MS`, counted from the row's creation, or for `dispatchOn: 'arrival'` from the last unit's arrival, so a machine never holds two valid commands for one row.
 
 The example's `machineCommand` workflow is this one step.
 
 A codec declares a command the machines never reply to as `{ op, reply: false }` in `rowOps`. Its row is sent once and resolves `sent` by the controller at once; it is never sent again and never expires.
+
+## Watches
+
+A workflow listens to a machine by parking a `machine-watch` row on the machine's role and sleeping. The gateway hears every message the machine sends, so it does the listening: it adds the events the watch takes as items, keeps the watch's aggregates current, and resolves the row when the watch's `until` holds. The workflow wakes once, with the result.
+
+```typescript
+const seen = await conditionalAccumulator<Machines.WatchItem, Machines.WatchResolution>(`print-${printKey}`, {
+  ...Machines.machineWatch(Machines.commandTarget(fleet, 'p1s-01'), {
+    take: {
+      stage:    { key: 'stage:{stage}' },
+      progress: { key: 'progress:{step}', step: 10, keep: ['percent', 'remainingSec', 'detail.layer'] },
+      alarm:    { key: 'alarm:{alarmId}:{state}', keep: ['code', 'level', 'text'] },
+    },
+    aggregate: {
+      percent:  { from: 'progress.percent', reduce: 'latest' },
+      stops:    { from: 'alarm', reduce: 'count', when: { state: 'raised', level: ['stop', 'critical'] } },
+      peakBedC: { from: 'progress.detail.bedC', reduce: 'max' },
+    },
+    until: { any: [{ on: ['finished', 'withdrawn'] }, { is: { alarm: 'raised' } }, { after: '6h' }] },
+    max: 40,
+  }),
+  accumulate: {},
+  timeout: '8h',
+});
+// seen.matched: 'on:finished'; seen.aggregate: { percent: 100, stops: 0, peakBedC: 61 }; seen.$accumulated: the items
+```
+
+The fleet and its codec decide what the gateway hears. The watch decides what this workflow wants of it.
+
+| Part | Says |
+|---|---|
+| `take` | Which events become items, by kind: each job event (`started`, `progress`, `finished`, `withdrawn`, `arrived`, ...), `stage` (a progress that names a stage), `alarm`, `presence`. `key` is a template over the event's fields (`{step}` is the progress step reached); a key is added once, so it decides what counts as new. `keep` lists the fields the item holds (all of them when left out). `when` takes only matching events. `step` sets the progress step, the deployment's `MACHINE_PROGRESS_STEP` by default |
+| `aggregate` | Running values. `from` is a kind, or a kind and a field (`progress.percent`); `reduce` is `latest`, `first`, `max`, `min`, `count`, `sum`, or a reducer the deployment registered; `when` reads only matching events |
+| `until` | What resolves the watch, any or all of: `on` an event after the watch opened (with an optional `when`); `is` a state true now (`alarm: 'raised' \| 'none'`, `presence: 'online' \| 'offline'`, `ready`, `lastEvent`); an aggregate compared (`{ aggregate: 'stops', gte: 1 }`); `after` a duration (`30s`, `15m`, `6h`) |
+| `max` | Resolve once this many items are taken (the seed not counted) |
+| `jobId` | Read only this job's events; alarms and presence still count |
+
+Every event carries its message's fields plus `kind`, `at` and `machineId`; alarms and presence carry `state` (`raised` or `cleared`, `online` or `offline`).
+
+How a watch runs:
+
+- **It opens with a seed.** The gateway claims the row as the machine and adds a `seed` item: the machine as the gateway knows it (`online`, open `alarms`, `ready`, `lastEvent`, `lastJob`). Aggregates that read a state (`latest`, `first`, `max`, `min`) start from the last job event; counts and sums start empty. An `is` condition that already holds resolves the watch at once.
+- **`on` is news, `is` is state.** `on` holds only for an event heard after the watch opened, so a watch parked right after a dispatch never matches the previous job's `finished`. `is` holds whenever the state is true, including the moment the watch opens.
+- **Aggregates ride on items.** They are written to the row's `metadata.aggregate` in the same statement as each item, and returned in the resolution. Between items they live in the gateway; the stream keeps every message.
+- **It resolves as the machine** with `{ machineId, matched, aggregate }`. `matched` names what held: `on:finished`, `is:alarm=raised`, `aggregate:stops>=1`, `after:6h`, or `max`.
+- **A watch the fleet cannot serve resolves at once,** unclaimed, with `{ matched: 'refused', refused: true, reason }`: a kind or field its machines' events do not carry, a reducer nobody registered, a machine not in the fleet, or a role other than the machine's. `machineWatch()` throws on a malformed spec before the row is parked.
+- **A takeover keeps it.** The next leader reads open watch rows back with their items and `metadata.aggregate`, so `max` keeps counting and nothing is seeded twice; `after` counts from the row's creation. A `latest`, `max` or `min` recovers from the next event; a `count` or `sum` is exact when its events are also items, and otherwise counts what the new leader hears.
+- **A person ends a watch by cancelling it**, and the workflow's wait returns `null`. A watch stays open until its `until`, its `max`, the workflow's `timeout`, or a cancel.
+
+Any number of watches may read one machine; each keeps its own items and aggregates. The example's `watchMachine` workflow is this one step.
+
+### Fields and reducers
+
+A codec's events carry the line protocol's fields. A codec that reports more declares them in `vocabulary`, by kind, as dot paths:
+
+```typescript
+const codec: LineCodec = { /* ... */ vocabulary: { progress: ['detail.layer', 'detail.layers', 'detail.bedC', 'detail.nozzleC'] } };
+```
+
+Once a kind names any path under a field such as `detail`, a watch may name only those paths under it, so a misspelled field is refused rather than read as empty.
+
+A reducer the built-ins do not cover is code the deployment registers, and a watch names it:
+
+```typescript
+start({ machines: { fleets, reducers: { nozzleDrift: (prev, value, event) => Math.max(Number(prev ?? 0), Math.abs(Number(value) - event.detail.nozzleTargetC)) } } });
+// aggregate: { drift: { from: 'progress.detail.nozzleC', reduce: 'nozzleDrift' } }
+```
+
+### A handoff's own items
+
+A handoff into a machine can carry `metadata.watch` with `take` and `aggregate`. The gateway then reads the machine's events for that job through the same engine and writes those items to the handoff as the machine, in place of the lifecycle notes, whether or not `MACHINE_LIFECYCLE` is on. `Machines.lifecycleTake(step)` is the default notes as a `take`, to start from:
+
+```typescript
+metadata: { ...facets, watch: { take: { ...Machines.lifecycleTake(10), alarm: { key: 'alarm:{alarmId}:{state}' } }, aggregate: { peakBedC: { from: 'progress.detail.bedC', reduce: 'max' } } } }
+```
+
+The handoff still ends on its arrivals, so its watch has no `until` or `max`, and it cannot take `arrived` or `released` or use their keys. A watch the fleet cannot serve adds one `watch-refused` item with the reason, and the handoff carries on without notes. Aggregates go to `metadata.aggregate`; the lifecycle `progress` facet is written only by the default notes.
 
 ## Requests
 
@@ -232,15 +320,15 @@ The gateway sends the answer once, through `encode`, as the request's `op` (or t
 
 It waits for no reply. An answer the codec has no message for resolves `unsupported`. A request that someone resolves or cancels directly ends with no answer sent.
 
-A request with `withinMs` still unanswered after that long raises one `machine-request-overdue` row on the line's operator role, naming the request. An answer added later is still sent, and the overdue row then resolves `answered`.
+A request with `withinMs` still unanswered after that long raises one `machine-request-overdue` row on the fleet's operator role, naming the request. An answer added later is still sent, and the overdue row then resolves `answered`.
 
-A gateway taking the line reads back the open requests and their overdue rows. A request that already holds its answer is answered at once; the others are watched again from their creation. A gateway that stops between sending an answer and resolving its row leaves the row open, and the next one sends the answer again with the same `respondingTo`, so the machine drops the duplicate.
+A gateway taking the fleet reads back the open requests and their overdue rows. A request that already holds its answer is answered at once; the others are watched again from their creation. A gateway that stops between sending an answer and resolving its row leaves the row open, and the next one sends the answer again with the same `respondingTo`, so the machine drops the duplicate.
 
-An answer is checked when it is added, on any replica that runs the row's line: the codec encodes it as a dry run, with the row's machine, `op` and `respondingTo: ref`. An op the line cannot send, args that are not an object, or an `encode` that returns no messages or throws refuses the add with 422 and the reason, and the row stays open for a correct answer. `encode` must therefore be free of side effects.
+An answer is checked when it is added, on any replica that runs the row's fleet: the codec encodes it as a dry run, with the row's machine, `op` and `respondingTo: ref`. An op the fleet's codec cannot send, args that are not an object, or an `encode` that returns no messages or throws refuses the add with 422 and the reason, and the row stays open for a correct answer. `encode` must therefore be free of side effects.
 
 ### Notices
 
-A message the host must record but not answer (material taken off a machine, a count) is marked `notice: { ref?, role?, kind?, withinMs?, workflow? }`. The gateway parks one `machine-notice` row for it, keyed like a request (`machine-notice:{site}:{line}:{machine}:{ref}`), with `kind` as its subtype and the same metadata less `op`, and confirms the message only once the row exists. Nothing is sent to the machine: whoever records the notice resolves the row. With `withinMs`, a notice still open after that long raises one `machine-request-overdue` row on the operator role, which resolves `recorded` once the notice ends. A message marked both ways is a request.
+A message the host must record but not answer (material taken off a machine, a count) is marked `notice: { ref?, role?, kind?, withinMs?, workflow? }`. The gateway parks one `machine-notice` row for it, keyed like a request (`machine-notice:{site}:{fleet}:{machine}:{ref}`), with `kind` as its subtype and the same metadata less `op`, and confirms the message only once the row exists. Nothing is sent to the machine: whoever records the notice resolves the row. With `withinMs`, a notice still open after that long raises one `machine-request-overdue` row on the operator role, which resolves `recorded` once the notice ends. A message marked both ways is a request.
 
 ### Starting a workflow
 
@@ -250,7 +338,7 @@ A message the host must record but not answer (material taken off a machine, a c
 { rowId, type, siteId, lineId, machineId, op?, ref, event }   // op on a request only
 ```
 
-The workflow answers a request the way anyone does, by adding the `answer` item, and records a notice by resolving its row. If it fails, the row stays open and its overdue row still reaches a person. The workflow needs an invocable config or a registered worker; one that cannot start (an unknown type, one not invocable) is logged as `machine_gateway.row_workflow.failed` and the message is confirmed. A gateway taking the line starts no workflows: every confirmed message already had its start.
+The workflow answers a request the way anyone does, by adding the `answer` item, and records a notice by resolving its row. If it fails, the row stays open and its overdue row still reaches a person. The workflow needs an invocable config or a registered worker; one that cannot start (an unknown type, one not invocable) is logged as `machine_gateway.row_workflow.failed` and the message is confirmed. A gateway taking the fleet starts no workflows: every confirmed message already had its start.
 
 ## The wire
 
@@ -264,7 +352,7 @@ interface LineCodec {
   unitsPerDispatch: number | null;                        // 1: one dispatch per unit
   dispatchOn?: 'created' | 'arrival';                     // when a handoff's job goes out
   strict?: boolean;                                       // broken messages go to a person, never acted on
-  snapshotOnStart?: boolean;                              // ask every machine for a snapshot on taking the line
+  snapshotOnStart?: boolean;                              // ask every machine for a snapshot on taking the fleet
   retainedAlarms?: boolean;                               // active alarms stay retained on the broker until they clear
   alarmIds?: 'recurring' | 'occurrence';                  // what an alarm id names; recurring by default
   controlOps?: readonly Op[];                             // the control ops the machines have; every one by default
@@ -277,7 +365,7 @@ interface LineCodec {
 
 - `decode` may return several events for one message. That is how a codec infers a receipt from a different event when the machines report no arrival. `Machines.genericCodec({ root, receiptFrom: 'started' | 'bound' })` does this for the generic protocol.
 - With `unitsPerDispatch: 1` the gateway sends one job per unit, claims the row once every job is accepted, and cancels the accepted jobs if any is refused.
-- `topicFor` lays out the topics, for a protocol with its own levels (a direction before the machine, say). The layout begins with `{root}/{site}/{line}/`. The broker ACL and the stream subjects follow it. Without it the layout is `{root}/{site}/{line}/{address}/{channel}`.
+- `topicFor` lays out the topics, for a protocol with its own levels (a direction before the machine, say). The layout begins with `{root}/{site}/{fleet}/`. The broker ACL and the stream subjects follow it. Without it the layout is `{root}/{site}/{line}/{address}/{channel}`.
 - `dispatchOn: 'arrival'` is for machines that take work only for units they have scanned in. The job goes out once every unit of the row has arrived, and each unit carries the arrival event its receiver reported (`units[].arrival`), so `encode` can echo the receiver's own visit id.
 - A reply is `accepted` (recorded), and a machine that prepares its jobs says so with `preparing: true` and later replies `completed` (ready) or `failed` under the same `cmdId`. A failure after acceptance ends the handoff as `dispatch-failed`. When no reply comes, the gateway asks the machine for its snapshot before deciding.
 - `receipt` confirms the messages the gateway is done with, for machines that resend an event until it is confirmed. `decode` marks each such message with a `receiptId`. The ids go out per machine in batches of up to 100 after `MACHINE_RECEIPT_DELAY_MS`, including messages already applied. A message still waiting for its row is confirmed once it lands.
@@ -286,11 +374,11 @@ interface LineCodec {
 - A snapshot needs only `mode`, `enabled`, `jobs` and `alarms`; `bootId`, `software`, `recipe` and `cycles` are read when present. A job event needs no `orderRef`; the row already knows its order. A codec for machines that spread these over several messages fills in what it has.
 - An alarm body may name the catalog edition its code comes from, `catalog: { domain, key, version }`, with `version` an edition number or the label an edition carries (a catalog revision, say). The alarm row then carries it as a lookup ref, so the row reads the code's meaning as of that edition; a label no edition carries yet leaves the row's lookup unresolved, never the row uncreated.
 - Event channels go to the durable stream and telemetry channels are read live. A machine reads its commands on the command channels. The broker ACL is rendered from these channels, so a codec with its own topics gets its own ACL. Unknown body fields are allowed and known ones are checked. Payloads may be up to 256 KB.
-- `snapshotOnStart: true` is for machines that keep no retained state and report only what changes. The gateway asks each machine for a snapshot once it takes the line, so it learns every machine's current job before it acts on a change.
-- `retainedAlarms: true` says active alarms stay retained on the broker until they clear, as in the line protocol. A gateway taking the line then reads every active alarm back, and an alarm row whose alarm is missing has cleared. Without it, a machine's snapshot lists its active alarms (`alarms`), and an alarm row whose alarm a snapshot the machine sends no longer lists resolves `cleared`; a snapshot read back from the broker is never used for this, since it may be older than the alarms. A snapshot with no `alarms` field clears nothing, so a codec whose machines report alarms only as they change leaves it off.
-- Each alarm row is keyed, so a raise replayed to the same gateway or to the next one returns the row it raised before, open or ended, and raises nothing new. Under `alarmIds: 'recurring'` (the default) an alarm id can come back, and the key is `machine-alarm:{site}:{line}:{machine}:{alarmId}:{raisedAt}`; a raise with no `raisedAt` is not keyed. Under `alarmIds: 'occurrence'` an id names one occurrence: the key is `machine-alarm:{site}:{line}:{machine}:{alarmId}`, and a raise for an id whose row exists raises nothing, whatever its time. A keyed alarm row closes on the machine's clear, a resolve on the row or a resolve by metadata; `resolve-by-ids` passes over keyed rows, so it leaves an alarm row open.
+- `snapshotOnStart: true` is for machines that keep no retained state and report only what changes. The gateway asks each machine for a snapshot once it takes the fleet, so it learns every machine's current job before it acts on a change.
+- `retainedAlarms: true` says active alarms stay retained on the broker until they clear, as in the line protocol. A gateway taking the fleet then reads every active alarm back, and an alarm row whose alarm is missing has cleared. Without it, a machine's snapshot lists its active alarms (`alarms`), and an alarm row whose alarm a snapshot the machine sends no longer lists resolves `cleared`; a snapshot read back from the broker is never used for this, since it may be older than the alarms. A snapshot with no `alarms` field clears nothing, so a codec whose machines report alarms only as they change leaves it off.
+- Each alarm row is keyed, so a raise replayed to the same gateway or to the next one returns the row it raised before, open or ended, and raises nothing new. Under `alarmIds: 'recurring'` (the default) an alarm id can come back, and the key is `machine-alarm:{site}:{fleet}:{machine}:{alarmId}:{raisedAt}`; a raise with no `raisedAt` is not keyed. Under `alarmIds: 'occurrence'` an id names one occurrence: the key is `machine-alarm:{site}:{fleet}:{machine}:{alarmId}`, and a raise for an id whose row exists raises nothing, whatever its time. A keyed alarm row closes on the machine's clear, a resolve on the row or a resolve by metadata; `resolve-by-ids` passes over keyed rows, so it leaves an alarm row open.
 - A receiver that reads only the carrier may report `arrived`, or `transfer-failed` with `unreadable-id`, with `carrierId` and no `unitId` or `jobId`. The gateway finds the unit an open handoff into that machine carries on that carrier.
-- Each command reaches `encode` with `attempt`, how many times this gateway has sent that `cmdId`, `retry`, true when the machine may already have it (sent earlier, or its row existed before this gateway took the line), and `issuedAt`, when it was issued. `issuedAt` is the same on every send of a `cmdId`, by this gateway or the next: a dispatch or a command row takes the start of its validity round, any other command the time of its first send. A protocol with a retransmission flag sets it from `retry` and stamps its time from `issuedAt`, so a resend repeats the first attempt with only the flag changed; the generic envelope's `at` is `issuedAt`.
+- Each command reaches `encode` with `attempt`, how many times this gateway has sent that `cmdId`, `retry`, true when the machine may already have it (sent earlier, or its row existed before this gateway took the fleet), and `issuedAt`, when it was issued. `issuedAt` is the same on every send of a `cmdId`, by this gateway or the next: a dispatch or a command row takes the start of its validity round, any other command the time of its first send. A protocol with a retransmission flag sets it from `retry` and stamps its time from `issuedAt`, so a resend repeats the first attempt with only the flag changed; the generic envelope's `at` is `issuedAt`.
 - When `encode` returns no messages, the machines have no such command. The gateway sends nothing and waits for nothing: a machine-command row resolves `unsupported`, and a cancel or snapshot the machines lack is logged as unsupported.
 - `controlOps` names the line protocol's control ops the machines have (`start`, `stop`, `pause`, `resume`, `changeover`, `cancel`; all of them by default). A command row, the commands route and the dashboard's command menu offer only these, `snapshot` and the row ops.
 - `rowOps` names the machines' own commands, beyond the control ops and `snapshot`, that a machine-command row may ask for. Each goes through `encode` with the row's `args` and the row resolves with the reply. An entry `{ op, reply: false }` is a command the machines never reply to: it is sent once and its row resolves `sent`. `args` is a JSON Schema the row's args must satisfy, checked with the same pass as a resolver form: the commands route answers 422, the gateway resolves the row `unsupported`, and the dashboard renders the fields. `settleMs` bounds the wait after a `preparing` reply (see [Commands](#commands)). Every entry names a non-empty op; the gateway refuses to start on a codec whose entries do not.
@@ -301,7 +389,7 @@ interface LineCodec {
 - A reply may carry `code`, a string the machine chooses, beside its `reason` text. The gateway puts it on the row as `code`, on a command row's resolution and on a `dispatch-refused` or `dispatch-failed` handoff, so a workflow branches on the code and a person reads the reason.
 - Presence may carry `sessionId`, one per connection, and `reason` on a goodbye. A presence with a new `sessionId` while the machine is online is a reconnect whose offline presence was never heard: the gateway asks for a snapshot, as it does when a machine comes back. An offline row records the `reason` the machine gave.
 
-The generic protocol's topics are `{root}/{site}/{line}/{machine}/{channel}`. Every message is wrapped in `{ v, id, at, source, body }`.
+The generic protocol's topics are `{root}/{site}/{fleet}/{machine}/{channel}`. Every message is wrapped in `{ v, id, at, source, body }`.
 
 | Channel | Purpose |
 |---|---|
@@ -325,21 +413,21 @@ The generic protocol's topics are `{root}/{site}/{line}/{machine}/{channel}`. Ev
 | `handoff-error` (`unmatched-arrival`) | A machine reports an arrival no open handoff into it expects: a carrier no row carries, once every delivery has passed, or a read that found no id at all (`transfer-failed` with `failure: unreadable-id`, no unit, no carrier), at once. One row per machine and carrier, holding the raw arrival, so the unit is re-scanned or routed | A person resolves it; the next such arrival raises a row again |
 | `quality-hold` | The example route's row for units a machine finished on hold (`sender-rejected` with `result: hold`), on the quality role | A person answers `release` (the hop runs again from the holding machine), `rework` with an optional `station` (the route runs again from that station), or `scrap` |
 | `machine-request-overdue` | A machine request with `withinMs` is still unanswered after that long. One row per request, naming it | The request ends: answered, resolved or cancelled (`answered`) |
-| `machine-registration` | On a line that learns addresses, an address claims a station bound to another address, or an address bound to one station claims another | A person resolves it with `{ decision: 'approve' }`, which binds the station to the claimant, or `reject` |
+| `machine-registration` | In a fleet that learns addresses, an address claims a station bound to another address, or an address bound to one station claims another | A person resolves it with `{ decision: 'approve' }`, which binds the station to the claimant, or `reject` |
 
-A replica taking a line reads back its learned addresses, its open handoff, command, request, alarm, offline, quiet, registration, hold and ready rows, the last ready each paced machine spent, each open handoff's arrivals, so the receiver holds those units again, and the line's recently resolved handoffs, so it knows the jobs they sent. It then reads the machines' retained state, so a clear or a return that happened while no gateway was listening still resolves its row. A machine that restarts with a new boot id gets its accepted jobs dispatched again under the same command ids, and, from the gateway that sent them, the ready jobs of rows that already ended whose units it still holds; jobs it lost that no row covers are logged as unrecoverable. An alarm id reused with a new raise time counts as a new alarm, unless the codec says ids name one occurrence.
+A replica taking a fleet reads back its learned addresses, its open handoff, command, request, alarm, offline, quiet, registration, hold and ready rows, the last ready each paced machine spent, each open handoff's arrivals, so the receiver holds those units again, and the line's recently resolved handoffs, so it knows the jobs they sent. It then reads the machines' retained state, so a clear or a return that happened while no gateway was listening still resolves its row. A machine that restarts with a new boot id gets its accepted jobs dispatched again under the same command ids, and, from the gateway that sent them, the ready jobs of rows that already ended whose units it still holds; jobs it lost that no row covers are logged as unrecoverable. An alarm id reused with a new raise time counts as a new alarm, unless the codec says ids name one occurrence.
 
 ## Lines view
 
-The dashboard shows the lines under Monitor. The view exists only when `start({ machines })` runs a surface: `GET /api/settings`, which is public, then carries `machines: { declared: n }`, the number of lines this replica runs, and names no line; without a surface the key is absent and the dashboard shows no Lines entry. Reading the view takes the ops tier (superadmin, admin type, or engineer); declaring and retiring a line takes an administrator.
+The dashboard shows the fleets under Monitor. The view exists only when `start({ machines })` runs a surface: `GET /api/settings`, which is public, then carries `machines: { declared: n }`, the number of fleets this replica runs, and names no fleet; without a surface the key is absent and the dashboard shows no Lines entry. Reading the view takes the ops tier (superadmin, admin type, or engineer); declaring and retiring a line takes an administrator.
 
-**The index** (`/lines`) lists every line in the registry with how it is right now, searched and paged on the server. Each row carries the site and line, the machines with any offline or quiet in the warning tone, active alarms, rows waiting on a person, work in flight (handoff and command rows), whether this replica leads it, and at wide widths the machine chain and the source with its version. Lines needing attention sort first; the order can also be site and line, or recently changed. The filter band searches site, line, machine ids, processes, roles and addresses, narrows to one site (the sites give the index its facet, each with its lines and how many need attention), and keeps only lines that need attention. Until a search or a site narrows the page, rows group under a heading per site. On a narrow container the table folds into console cards. A panel declares a line from a JSON definition, edits and saves one already declared (the version you edited is sent, and a newer one on the server refuses the save), and retires it after a confirmation inside the panel.
+**The index** (`/lines`) lists every fleet in the registry with how it is right now, searched and paged on the server. Each row carries the site and fleet, the machines with any offline or quiet in the warning tone, active alarms, rows waiting on a person, work in flight (handoff and command rows), whether this replica leads it, and at wide widths the machine chain and the source with its version. Lines needing attention sort first; the order can also be site and line, or recently changed. The filter band searches site, line, machine ids, processes, roles and addresses, narrows to one site (the sites give the index its facet, each with its lines and how many need attention), and keeps only lines that need attention. Until a search or a site narrows the page, rows group under a heading per site. On a narrow container the table folds into console cards. A panel declares a line from a JSON definition, edits and saves one already declared (the version you edited is sent, and a newer one on the server refuses the save), and retires it after a confirmation inside the panel.
 
-**A line** (`/lines/:siteId/:lineId`) shows its machines above and the wire beneath. The machines region lists the machines as tiles (presence ring, id, process and address, software, held units, open rows by kind, active alarms) or as rows (one dense line per machine in a list that scrolls within the region, with a search over id, process, role and address). The view picks itself by count, tiles up to twelve machines and rows beyond, and the choice can be overridden per line from the two icon buttons; "Needs attention" keeps only machines that are offline, quiet, alarmed or holding open rows. The wire is a boxed section beneath: its own filter band (machine, channel, direction, kind, violations only; folded behind one Filters button on a narrow container), the count shown and on the tape, pause (new arrivals wait while you read), clear, full screen, and "Watch on the event stream", which adds the line's wire to the shell's bottom event feed so the line stays watchable anywhere in the app. The tape keeps the newest two thousand events and scrolls inside its box; a row opens the event's record. Selecting a machine opens its panel and follows it on the tape until the chip beneath the band releases the filter. The panel holds the machine's last snapshot (address, software, since and last seen, boot and session ids, jobs, alarms, held units), its open rows with links, a timeline over a window of the rows that moved work to or from it, and three tools: ask for a snapshot (a `snapshot` command row), send a command (a control op, `snapshot`, or one the codec declares, with JSON args), and inspect a message (a dry run of a topic and payload, nothing applied). A replica standing by says so and keeps the tape live from the leader.
+**A fleet** (`/lines/:siteId/:fleetId`) shows its machines above and the wire beneath. The machines region lists the machines as tiles (presence ring, id, process and address, software, held units, open rows by kind, active alarms) or as rows (one dense line per machine in a list that scrolls within the region, with a search over id, process, role and address). The view picks itself by count, tiles up to twelve machines and rows beyond, and the choice can be overridden per line from the two icon buttons; "Needs attention" keeps only machines that are offline, quiet, alarmed or holding open rows. The wire is a boxed section beneath: its own filter band (machine, channel, direction, kind, violations only; folded behind one Filters button on a narrow container), the count shown and on the tape, pause (new arrivals wait while you read), clear, full screen, and "Watch on the event stream", which adds the line's wire to the shell's bottom event feed so the line stays watchable anywhere in the app. The tape keeps the newest two thousand events and scrolls inside its box; a row opens the event's record. Selecting a machine opens its panel and follows it on the tape until the chip beneath the band releases the filter. The panel holds the machine's last snapshot (address, software, since and last seen, boot and session ids, jobs, alarms, held units), its open rows with links, a timeline over a window of the rows that moved work to or from it, and three tools: ask for a snapshot (a `snapshot` command row), send a command (a control op, `snapshot`, or one the codec declares, with JSON args), and inspect a message (a dry run of a topic and payload, nothing applied). A replica standing by says so and keeps the tape live from the leader.
 
 ### The wire record
 
-Every message a line's gateway reads, and every command, snapshot request and receipt it sends, is published as one event, `machine.wire.<site>.<line>.<machineId|unknown>.<in|out>` (on NATS `lt.events.machine.wire...`, tokens sanitized as escalation subjects are). The dashboard subscribes to `lt.events.machine.wire.<site>.<line>.>`. The event's `data` is the record:
+Every message a fleet's gateway reads, and every command, snapshot request and receipt it sends, is published as one event, `machine.wire.<site>.<fleet>.<machineId|unknown>.<in|out>` (on NATS `lt.events.machine.wire...`, tokens sanitized as escalation subjects are). The dashboard subscribes to `lt.events.machine.wire.<site>.<line>.>`. The event's `data` is the record:
 
 ```typescript
 interface WireEvent {
@@ -354,35 +442,35 @@ interface WireEvent {
 }
 ```
 
-`actions` is what the gateway did with the message: the verbs it performed on rows, with the row ids (`claim`, `accumulate` with its `itemKey`, `resolve`, `create-row`), a verb Long Tail refused (`refuse`), a message held for a person under a strict codec (`hold`), one no row claimed after every delivery (`unmatched`; an arrival then goes to a person as a `handoff-error` row), one the codec or the planner could not read (`unreadable`), one admitted with nothing to do (`ack`), and `none` with a `detail` for everything else: a message waiting for its row, a dispatch or command that went out because of it (the send is its own `out` record), an address no station claims. A record of a message read back from the broker on taking the line says `retained: true`.
+`actions` is what the gateway did with the message: the verbs it performed on rows, with the row ids (`claim`, `accumulate` with its `itemKey`, `resolve`, `create-row`), a verb Long Tail refused (`refuse`), a message held for a person under a strict codec (`hold`), one no row claimed after every delivery (`unmatched`; an arrival then goes to a person as a `handoff-error` row), one the codec or the planner could not read (`unreadable`), one admitted with nothing to do (`ack`), and `none` with a `detail` for everything else: a message waiting for its row, a dispatch or command that went out because of it (the send is its own `out` record), an address no station claims. A record of a message read back from the broker on taking the fleet says `retained: true`.
 
-Telemetry messages are read live and are many: they join the wire record only with `MACHINE_WIRE_TELEMETRY=on`. The leader also keeps the line's last wire events in memory, readable over HTTP (`GET .../wire`, below), so a client outside the browser follows the tape without the event stream.
+Telemetry messages are read live and are many: they join the wire record only with `MACHINE_WIRE_TELEMETRY=on`. The leader also keeps the fleet's last wire events in memory, readable over HTTP (`GET .../wire`, below), so a client outside the browser follows the tape without the event stream.
 
-The gateway log is published the same way, `machine.log.<site>.<line>.<event>` with the entry's level and context, where `<event>` is the log event without its `machine_gateway.` prefix as one token (`dispatch-accepted`, `verb-row_not_visible`). The console log keeps every entry as before.
+The gateway log is published the same way, `machine.log.<site>.<fleet>.<event>` with the entry's level and context, where `<event>` is the log event without its `machine_gateway.` prefix as one token (`dispatch-accepted`, `verb-row_not_visible`). The console log keeps every entry as before.
 
 ### Routes
 
 | Route | Answer |
 |---|---|
 | `GET /api/machines/lines?q=&site=&attention=&sort=&limit=&offset=` | The index, `LineIndex`: one page of `LineIndexRow` (the `LineSummary` with its machines, process, role, address and the codec's `rowOps`; `source`, `version`, `enabled`, `updatedAt`; `leading` on this replica; and `health`: machines, and the pending rows counted as `offline`, `quiet`, `alarms`, `people` (handoff errors, contract violations, registrations), `handoff`, `command`, with `attention` when a machine is offline, an alarm is active or a person is needed), `total`, `sites` (every site with its lines and how many need attention), `limit`, `offset`. `q` searches site, line, machine ids, processes, roles and addresses (the first 200 characters count); `attention=true` keeps only lines that need it; `sort` is `attention` (default), `site` or `updated`, anything else 400; `limit` is 50 by default and 200 at most. 404 when `machines` is not declared at all |
-| `PUT /api/machines/lines/:siteId/:lineId` `{ definition: LineDef, version? }` | Declares the line through the API (administrators): the definition is validated as `loadLine` validates a file and must name the site and line in the path, stored with `source: api`, its roles applied, and the line run on every replica. A `version` names the version the caller last read; a different one is 409. Answers `{ line: LineIndexRow }`; 400 names what the definition lacks, a version that is not a whole number, or a site or line that is not a topic level |
-| `DELETE /api/machines/lines/:siteId/:lineId` | Retires the line (administrators): the registry row goes, every replica stops it, its roles and bot accounts stay. 204, or 404 when there is no such line or the path is not a site and line |
-| `GET /api/machines/lines/:siteId/:lineId` | `LineViewResponse`: the `LineView` from the replica leading the line (`takenAt`, each machine's link with online, since, last seen, software, boot and session ids, held units with the rows they came in on, open row counts by kind with the offline and quiet row ids, alarms with their rows, the last snapshot's jobs, and the contested claims waiting for a person), or `{ siteId, lineId, leading: false }` from a replica standing by. Both carry `summary`, the `LineSummary` (machines, roles, addresses and the codec's ops), so the Lines view reads the line from any replica |
-| `GET /api/machines/lines/:siteId/:lineId/wire?limit=&machine=&direction=&kind=&since=` | `LineWireResponse`: the line's last wire events from the replica leading it, newest first (`MACHINE_WIRE_WINDOW` of them kept, 500 by default and at most 500 per read), narrowed by machine, direction (`in`, `out`), kind and `since` (ISO 8601); builders read each event's `payload`, everyone else the record without it, as on the event stream. A replica standing by answers `leading: false` and no events. A test harness or a vendor's driver reads the tape here with a token and nothing else |
-| `POST /api/machines/lines/:siteId/:lineId/inspect` `{ topic, payload, retained? }` | A dry run on the leader: what the codec reads (`kind`, `event`, `summary`, `inspections`, `violations`) and the actions the gateway would take, planned on a copy of its state. Nothing is applied and no row is created; 409 on a replica that is not leading |
-| `POST /api/machines/lines/:siteId/:lineId/machines/:machineId/commands` `{ op, args }` | Parks a `machine-command` row on the machine's role as the caller, so that role's write access decides, and answers `{ rowId }`. `op` is a control op, `snapshot`, or one the codec declares (400 otherwise); an unknown machine is 404 |
+| `PUT /api/machines/lines/:siteId/:fleetId` `{ definition: FleetDef, version? }` | Declares the fleet through the API (administrators): the definition is validated as `loadFleet` validates a file and must name the site and line in the path, stored with `source: api`, its roles applied, and the line run on every replica. A `version` names the version the caller last read; a different one is 409. Answers `{ line: LineIndexRow }`; 400 names what the definition lacks, a version that is not a whole number, or a site or line that is not a topic level |
+| `DELETE /api/machines/lines/:siteId/:fleetId` | Retires the fleet (administrators): the registry row goes, every replica stops it, its roles and bot accounts stay. 204, or 404 when there is no such line or the path is not a site and line |
+| `GET /api/machines/lines/:siteId/:fleetId` | `LineViewResponse`: the `LineView` from the replica leading the fleet (`takenAt`, each machine's link with online, since, last seen, software, boot and session ids, held units with the rows they came in on, open row counts by kind with the offline and quiet row ids, alarms with their rows, the last snapshot's jobs, and the contested claims waiting for a person), or `{ siteId, lineId, leading: false }` from a replica standing by. Both carry `summary`, the `LineSummary` (machines, roles, addresses and the codec's ops), so the Lines view reads the line from any replica |
+| `GET /api/machines/lines/:siteId/:fleetId/wire?limit=&machine=&direction=&kind=&since=` | `LineWireResponse`: the fleet's last wire events from the replica leading it, newest first (`MACHINE_WIRE_WINDOW` of them kept, 500 by default and at most 500 per read), narrowed by machine, direction (`in`, `out`), kind and `since` (ISO 8601); builders read each event's `payload`, everyone else the record without it, as on the event stream. A replica standing by answers `leading: false` and no events. A test harness or a vendor's driver reads the tape here with a token and nothing else |
+| `POST /api/machines/lines/:siteId/:fleetId/inspect` `{ topic, payload, retained? }` | A dry run on the leader: what the codec reads (`kind`, `event`, `summary`, `inspections`, `violations`) and the actions the gateway would take, planned on a copy of its state. Nothing is applied and no row is created; 409 on a replica that is not leading |
+| `POST /api/machines/lines/:siteId/:fleetId/machines/:machineId/commands` `{ op, args }` | Parks a `machine-command` row on the machine's role as the caller, so that role's write access decides, and answers `{ rowId }`. `op` is a control op, `snapshot`, or one the codec declares (400 otherwise); an unknown machine is 404 |
 
-Declaring a line from a shell:
+Declaring a fleet from a shell:
 
 ```bash
 curl -X PUT http://localhost:3000/api/machines/lines/site-2/line-1 \
   -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
-  -d "{\"definition\": $(cat line.json)}"
+  -d "{\"definition\": $(cat fleet.json)}"
 curl "http://localhost:3000/api/machines/lines?q=press&attention=true" -H "authorization: Bearer $TOKEN"
 curl -X DELETE http://localhost:3000/api/machines/lines/site-2/line-1 -H "authorization: Bearer $TOKEN"
 ```
 
-Each replica answers the index and the line's summary; only the leader of a line holds its state. A request-reply to the leader, so any replica can serve the live view and the dry run, and a per-line runtime switch for telemetry on the wire are the next steps.
+Each replica answers the index and the fleet's summary; only the leader of a fleet holds its state. A request-reply to the leader, so any replica can serve the live view and the dry run, and a per-fleet runtime switch for telemetry on the wire are the next steps.
 
 ### MCP
 
@@ -397,28 +485,28 @@ The built-in `long-tail-machines` server offers the same surface to agents, gate
                                               └── gateway (commands)    └── gateway (streams, read only)
 ```
 
-- **Machines:** each machine logs in over MQTT 3.1.1 or 5 with its own certificate; the CN (`{site}-{line}-{address}`) is its username. The broker ACL lets it write only its own channels and read only its own commands. The line controller may command every machine on the line.
-- **Durable streams:** the bridge carries the line's topics one way into NATS, where only the bridge may publish them. JetStream keeps `LINE_EVENTS` (30 days) and `LINE_TELEMETRY` (3 days). The gateway reads through a durable consumer, `<controller>-events`, and may publish only JetStream requests and acks for its own streams and consumer, and delete that one consumer; it cannot delete or purge a stream. A consumer whose subjects no longer match the line (the line changed protocol) is made again at the stream's newest message rather than moved, so a position in another protocol's messages is never carried over. A consumer that can deliver nothing more (its stream or itself gone, the server silent) ends the leader's turn: the gateway stops, the line contends again and ensures its streams anew, so no line leads a wire it cannot read.
-- **One site, several codecs:** the streams are ensured with the subjects of every codec the surface runs on the site, sorted, so lines on different roots share `LINE_EVENTS` and `LINE_TELEMETRY` whichever line starts first or last, and two lines starting together on an empty JetStream agree on the stream (the create that loses the race updates instead); a gateway whose consumer the stream would feed nothing, or whose consumer did not follow its line, refuses to start and says which subjects are missing.
-- **Where the streams live:** by default in Long Tail's messaging ([events](events.md#messaging)), whose NATS server must run JetStream. The bridge then logs in to that server's edge account for the line (`Machines.edgeAccountFor`), which may publish only the line's subjects, so the edge reaches nothing of Long Tail's. With `MACHINE_SITE_NATS_URL`, the streams live instead in a NATS server of the site's own (`Machines.renderSiteConf`), and Long Tail's NATS stays inside Long Tail. Either way the gateway reads the same streams under the same consumer name.
+- **Machines:** each machine logs in over MQTT 3.1.1 or 5 with its own certificate; the CN (`{site}-{fleet}-{address}`) is its username. The broker ACL lets it write only its own channels and read only its own commands. The line controller may command every machine on the line.
+- **Durable streams:** the bridge carries the fleet's topics one way into NATS, where only the bridge may publish them. JetStream keeps `LINE_EVENTS` (30 days) and `LINE_TELEMETRY` (3 days). The gateway reads through a durable consumer, `<controller>-events`, and may publish only JetStream requests and acks for its own streams and consumer, and delete that one consumer; it cannot delete or purge a stream. A consumer whose subjects no longer match the line (the line changed protocol) is made again at the stream's newest message rather than moved, so a position in another protocol's messages is never carried over. A consumer that can deliver nothing more (its stream or itself gone, the server silent) ends the leader's turn: the gateway stops, the line contends again and ensures its streams anew, so no line leads a wire it cannot read.
+- **One site, several codecs:** the streams are ensured with the subjects of every codec the surface runs on the site, sorted, so fleets on different roots share `LINE_EVENTS` and `LINE_TELEMETRY` whichever fleet starts first or last, and two lines starting together on an empty JetStream agree on the stream (the create that loses the race updates instead); a gateway whose consumer the stream would feed nothing, or whose consumer did not follow its fleet, refuses to start and says which subjects are missing.
+- **Where the streams live:** by default in Long Tail's messaging ([events](events.md#messaging)), whose NATS server must run JetStream. The bridge then logs in to that server's edge account for the fleet (`Machines.edgeAccountFor`), which may publish only the line's subjects, so the edge reaches nothing of Long Tail's. With `MACHINE_SITE_NATS_URL`, the streams live instead in a NATS server of the site's own (`Machines.renderSiteConf`), and Long Tail's NATS stays inside Long Tail. Either way the gateway reads the same streams under the same consumer name.
 - **Escalation events:** the gateway inside Long Tail reads them in process. A standalone gateway subscribes to them over Long Tail's messaging.
 - **Commands:** the gateway publishes commands to the machine broker at QoS 1, so they queue for a machine that is away.
-- **Bot accounts:** in Long Tail each machine is a bot account on its station and receiver roles, so `claimed_by` and `resolved_by` name the machine. The controller bot holds those roles and the operator role, and raises the operator rows. The bots are member accounts with no password, under names the line derives; the line will not start while a person's account holds one of those names.
+- **Bot accounts:** in Long Tail each machine is a bot account on its station and receiver roles, so `claimed_by` and `resolved_by` name the machine. The controller bot holds those roles and the operator role, and raises the operator rows. The bots are member accounts with no password, under names the fleet derives; the fleet will not start while a person's account holds one of those names.
 - **Rows are the authority:** an escalation event only tells the gateway which row to look at. It reads the row back as the controller and acts on the stored role, status and metadata. A row on a role the controller does not hold, or an event its stored row contradicts, does nothing.
 - **Roles carry the access:** dispatching to a machine or commanding one means parking a row on that machine's role, so Long Tail's role access decides who can. The gateway acts on a handoff into a machine only on that machine's role, and on a handoff to a person only on a receiver role. A row commands only the machine whose role it is on: cancelling a handoff withdraws the receiver's dispatch, and the sender's job is stopped only by a `cancel` command row on the sender's role.
-- **Rendering:** `Machines.renderSiteConf`, `renderMosquittoConf` and `renderMosquittoAcl(lines, codec)` render the configuration from one line or several on the same broker and site NATS: one bridge identity per line, one gateway user allowed every line's streams, and each line's stations and controller in the ACL. The ACL takes its topics from the codec's channels. Lines on different protocols pass a resolver instead of one codec, `renderMosquittoAcl(lines, (line) => codecOf(line))`, and a `root` resolver to `renderSiteConf` and `renderMosquittoConf`, so each line's bridge, subjects and ACL follow its own codec.
-- **Machines that host their own broker:** the machine broker connects out to each machine's broker with a Mosquitto bridge, carrying the machine's messages in and its commands out under the machine's level of the line's topics, and its codec reads them there. The bridge's notification topic, kept on the machine broker, is the machine's presence. `examples/workflows/bambu-printer` does this for 3D printers, with a simulated printer (`--profile bambu-sim`) for running it without one.
+- **Rendering:** `Machines.renderSiteConf`, `renderMosquittoConf` and `renderMosquittoAcl(fleets, codec)` render the configuration from one fleet or several on the same broker and site NATS: one bridge identity per fleet, one gateway user allowed every fleet's streams, and each fleet's stations and controller in the ACL. The ACL takes its topics from the codec's channels. Fleets on different protocols pass a resolver instead of one codec, `renderMosquittoAcl(fleets, (line) => codecOf(line))`, and a `root` resolver to `renderSiteConf` and `renderMosquittoConf`, so each fleet's bridge, subjects and ACL follow its own codec.
+- **Machines that host their own broker:** the machine broker connects out to each machine's broker with a Mosquitto bridge, carrying the machine's messages in and its commands out under the machine's level of the fleet's topics, and its codec reads them there. The bridge's notification topic, kept on the machine broker, is the machine's presence. `examples/workflows/bambu-printer` does this for 3D printers, with a simulated printer (`--profile bambu-sim`) for running it without one.
 
 ### Learned addresses
 
-A line with `addressing: 'learned'` names its stations and lets each machine tell it who it is, so a machine can be commissioned, moved or replaced without editing the line.
+A fleet with `addressing: 'learned'` names its stations and lets each machine tell it who it is, so a machine can be commissioned, moved or replaced without editing the fleet.
 
 - **The claim:** every message carries the machine's address (its topic level, which the broker ties to its certificate) and the station it says it is. A codec reports that station as the inspection's `claim`; the line protocol carries it as the envelope's `source.station`.
 - **First contact binds:** a station with no address yet is bound to the first address that claims it. The gateway logs it, keeps it in its `AddressBook`, and sends the station's waiting work. Until then, handoffs into the station wait in its role queue, and command rows for it resolve `unsupported`.
-- **A person settles a disagreement:** a claim on a station already bound to another address, or by an address bound to another station, raises one `machine-registration` row on the operator role. The claimant's messages have no effect, and get no receipt, until a person approves it. Approval binds only a claim the gateway has heard from that address since it took the line, for a station that learns its address; any other approval is logged (`machine_gateway.address.refused`) and changes nothing, and the claimant's next message raises a new row.
-- **Where bindings live:** in process, on each station's bot account as the user property `machineAddress`; `MemoryAddressBook` otherwise. A replica taking the line reads them back before it sends anything.
+- **A person settles a disagreement:** a claim on a station already bound to another address, or by an address bound to another station, raises one `machine-registration` row on the operator role. The claimant's messages have no effect, and get no receipt, until a person approves it. Approval binds only a claim the gateway has heard from that address since it took the fleet, for a station that learns its address; any other approval is logged (`machine_gateway.address.refused`) and changes nothing, and the claimant's next message raises a new row.
+- **Where bindings live:** in process, on each station's bot account as the user property `machineAddress`; `MemoryAddressBook` otherwise. A replica taking the fleet reads them back before it sends anything.
 - **Broker access:** stations that learn their address get no broker user of their own. `renderMosquittoAcl` writes `pattern` rules on `%u`, so every certificate may use the channels under its own name; each machine's certificate common name must therefore be its address.
-- **Mixed lines:** a station that declares `address` on a learning line keeps it; claims on that station are ignored, and the gateway knows it only on its declared address. `renderMosquittoAcl` denies that station's channels to a certificate named for its address, which the `pattern` rules would otherwise grant.
+- **Mixed addressing:** a station that declares `address` in a learning fleet keeps it; claims on that station are ignored, and the gateway knows it only on its declared address. `renderMosquittoAcl` denies that station's channels to a certificate named for its address, which the `pattern` rules would otherwise grant.
 
 ## Configuration
 
@@ -427,7 +515,7 @@ A line with `addressing: 'learned'` names its stations and lets each machine tel
 | `MACHINE_TRANSPORT` | | `nats` (durable streams) or `mqtt` (any MQTT broker, no replay beyond the session) |
 | `MACHINE_ESCALATION_FEED` | `in-process` inside Long Tail, `core` for a standalone gateway | Where escalation events come from; `core` subscribes over Long Tail's messaging, or to `NATS_URL` with `NATS_TOKEN` when the gateway has none |
 | `MACHINE_TOPIC_ROOT` | `line/v1` | The generic codec's root |
-| `MACHINE_LINE_CONFIG` | | The line JSON files, one path or several separated by commas; each site and line once |
+| `MACHINE_FLEET_CONFIG` | | The fleet JSON files, one path or several separated by commas; each fleet once per site |
 | `MACHINE_SITE_NATS_URL`, `_USER`, `_PASSWORD` | | A site NATS of its own for the streams; unset, `nats` keeps them in Long Tail's messaging |
 | `MACHINE_MQTT_URL`, `_PROTOCOL` | `_PROTOCOL` 5 | Machine broker, for commands and retained reads; 4 for a broker that speaks only MQTT 3.1.1 |
 | `MACHINE_MQTT_CA`, `_CERT`, `_KEY` | | TLS files; `{clientId}` in a path picks each identity's certificate |
@@ -437,11 +525,11 @@ A line with `addressing: 'learned'` names its stations and lets each machine tel
 | `MACHINE_OFFLINE_DEBOUNCE_MS` | `15000` | Offline this long before a row |
 | `MACHINE_QUIET_MS` | `90000` | Silent this long before a row; `0` turns it off |
 | `MACHINE_RECEIPT_DELAY_MS` | `250` | How long confirmed message ids gather before a receipt goes out |
-| `MACHINE_LIFECYCLE` | `off` | `on` notes each job's start, progress steps and pauses on the row that holds it |
-| `MACHINE_PROGRESS_STEP` | `25` | With lifecycle notes on, progress is noted each time it crosses this many percent; `0` notes none |
+| `MACHINE_LIFECYCLE` | `off` | `on` notes each job's start, progress steps and pauses on the row that holds it; a handoff with its own `metadata.watch` takes those items instead |
+| `MACHINE_PROGRESS_STEP` | `25` | With lifecycle notes on, progress is noted each time it crosses this many percent; `0` notes none. A watch's progress `take` uses it unless it sets `step` |
 | `MACHINE_WIRE_TELEMETRY` | `off` | `on` publishes telemetry messages on the wire record too ([Lines view](#lines-view)) |
-| `MACHINE_WIRE_WINDOW` | `500` | How many of a line's last wire events its leader keeps for `GET .../wire` |
-| `MACHINE_CODEC_MODULE` | | Development server only: a module whose `createCodec(line)` speaks the machines' protocol, for a single line |
+| `MACHINE_WIRE_WINDOW` | `500` | How many of a fleet's last wire events its leader keeps for `GET .../wire` |
+| `MACHINE_CODEC_MODULE` | | Development server only: a module whose `createCodec(fleet)` speaks the machines' protocol, for a single fleet |
 
 ## Testing a codec or adapter
 
@@ -451,7 +539,7 @@ A host proves its codec and row adapter against the real gateway in memory. The 
 import { Machines } from '@hotmeshio/long-tail';
 import { FakeLongTail, until } from '@hotmeshio/long-tail/build/services/machines/testing';
 
-const line = Machines.loadLine('./line.json');
+const fleet = Machines.loadFleet('./fleet.json');
 const codec = myCodec;
 
 // 1. Broker, escalation feed, Long Tail and the gateway, all in memory
@@ -459,8 +547,8 @@ const broker = new Machines.MemoryBroker({ redeliverMs: 5 });
 const feed = new Machines.MemoryEscalationFeed(broker);
 const lt = new FakeLongTail(feed);
 const gateway = new Machines.MachineGateway({
-  bus: new Machines.MemoryMachineBus(broker, Machines.lineFilter(codec.root, line.siteId, line.lineId)),
-  feed, lt, line, codec, rows: myRows,
+  bus: new Machines.MemoryMachineBus(broker, Machines.lineFilter(codec.root, fleet.siteId, fleet.fleetId)),
+  feed, lt, line: Machines.fleetLine(fleet), codec, rows: myRows,
   settings: { topicRoot: codec.root, replyTimeoutMs: 50, dispatchAttempts: 2, offlineDebounceMs: 10, dispatchTtlMs: 60_000, quietMs: 0 },
 });
 await gateway.start();

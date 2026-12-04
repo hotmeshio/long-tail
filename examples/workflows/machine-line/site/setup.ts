@@ -2,7 +2,7 @@
  * Prepare the site: a development CA; server certificates for the machine
  * broker and the site NATS; client certificates for each machine, the
  * gateway and the bridge of every line; and site.conf, mosquitto.conf and
- * the broker ACL rendered from the lines (MACHINE_LINE_CONFIG, one path or
+ * the broker ACL rendered from the lines (MACHINE_FLEET_CONFIG, one path or
  * several). Certificates already on disk are kept; the configuration is
  * rendered again on every run.
  *

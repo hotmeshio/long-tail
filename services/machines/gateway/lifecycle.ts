@@ -7,7 +7,8 @@
  * while the stream keeps every report.
  *
  * Off unless the line turns it on (MACHINE_LIFECYCLE=on). A row parked with a
- * limit on its items gets no notes, so they never use a slot its units need.
+ * limit on its items gets no notes, so they never use a slot its units need. A
+ * row that names its own items (`metadata.watch`) gets those instead.
  */
 
 import { LIFECYCLE_FACET, itemKeys } from '../contracts';
@@ -48,7 +49,7 @@ export function noteJobEvent(state: GatewayState, m: string, b: Record<string, a
   const unitId = b.unitId;
   if (!state.lifecycle || typeof unitId !== 'string') return [];
   const row = holderRow(state, m, unitId, b.jobId);
-  if (!row) return [];
+  if (!row || row.watched) return [];
   const when = at ?? new Date().toISOString();
   if (b.event === JOB_EVENT.STARTED) {
     return note(row, m, itemKeys.started(unitId), { unitId, jobId: b.jobId ?? null, at: when });
@@ -73,7 +74,7 @@ export function notePause(state: GatewayState, track: AlarmTrack, b: Record<stri
   if (!state.lifecycle) return [];
   const m = track.machineId;
   const jobId = typeof b.jobId === 'string' ? b.jobId : undefined;
-  const rows = state.open().filter((r) => runningAt(r, m, jobId) || leavingFrom(r, m, jobId));
+  const rows = state.open().filter((r) => !r.watched && (runningAt(r, m, jobId) || leavingFrom(r, m, jobId)));
   track.noted = rows.map((r) => r.id);
   const payload = { alarmId: track.alarmId, code: b.code ?? null, level: b.level ?? null, text: b.text ?? null, raisedAt: b.raisedAt ?? null };
   return rows.flatMap((r) => note(r, m, itemKeys.paused(track.alarmId, String(b.raisedAt ?? '')), payload));

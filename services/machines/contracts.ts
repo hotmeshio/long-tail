@@ -32,6 +32,8 @@ export const ROW_TYPE = {
   MACHINE_HOLD: 'machine-hold',
   /** A machine paced by ready may take one job; the dispatch the machine accepts resolves it. */
   MACHINE_READY: 'machine-ready',
+  /** A workflow listens to a machine: the gateway adds the events it asked for and resolves the row when its condition holds. */
+  MACHINE_WATCH: 'machine-watch',
 } as const;
 
 export const LINE_ROLE = {
@@ -69,6 +71,12 @@ export interface HandoffUnit {
 }
 
 /** Metadata on a handoff row. Everything a dispatch needs rides here. */
+/** The fleet a row names: `fleetId`, or `lineId` on rows that name it so. */
+export function rowFleetId(md: Record<string, any> = {}): string | undefined {
+  const id = md.fleetId ?? md.lineId;
+  return id === undefined || id === null || id === '' ? undefined : String(id);
+}
+
 export interface HandoffFacets {
   /** The line the row belongs to; a gateway acts only on its own line's rows. */
   siteId: string;

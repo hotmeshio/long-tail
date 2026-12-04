@@ -14,9 +14,10 @@ import type { LTEventAdapter } from './events';
 import type { LTMessagingProvider } from './messaging';
 import type { DomainDictionary } from './domain-manifest';
 import type { LTLoggerAdapter } from './logger';
-import type { LineDef } from './machines';
+import type { FleetDef, LineDef } from './machines';
 import type { LineCodec } from '../lib/machines/protocol/codec';
 import type { HandoffRowAdapter } from '../services/machines/rows';
+import type { NamedReducer } from '../services/machines/gateway/watch/reducers';
 import type { LTMaintenanceConfig } from './maintenance';
 import type { SecurityHeadersPolicy } from './security-headers';
 import type { LTRetentionConfig } from './retention';
@@ -223,18 +224,28 @@ export interface LTTopicConfig {
  * receive their metadata once at creation and belong to the DB afterward.
  */
 export interface LTMachinesConfig {
-  /** The lines this deployment controls. */
-  lines: LineDef[];
+  /**
+   * The fleets this deployment hears: each the machines one gateway listens to and the codec they
+   * speak. One replica leads each fleet; the others stand by. Empty when every fleet comes through the API.
+   */
+  fleets?: FleetDef[];
+  /** @deprecated Declare `fleets`. */
+  lines?: LineDef[];
   /** Transport settings; defaults to process.env. */
   env?: Record<string, string | undefined>;
-  /** Declare each line's station, exit and operator roles where `roles` does not. Default true. */
+  /** Declare each fleet's station, exit and operator roles where `roles` does not. Default true. */
   declareRoles?: boolean;
-  /** The machines' wire protocol; the generic line protocol under MACHINE_TOPIC_ROOT by default. */
+  /** The codec of every fleet that names none; the generic line protocol under MACHINE_TOPIC_ROOT by default. */
   codec?: LineCodec;
-  /** A codec for one line, keyed `<siteId>/<lineId>`; every other line, code or API declared, uses `codec`. */
+  /** @deprecated Give the fleet its `codec`. */
   codecs?: Record<string, LineCodec>;
   /** Reads the host's rows into machine handoffs; the standard handoff facets by default. */
   rows?: HandoffRowAdapter;
+  /**
+   * Reducers a machine watch may name in its aggregates, beyond the built-ins (latest, first, max,
+   * min, count, sum): `(prev, value, event) => next`. Code the deployment owns; a watch names it.
+   */
+  reducers?: Readonly<Record<string, NamedReducer>>;
 }
 
 export interface LTRoleConfig {

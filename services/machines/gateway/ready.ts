@@ -7,7 +7,7 @@
  * handoff again.
  */
 
-import { DECISION, ROW_TYPE, readySignalKey } from '../contracts';
+import { DECISION, ROW_TYPE, readySignalKey, rowFleetId } from '../contracts';
 import { readyRow } from '../commands';
 import type { LineDef } from '../../../lib/machines/line';
 import type { Envelope, ParsedTopic } from '../../../lib/machines/protocol';
@@ -70,7 +70,7 @@ export function planReadyRow(state: GatewayState, line: LineDef, event: Escalati
   const md = event.data?.metadata ?? {};
   const id = event.escalationId;
   if (event.verb === VERB.CREATED || event.verb === VERB.CLAIMED) {
-    const mine = md.siteId === line.siteId && md.lineId === line.lineId && state.readyPaced.has(md.machineId);
+    const mine = md.siteId === line.siteId && rowFleetId(md) === line.lineId && state.readyPaced.has(md.machineId);
     if (mine && ![...state.readySpent.values()].some((s) => s.readyRowId === id)) state.readyRows.set(id, md.machineId);
   } else if (event.verb !== VERB.UPDATED) {
     state.readyRows.delete(id);
@@ -111,7 +111,7 @@ export async function restoreReady(state: GatewayState, lt: LineEscalations, lin
   if (!state.readyPaced.size) return 0;
   const facets = { siteId: line.siteId, lineId: line.lineId };
   const open = (await lt.listOpen({ type: ROW_TYPE.MACHINE_READY }))
-    .filter((row) => row.metadata?.siteId === line.siteId && row.metadata?.lineId === line.lineId && state.readyPaced.has(row.metadata?.machineId));
+    .filter((row) => row.metadata?.siteId === line.siteId && rowFleetId(row.metadata) === line.lineId && state.readyPaced.has(row.metadata?.machineId));
   for (const row of open) state.readyRows.set(row.id, row.metadata.machineId);
   let restored = open.length;
   for (const machineId of state.readyPaced.keys()) {

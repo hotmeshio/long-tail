@@ -65,6 +65,9 @@ export interface TopicScope {
   address?: string;
 }
 
+/** What a fleet's machines speak: their wire, read into the line protocol's events and written from rows. */
+export type FleetCodec = LineCodec;
+
 export interface LineCodec {
   readonly root: string;
   readonly channels: CodecChannels;
@@ -117,6 +120,12 @@ export interface LineCodec {
    * non-empty string; the gateway refuses a codec whose entries are not (ops.ts).
    */
   readonly rowOps?: readonly RowOp[];
+  /**
+   * Fields this codec's events carry beyond the line protocol's, as dot paths by watch kind:
+   * `{ progress: ['detail.bedC', 'detail.layer'] }`. A watch may take and aggregate them. Once a kind
+   * names any path under an open field such as `detail`, a watch may name only those under it.
+   */
+  readonly vocabulary?: Readonly<Record<string, readonly string[]>>;
   /** One wire message as zero or more line-protocol messages; empty when the topic is not a machine's. */
   decode(topic: string, payload: string, retained?: boolean): Inspection[];
   /** The command as wire messages; none when the machines have no such command, and the gateway then sends nothing. */

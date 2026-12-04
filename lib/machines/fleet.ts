@@ -1,0 +1,52 @@
+/**
+ * Fleets: what a deployment declares. Each fleet is the machines one gateway
+ * hears and the codec they speak; `start()` resolves them into the gateway's
+ * model of its machines, one gateway each.
+ */
+
+import type { FleetDef, LineDef } from '../../types/machines';
+import type { LineCodec } from './protocol/codec';
+import { loadLine, loadLines } from './line';
+import { fleetLine } from './line-roles';
+
+const keyOf = (line: Pick<LineDef, 'siteId' | 'lineId'>) => `${line.siteId}/${line.lineId}`;
+
+/** A fleet read back as the deployment declared it. */
+function asFleet(line: LineDef): FleetDef {
+  const { lineId, ...rest } = line;
+  return { ...rest, fleetId: lineId };
+}
+
+/** The fleet at `path`, a JSON file naming `siteId`, `fleetId` and `machines`. */
+export function loadFleet(path: string): FleetDef {
+  return asFleet(loadLine(path));
+}
+
+/** Every fleet in `paths`, a comma-separated list of JSON files (MACHINE_FLEET_CONFIG); each once per site. */
+export function loadFleets(paths: string): FleetDef[] {
+  if (!paths.split(',').some((p) => p.trim())) throw new Error('no fleet definition: name one or more fleet files');
+  return loadLines(paths).map(asFleet);
+}
+
+export interface FleetConfig {
+  fleets?: FleetDef[];
+  lines?: LineDef[];
+  codecs?: Record<string, LineCodec>;
+}
+
+/** The gateways a configuration runs: every fleet, with its codec keyed by site and id. */
+export function resolveFleets<C extends FleetConfig>(config: C): Omit<C, 'fleets'> & { lines: LineDef[] } {
+  const { fleets = [], lines: declared = [], codecs: given, ...rest } = config;
+  const codecs: Record<string, LineCodec> = { ...given };
+  const lines = [...fleets.map((fleet) => {
+    const line = fleetLine(fleet);
+    if (fleet.codec) codecs[keyOf(line)] = fleet.codec;
+    return line;
+  }), ...declared];
+  const seen = new Set<string>();
+  for (const line of lines) {
+    if (seen.has(keyOf(line))) throw new Error(`fleet ${keyOf(line)} is declared twice`);
+    seen.add(keyOf(line));
+  }
+  return { ...rest, lines, ...(Object.keys(codecs).length ? { codecs } : {}) } as Omit<C, 'fleets'> & { lines: LineDef[] };
+}

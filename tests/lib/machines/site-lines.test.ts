@@ -17,11 +17,11 @@ const BROKER = { root: 'line/v1', certDir: '/certs', siteNats: 'site-nats:8883',
 describe('several lines on one site', () => {
   const lines = loadLines(`${NORTH}, ${SOUTH}`);
 
-  it('MACHINE_LINE_CONFIG names one file or several, each site and line once', () => {
+  it('MACHINE_FLEET_CONFIG names one file or several, each site and line once', () => {
     expect(lines.map((l) => `${l.siteId}/${l.lineId}`)).toEqual(['site-1/line-1', 'site-2/line-1']);
     expect(loadLines(NORTH)).toEqual([loadLine(NORTH)]);
     expect(() => loadLines(`${NORTH},${NORTH}`)).toThrow(/declared twice/);
-    expect(() => loadLines('')).toThrow(/no line definition/);
+    expect(() => loadLines('')).toThrow(/no fleet definition/);
     expect(loadLines(undefined, lines[1])).toEqual([lines[1]]);
   });
 

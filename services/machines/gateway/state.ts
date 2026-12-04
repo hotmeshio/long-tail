@@ -1,8 +1,8 @@
 /**
  * What the gateway knows: the open handoff rows (from escalation events, so a
  * replay rebuilds it), recently closed ones and how they ended (so replayed
- * machine events are recognized as done), open alarm rows, and each
- * machine's link: presence, last message, software and boot id.
+ * machine events are recognized as done), open alarm rows, open watches, and
+ * each machine's link: presence, last message, software and boot id.
  */
 
 import type { HandoffFacets, TraceEntry } from '../contracts';
@@ -12,6 +12,9 @@ import type { ContestedClaimView, LineView } from '../../../types/machines-view'
 import { dispatchJobs } from './jobs';
 import { projectLine } from './project';
 import { mergeTrace } from './trace';
+import { WatchBook } from './watch/book';
+import type { NamedReducer } from './watch/reducers';
+import type { CodecVocabulary } from './watch/vocabulary';
 
 /**
  * WAITING: the machine has no room yet (pacing.ts); the row waits in its role queue.
@@ -44,6 +47,8 @@ export interface HandoffRow extends HandoffFacets {
   noted?: string[];
   /** Parked with a limit on its items, which lifecycle notes must never use up. */
   capped?: boolean;
+  /** Names its own items in `metadata.watch`, so lifecycle notes leave it alone (watch/handoff-watch.ts). */
+  watched?: boolean;
   /** When the row was created (epoch ms). */
   createdAt?: number;
   /** When its last unit arrived (epoch ms, dispatch on arrival); its dispatch windows count from here, else from createdAt. */
@@ -172,6 +177,12 @@ export class GatewayState {
   readonly requests = new Map<string, RequestTrack>();
   /** Messages already shown to a person as contract violations. */
   private violations = new Set<string>();
+  /** Open machine-watch rows and the machines they read (watch/). */
+  watches = new WatchBook();
+  /** Fields the codec's events carry beyond the line protocol's, which watches may name. */
+  watchVocabulary: CodecVocabulary = {};
+  /** Reducers the deployment registered by name, which watches may name. */
+  reducers: Readonly<Record<string, NamedReducer>> = {};
   /** Learned addresses, both ways: station → address and address → station. */
   private addressOfStation = new Map<string, string>();
   private stationOfAddress = new Map<string, string>();
@@ -463,6 +474,7 @@ export class GatewayState {
     Object.assign(copy, {
       unitsPerDispatch: this.unitsPerDispatch, dispatchOnArrival: this.dispatchOnArrival, controlOps: this.controlOps, readyPaced: this.readyPaced, rowOps: this.rowOps, opArgs: this.opArgs, settleMs: this.settleMs, oneWayOps: this.oneWayOps, lifecycle: this.lifecycle,
       retainedAlarms: this.retainedAlarms, alarmIds: this.alarmIds, readingRetained: this.readingRetained, takenAt: this.takenAt, progressStep: this.progressStep, holdDispatch: this.holdDispatch,
+      watches: this.watches.clone(), watchVocabulary: this.watchVocabulary, reducers: this.reducers,
     });
     copyInto(this.held, copy.held, (units) => new Map(units));
     copyInto(this.sentJobs, copy.sentJobs, (jobs) => new Map(jobs));

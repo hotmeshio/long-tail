@@ -45,12 +45,13 @@ describe('machine workflow contracts', () => {
       'services/machines/contracts.ts',
       'services/machines/forms.ts',
       'services/machines/rows.ts',
+      'services/machines/watch.ts',
       'services/machines/workflow-contracts.ts',
     ]);
   });
 
   it('export what a line workflow writes', () => {
-    for (const name of ['ROW_TYPE', 'DECISION', 'handoffDecisions', 'commandRow', 'commandTarget', 'operatorRole', 'machineRole', 'itemKeys', 'signalKeys']) {
+    for (const name of ['ROW_TYPE', 'DECISION', 'handoffDecisions', 'commandRow', 'commandTarget', 'operatorRole', 'machineRole', 'itemKeys', 'signalKeys', 'machineWatch', 'WATCH_KIND']) {
       expect(contracts, name).toHaveProperty(name);
     }
   });

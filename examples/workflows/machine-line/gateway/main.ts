@@ -1,7 +1,7 @@
 /**
  * The gateway as a process: log in to Long Tail, make sure every machine has
  * its bot account, then join each line's bus and Long Tail's escalation feed.
- * MACHINE_LINE_CONFIG names one line or several; one gateway runs per line.
+ * MACHINE_FLEET_CONFIG names one line or several; one gateway runs per line.
  */
 
 import { loadMachineLineConfig } from '../../../../services/machines/config';

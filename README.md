@@ -131,7 +131,7 @@ const lt = await start({
   logging: { pino: { level: 'info' } },
   maintenance: true,
   retention: { minimumRetentionDays: { jobs: 60, engine_streams: 60, worker_streams: 60, escalations: 90 } },  // guided retention keeps rows newer than this
-  machines: { lines: [Machines.loadLine('/etc/line.json')] },  // rows resolved over MQTT; the dashboard gains a Lines view
+  machines: { fleets: [Machines.loadFleet('/etc/fleet.json')] },  // machines resolve rows over MQTT, one gateway per fleet
 });
 ```
 

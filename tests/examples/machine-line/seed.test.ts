@@ -7,7 +7,7 @@ import { machineLineRoleData } from '../../../examples/seed-machine-line';
 import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
 
 describe('example machine line role seed', () => {
-  it('reads the line from MACHINE_LINE_CONFIG and gives machines sharing a process one role', () => {
+  it('reads the line from MACHINE_FLEET_CONFIG and gives machines sharing a process one role', () => {
     const line = structuredClone(DEFAULT_LINE);
     line.machines.push({ ...line.machines[1], machineId: 'cut-02' });
     const dir = mkdtempSync(join(tmpdir(), 'line-'));
@@ -16,7 +16,7 @@ describe('example machine line role seed', () => {
     expect(machineLineRoleData(path).filter((r) => r.role === 'line-trim')).toHaveLength(1);
   });
 
-  it('reads every line in a comma-separated MACHINE_LINE_CONFIG, each role once', () => {
+  it('reads every line in a comma-separated MACHINE_FLEET_CONFIG, each role once', () => {
     const south = structuredClone(DEFAULT_LINE);
     south.siteId = 'site-9';
     south.machines = [{ ...south.machines[0], machineId: 'print-91' }, { ...south.machines[1], machineId: 'cut-91' }];
