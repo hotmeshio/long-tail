@@ -23,7 +23,7 @@ await start({
 });
 ```
 
-A fleet without a `codec` speaks `machines.codec`, or the generic line protocol when that is unset too. Transports come from the environment (see [Configuration](#configuration)). `mqtt` is an optional peer dependency; install it in the host when a fleet runs. Declaring `machines` opens the dashboard's [Lines view](#lines-view), which lists every fleet.
+A fleet without a `codec` speaks `machines.codec`, or the generic line protocol when that is unset too. Transports come from the environment (see [Configuration](#configuration)). `mqtt` is an optional peer dependency; install it in the host when a fleet runs. Declaring `machines` opens the dashboard's [Machines and Fleets](#machines-and-fleets-on-the-dashboard) views.
 
 For each fleet, one replica leads (a Postgres advisory lock held on its own connection), makes sure the fleet's bot accounts exist, and runs the gateway. Other replicas wait on the lock and take over when the leader's session ends; the new leader reads the fleet's open rows back, so it carries on where its predecessor stopped. A replica whose connection drops or is refused, as while Postgres restarts, contends again every 5 seconds.
 
@@ -37,6 +37,7 @@ The registry keeps each fleet's definition, who declared it (`source`: `code` or
 
 - `db` (the default): a code fleet is inserted when absent and left as it is afterwards; a declaration that differs from the row is logged as drift and the row stands.
 - `code`: a code fleet is written whenever its declaration differs, advancing the version once; the row then matches the code again.
+- A fleet's own `reset` decides for that fleet: `true`, code owns it; `false`, code seeds it once and the registry owns it, so machines join and change at runtime through the API even under `configSource: 'code'`.
 
 Boot applies the code fleets under these rules, logs one report (applied, unchanged, db-owned, and code fleets the registry still holds that code no longer declares), then runs every enabled fleet the registry holds, code and API alike. Boot never deletes a fleet: a fleet leaves the registry only through `DELETE /api/machines/lines/:siteId/:fleetId`. An API declaration applies the fleet's station, exit and operator roles where none exist (the host's own role declarations win), runs the fleet on the replica that took the request, and publishes `machine.line.<site>.<fleet>.declared`; every other replica reads the row back and runs it too. Retiring a fleet publishes `machine.line.<site>.<fleet>.retired` and each replica stops it; the fleet's roles and bot accounts stay.
 
@@ -73,6 +74,30 @@ The registry is Long Tail's side of a fleet. The site's side, its broker's certi
 | `machines[].requireArtifact` | The machine needs a job file. A handoff with neither the job's `artifactUrl` and `artifactSha256` nor an `artifact` on every unit is refused before anything is sent |
 
 `start({ machines })` declares the station, exit and operator roles unless `roles` already declares them; set `declareRoles: false` to own them all.
+
+| Field | Meaning |
+|---|---|
+| `machines[].enabled` | `false` takes the machine out of service: its gateway neither hears it nor sends it work, and escalations parked for it wait on its role. It keeps its station, role and bot account |
+| `machines[].attributes` | Anything you record about the machine (model, nozzle, material, bay), as names mapped to strings, numbers or booleans. Shown on the dashboard, searchable in the machine index |
+
+### Machines join a running fleet
+
+A machine is added, changed, taken out of service or removed one at a time, while everything runs:
+
+| Request | Does |
+|---|---|
+| `PUT /api/machines/lines/:siteId/:fleetId/machines/:machineId` `{ machine, version? }` | Adds the machine, or replaces the one with that id (administrators). One versioned write of the fleet's definition |
+| `DELETE /api/machines/lines/:siteId/:fleetId/machines/:machineId` | Removes the machine (administrators). Refused (409) while it holds an open escalation, and for the fleet's last machine |
+
+Each change applies the fleet's station roles where none exist, runs the fleet again on every replica on its new definition (a takeover: the leader reads every open escalation back), and publishes `machine.line.<site>.<fleet>.declared`. The server keeps running. `version` refuses the write when someone changed the fleet first. A fleet that code declares under `configSource: 'code'` refuses a machine-level change (409), since the next deploy would overwrite it; change it in code.
+
+A codec that maps addresses to stations (the Bambu codec, the generic codec with declared addresses) builds that map when it is made, so a fleet that changes at runtime declares its codec as a function of the fleet. The surface calls it again with each new definition:
+
+```typescript
+machines: { fleets: [{ ...printers, codec: (fleet) => bambuCodec({ root, fleet }) }] }
+```
+
+`machines.codec` may be a function of the fleet too, for fleets declared through the API.
 
 ## Rows
 
@@ -274,6 +299,8 @@ How a watch runs:
 
 Any number of watches may read one machine; each keeps its own items and aggregates. The example's `watchMachine` workflow is this one step.
 
+A workflow that parks one watch after another, one per state its machine is in, is the machine's twin. Set the watch's `subtype` to the state, and the machine index shows it; a twin waiting on a person instead (a printer out for service) sets `machineState` on the escalation it parks, with the machine's `siteId`, `fleetId` and `machineId`. Someone else may end a twin's watch with news only they have: a gantry's workflow that has unloaded a printer resolves the printer twin's `unloading` watch with `{ unloaded: true, plateId }`, and the twin reads the payload (with `matched` unset) to choose its next state.
+
 ### Fields and reducers
 
 A codec's events carry the line protocol's fields. A codec that reports more declares them in `vocabulary`, by kind, as dot paths:
@@ -363,7 +390,7 @@ interface LineCodec {
 }
 ```
 
-- `decode` may return several events for one message. That is how a codec infers a receipt from a different event when the machines report no arrival. `Machines.genericCodec({ root, receiptFrom: 'started' | 'bound' })` does this for the generic protocol.
+- `decode` may return several events for one message. That is how a codec infers a receipt from a different event when the machines report no arrival. `Machines.genericCodec({ root, receiptFrom: 'started' | 'bound' })` does this for the generic protocol. `genericCodec({ root, rowOps })` declares the machines' own commands on the generic protocol, and reads a `cmd` naming one as valid.
 - With `unitsPerDispatch: 1` the gateway sends one job per unit, claims the row once every job is accepted, and cancels the accepted jobs if any is refused.
 - `topicFor` lays out the topics, for a protocol with its own levels (a direction before the machine, say). The layout begins with `{root}/{site}/{fleet}/`. The broker ACL and the stream subjects follow it. Without it the layout is `{root}/{site}/{line}/{address}/{channel}`.
 - `dispatchOn: 'arrival'` is for machines that take work only for units they have scanned in. The job goes out once every unit of the row has arrived, and each unit carries the arrival event its receiver reported (`units[].arrival`), so `encode` can echo the receiver's own visit id.
@@ -415,15 +442,28 @@ The generic protocol's topics are `{root}/{site}/{fleet}/{machine}/{channel}`. E
 | `machine-request-overdue` | A machine request with `withinMs` is still unanswered after that long. One row per request, naming it | The request ends: answered, resolved or cancelled (`answered`) |
 | `machine-registration` | In a fleet that learns addresses, an address claims a station bound to another address, or an address bound to one station claims another | A person resolves it with `{ decision: 'approve' }`, which binds the station to the claimant, or `reject` |
 
-A replica taking a fleet reads back its learned addresses, its open handoff, command, request, alarm, offline, quiet, registration, hold and ready rows, the last ready each paced machine spent, each open handoff's arrivals, so the receiver holds those units again, and the line's recently resolved handoffs, so it knows the jobs they sent. It then reads the machines' retained state, so a clear or a return that happened while no gateway was listening still resolves its row. A machine that restarts with a new boot id gets its accepted jobs dispatched again under the same command ids, and, from the gateway that sent them, the ready jobs of rows that already ended whose units it still holds; jobs it lost that no row covers are logged as unrecoverable. An alarm id reused with a new raise time counts as a new alarm, unless the codec says ids name one occurrence.
+A replica taking a fleet listens for escalation events first and handles them once its read-back is done, so a row created meanwhile is still served. It reads back its learned addresses, its open handoff, command, request, alarm, offline, quiet, registration, hold and ready rows, the last ready each paced machine spent, each open handoff's arrivals, so the receiver holds those units again, and the line's recently resolved handoffs, so it knows the jobs they sent. It then reads the machines' retained state, so a clear or a return that happened while no gateway was listening still resolves its row. A machine that restarts with a new boot id gets its accepted jobs dispatched again under the same command ids, and, from the gateway that sent them, the ready jobs of rows that already ended whose units it still holds; jobs it lost that no row covers are logged as unrecoverable. An alarm id reused with a new raise time counts as a new alarm, unless the codec says ids name one occurrence.
 
-## Lines view
+## Machines and fleets on the dashboard
 
-The dashboard shows the fleets under Monitor. The view exists only when `start({ machines })` runs a surface: `GET /api/settings`, which is public, then carries `machines: { declared: n }`, the number of fleets this replica runs, and names no fleet; without a surface the key is absent and the dashboard shows no Lines entry. Reading the view takes the ops tier (superadmin, admin type, or engineer); declaring and retiring a line takes an administrator.
+The dashboard shows Machines and Fleets under Monitor. They exist only when `start({ machines })` runs a surface: `GET /api/settings`, which is public, then carries `machines: { declared: n }`, the number of fleets this replica runs, and names no fleet; without a surface the key is absent and neither entry shows. Reading takes the ops tier (superadmin, admin type, or engineer); declaring fleets and changing machines takes an administrator. `/lines` paths redirect to `/fleets`.
 
-**The index** (`/lines`) lists every fleet in the registry with how it is right now, searched and paged on the server. Each row carries the site and fleet, the machines with any offline or quiet in the warning tone, active alarms, rows waiting on a person, work in flight (handoff and command rows), whether this replica leads it, and at wide widths the machine chain and the source with its version. Lines needing attention sort first; the order can also be site and line, or recently changed. The filter band searches site, line, machine ids, processes, roles and addresses, narrows to one site (the sites give the index its facet, each with its lines and how many need attention), and keeps only lines that need attention. Until a search or a site narrows the page, rows group under a heading per site. On a narrow container the table folds into console cards. A panel declares a line from a JSON definition, edits and saves one already declared (the version you edited is sent, and a newer one on the server refuses the save), and retires it after a confirmation inside the panel.
+**Machines** (`/machines`) lists every machine in every fleet, one row each: its tone (attention, at work, idle, out of service), its twin state, its condition (offline, quiet, alarms, escalations waiting on a person, out of service), the job it holds, what it holds and what waits for it, and at wider widths its fleet, process and attributes. A strip above counts machines by twin state; each count is a filter. Rows group under their fleet, process or state, or sort attention first; the filter band searches machine ids, addresses and attribute values, and narrows to a fleet or a process. The page refreshes from the event stream when a fleet changes, a gateway logs, or an escalation moves.
 
-**A fleet** (`/lines/:siteId/:fleetId`) shows its machines above and the wire beneath. The machines region lists the machines as tiles (presence ring, id, process and address, software, held units, open rows by kind, active alarms) or as rows (one dense line per machine in a list that scrolls within the region, with a search over id, process, role and address). The view picks itself by count, tiles up to twelve machines and rows beyond, and the choice can be overridden per line from the two icon buttons; "Needs attention" keeps only machines that are offline, quiet, alarmed or holding open rows. The wire is a boxed section beneath: its own filter band (machine, channel, direction, kind, violations only; folded behind one Filters button on a narrow container), the count shown and on the tape, pause (new arrivals wait while you read), clear, full screen, and "Watch on the event stream", which adds the line's wire to the shell's bottom event feed so the line stays watchable anywhere in the app. The tape keeps the newest two thousand events and scrolls inside its box; a row opens the event's record. Selecting a machine opens its panel and follows it on the tape until the chip beneath the band releases the filter. The panel holds the machine's last snapshot (address, software, since and last seen, boot and session ids, jobs, alarms, held units), its open rows with links, a timeline over a window of the rows that moved work to or from it, and three tools: ask for a snapshot (a `snapshot` command row), send a command (a control op, `snapshot`, or one the codec declares, with JSON args), and inspect a message (a dry run of a topic and payload, nothing applied). A replica standing by says so and keeps the tape live from the leader.
+**A machine** (`/machines/:siteId/:fleetId/:machineId`) is a console. Its figures stay in view (state and how long it has held it, holds and waiting jobs, open commands, condition, service), and the header switches between four sections, carried in the URL (`?section=history`):
+
+| Section | Shows |
+|---|---|
+| Now | The twin's open watch as facts (state, since, plate, serial, what ends it, the values kept so far), the other escalations open on the machine, and the command form |
+| History | Every escalation that named it, newest first, filtered on the server by kind and status and paged; each row shows how it ended (what woke a watch, a handoff's receipt, a command's reply) and opens its facets and resolution in the side panel |
+| Wire | Its own messages on the fleet's tape |
+| Definition | Address, service, process and queue; queue depth, cycle, changeover and carrier; recipes; attributes; and the full definition |
+
+An administrator edits the machine from a panel: address, description, service and attributes, saved as a machine-level change, or removes it after a confirmation inside the panel.
+
+**Fleets** (`/fleets`) lists every fleet in the registry with how it is right now, searched and paged on the server. Each row carries the site and fleet, the machines with any offline or quiet in the warning tone, active alarms, rows waiting on a person, work in flight (handoff and command rows), whether this replica leads it, and at wide widths the machine chain and the source with its version. Lines needing attention sort first; the order can also be site and line, or recently changed. The filter band searches site, line, machine ids, processes, roles and addresses, narrows to one site (the sites give the index its facet, each with its lines and how many need attention), and keeps only lines that need attention. Until a search or a site narrows the page, rows group under a heading per site. On a narrow container the table folds into console cards. A panel declares a line from a JSON definition, edits and saves one already declared (the version you edited is sent, and a newer one on the server refuses the save), and retires it after a confirmation inside the panel.
+
+**A fleet** (`/fleets/:siteId/:fleetId`) shows its machines above and the wire beneath. **Add a machine** opens the machine panel seeded from a machine already in the fleet, so its process, recipes, materials and timings come with it; name it, give its address and attributes, and save. The machines region lists the machines as tiles (presence ring, id, process and address, software, held units, open rows by kind, active alarms) or as rows (one dense line per machine in a list that scrolls within the region, with a search over id, process, role and address). The view picks itself by count, tiles up to twelve machines and rows beyond, and the choice can be overridden per line from the two icon buttons; "Needs attention" keeps only machines that are offline, quiet, alarmed or holding open rows. The wire is a boxed section beneath: its own filter band (machine, channel, direction, kind, violations only; folded behind one Filters button on a narrow container), the count shown and on the tape, pause (new arrivals wait while you read), clear, full screen, and "Watch on the event stream", which adds the line's wire to the shell's bottom event feed so the line stays watchable anywhere in the app. The tape keeps the newest two thousand events and scrolls inside its box; a row opens the event's record. Selecting a machine opens its panel and follows it on the tape until the chip beneath the band releases the filter. The panel holds the machine's last snapshot (address, software, since and last seen, boot and session ids, jobs, alarms, held units), its open rows with links, a timeline over a window of the rows that moved work to or from it, and three tools: ask for a snapshot (a `snapshot` command row), send a command (a control op, `snapshot`, or one the codec declares, with JSON args), and inspect a message (a dry run of a topic and payload, nothing applied). A replica standing by says so and keeps the tape live from the leader.
 
 ### The wire record
 
@@ -452,6 +492,8 @@ The gateway log is published the same way, `machine.log.<site>.<fleet>.<event>` 
 
 | Route | Answer |
 |---|---|
+| `GET /api/machines/machines?q=&site=&fleet=&process=&state=&attention=&sort=&limit=&offset=` | The machine index, `MachineIndex`: one page of `MachineIndexRow` (definition, attributes, twin state, condition counted from pending escalations, the job it holds) and `counts` by state across every filter but state. `state=none` keeps machines no twin watches; `sort` is `fleet`, `process`, `state` or `attention` |
+| `GET /api/machines/lines/:siteId/:fleetId/machines/:machineId/history?status=&type=&limit=&offset=` | Every escalation that names the machine (`toMachine`, `fromMachine` or `machineId`), newest first, within the caller's read scope; `status=pending` for what is open now, `type` for one kind (`machine-watch`, `handoff`, `machine-command`) |
 | `GET /api/machines/lines?q=&site=&attention=&sort=&limit=&offset=` | The index, `LineIndex`: one page of `LineIndexRow` (the `LineSummary` with its machines, process, role, address and the codec's `rowOps`; `source`, `version`, `enabled`, `updatedAt`; `leading` on this replica; and `health`: machines, and the pending rows counted as `offline`, `quiet`, `alarms`, `people` (handoff errors, contract violations, registrations), `handoff`, `command`, with `attention` when a machine is offline, an alarm is active or a person is needed), `total`, `sites` (every site with its lines and how many need attention), `limit`, `offset`. `q` searches site, line, machine ids, processes, roles and addresses (the first 200 characters count); `attention=true` keeps only lines that need it; `sort` is `attention` (default), `site` or `updated`, anything else 400; `limit` is 50 by default and 200 at most. 404 when `machines` is not declared at all |
 | `PUT /api/machines/lines/:siteId/:fleetId` `{ definition: FleetDef, version? }` | Declares the fleet through the API (administrators): the definition is validated as `loadFleet` validates a file and must name the site and line in the path, stored with `source: api`, its roles applied, and the line run on every replica. A `version` names the version the caller last read; a different one is 409. Answers `{ line: LineIndexRow }`; 400 names what the definition lacks, a version that is not a whole number, or a site or line that is not a topic level |
 | `DELETE /api/machines/lines/:siteId/:fleetId` | Retires the fleet (administrators): the registry row goes, every replica stops it, its roles and bot accounts stay. 204, or 404 when there is no such line or the path is not a site and line |
@@ -517,7 +559,7 @@ A fleet with `addressing: 'learned'` names its stations and lets each machine te
 | `MACHINE_TOPIC_ROOT` | `line/v1` | The generic codec's root |
 | `MACHINE_FLEET_CONFIG` | | The fleet JSON files, one path or several separated by commas; each fleet once per site |
 | `MACHINE_SITE_NATS_URL`, `_USER`, `_PASSWORD` | | A site NATS of its own for the streams; unset, `nats` keeps them in Long Tail's messaging |
-| `MACHINE_MQTT_URL`, `_PROTOCOL` | `_PROTOCOL` 5 | Machine broker, for commands and retained reads; 4 for a broker that speaks only MQTT 3.1.1 |
+| `MACHINE_MQTT_URL`, `_PROTOCOL` | `_PROTOCOL` 5 | Machine broker, for commands and retained reads; 4 for a broker that speaks only MQTT 3.1.1. Under 5 the gateway subscribes retain-as-published, so the contract checks that presence and snapshots are retained |
 | `MACHINE_MQTT_CA`, `_CERT`, `_KEY` | | TLS files; `{clientId}` in a path picks each identity's certificate |
 | `MACHINE_REPLY_TIMEOUT_MS` | `5000` | Wait for a command reply |
 | `MACHINE_DISPATCH_ATTEMPTS` | `3` | Tries per command before giving up |
@@ -527,7 +569,7 @@ A fleet with `addressing: 'learned'` names its stations and lets each machine te
 | `MACHINE_RECEIPT_DELAY_MS` | `250` | How long confirmed message ids gather before a receipt goes out |
 | `MACHINE_LIFECYCLE` | `off` | `on` notes each job's start, progress steps and pauses on the row that holds it; a handoff with its own `metadata.watch` takes those items instead |
 | `MACHINE_PROGRESS_STEP` | `25` | With lifecycle notes on, progress is noted each time it crosses this many percent; `0` notes none. A watch's progress `take` uses it unless it sets `step` |
-| `MACHINE_WIRE_TELEMETRY` | `off` | `on` publishes telemetry messages on the wire record too ([Lines view](#lines-view)) |
+| `MACHINE_WIRE_TELEMETRY` | `off` | `on` publishes telemetry messages on the wire record too ([the wire record](#the-wire-record)) |
 | `MACHINE_WIRE_WINDOW` | `500` | How many of a fleet's last wire events its leader keeps for `GET .../wire` |
 | `MACHINE_CODEC_MODULE` | | Development server only: a module whose `createCodec(fleet)` speaks the machines' protocol, for a single fleet |
 
