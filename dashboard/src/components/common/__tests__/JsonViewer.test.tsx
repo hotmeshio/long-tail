@@ -51,4 +51,13 @@ describe('JsonViewer', () => {
     render(<JsonViewer data={{ key: 'val' }} />);
     expect(screen.getByText('key')).toBeInTheDocument();
   });
+
+  it('outline view renders a submitted markdown value with its HTML as text', () => {
+    const notes = '## Review notes\n\nApproved **by** reviewer <img src=x onerror=alert(1)> [link](javascript:void)';
+    const { container } = render(<JsonViewer data={{ notes }} defaultMode="tree" />);
+    expect(container.querySelector('h2')?.textContent).toBe('Review notes');
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('a[href^="javascript"]')).toBeNull();
+    expect(container.textContent).toContain('<img src=x onerror=alert(1)>');
+  });
 });

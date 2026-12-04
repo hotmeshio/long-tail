@@ -95,7 +95,7 @@ A split form puts its documents in a pane beside the fields they verify. The pan
 ## Storage
 
 - **S3 and MinIO**: links are presigned GETs against `LT_S3_PUBLIC_ENDPOINT`. The PDF viewer fetches the bytes, so the bucket's CORS rules must allow `GET` from the dashboard origin and expose `Accept-Ranges`, `Content-Range` and `Content-Length`; MinIO allows every origin by default. Images and open links need no CORS. Presigned links signed with temporary credentials end when those credentials do; keep `LT_ESCALATION_FILE_URL_MAX_SECONDS` within the session length.
-- **Local**: links are `/api/files/<key>?token=…`, a JWT bound to the key, served same-origin under the app's base path.
+- **Local**: links are `/api/files/<key>?token=…`, a JWT bound to the key, served same-origin under the app's base path. HTML, SVG, XML and script files open in an isolated origin by default; `LT_FILE_ACTIVE_CONTENT` sets this (see [Browser Security](../security.md#stored-files)).
 
 Writes through the storage backend record each object's content type from its extension.
 

@@ -12,6 +12,7 @@ import { useSsoKeepalive } from './useSsoKeepalive';
 import { decodeJwtPayload, getTokenExpiry, isTokenExpired } from '../lib/jwt';
 import type { LTUserRole, LTRoleType } from '../api/types';
 import { LT_BASE } from '../lib/base-path';
+import { clearStoredCredentials, readStoredCredentials, storeCredentials } from '../lib/stored-credentials';
 
 interface AuthUser {
   userId: string;
@@ -99,9 +100,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         // Credential tokens: re-post stored credentials
-        const creds = sessionStorage.getItem('lt_credentials');
+        const creds = readStoredCredentials();
         if (!creds) return;
-        const { username, password } = JSON.parse(creds);
+        const { username, password } = creds;
         const res = await fetch(`${LT_BASE}/api/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -131,9 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setToken(token);
       sessionStorage.setItem('lt_token', token);
       sessionStorage.setItem('lt_user_info', JSON.stringify(info));
-      if (credentials) {
-        sessionStorage.setItem('lt_credentials', JSON.stringify(credentials));
-      }
+      if (credentials) storeCredentials(credentials);
       setUser(parsed);
       scheduleRefresh(token);
     },
@@ -145,7 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const ssoLogout = sessionStorage.getItem('lt_sso_logout_url');
     setToken(null);
     sessionStorage.removeItem('lt_token');
-    sessionStorage.removeItem('lt_credentials');
+    clearStoredCredentials();
     sessionStorage.removeItem('lt_user_info');
     sessionStorage.removeItem('lt_sso_logout_url');
     setUser(null);

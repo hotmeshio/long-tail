@@ -53,9 +53,19 @@ export class SocketIOEventAdapter implements LTEventAdapter {
   private httpServer: HttpServer | null = null;
   private authenticate: SocketIOAuthenticator | null;
   private socketPath = '/socket.io';
+  private corsOrigins: string[] | null;
 
-  constructor(options?: { authenticate?: SocketIOAuthenticator }) {
+  /**
+   * `corsOrigins` limits the browser origins that may connect, on both the
+   * polling and WebSocket transports. Default: any origin.
+   */
+  constructor(options?: { authenticate?: SocketIOAuthenticator; corsOrigins?: string[] }) {
     this.authenticate = options?.authenticate ?? null;
+    const origins = options?.corsOrigins;
+    if (origins && origins.some((origin) => typeof origin !== 'string' || !origin.trim())) {
+      throw new Error('SocketIOEventAdapter corsOrigins must be non-empty origin strings');
+    }
+    this.corsOrigins = origins?.length ? origins.map((origin) => origin.trim()) : null;
   }
 
   /** Attach to an HTTP server. Must be called before connect(). */
@@ -73,8 +83,17 @@ export class SocketIOEventAdapter implements LTEventAdapter {
       loggerRegistry.warn('[lt-events:socketio] no HTTP server attached — skipping');
       return;
     }
+    const origins = this.corsOrigins;
     this.io = new SocketIOServer(this.httpServer, {
-      cors: { origin: '*', methods: ['GET', 'POST'] },
+      cors: { origin: origins ?? '*', methods: ['GET', 'POST'] },
+      // CORS does not cover the WebSocket upgrade, so the origin is checked
+      // here too. A request without an Origin header is not from a browser page.
+      ...(origins && {
+        allowRequest: (req, callback) => {
+          const origin = req.headers.origin;
+          callback(null, !origin || origins.includes(origin));
+        },
+      }),
       path: this.socketPath,
       transports: ['polling', 'websocket'],
       allowEIO3: true,

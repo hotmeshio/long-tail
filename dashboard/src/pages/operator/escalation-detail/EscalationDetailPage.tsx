@@ -57,6 +57,7 @@ import { useRosters, rosterContext } from '../../../hooks/useRosters';
 import { EmbedWriteContext, type EmbedWriteGuard } from '../../../components/escalation/widgets/embed-write';
 import { buildResolverPayload } from '../../../lib/resolver-payload';
 import { interpolateHelp } from '../../../lib/x-lt-help';
+import { resolveSafeUrl, WEB_SCHEMES } from '../../../lib/safe-url';
 import { TransitionWaitModal } from '../../../components/escalation/TransitionWaitModal';
 import { StationWriteChallenge } from '../../../components/scan/station/StationWriteChallenge';
 import { apiFetch } from '../../../api/client';
@@ -529,11 +530,13 @@ function EscalationDetailView({ id }: { id: string }) {
   };
 
   // The declared x-lt-transition-done destination for this form, interpolated
-  // against the escalation context ({{metadata.account}} etc.), or null.
+  // against the escalation context ({{metadata.account}} etc.), or null when
+  // absent or not a web address.
   const resolveDoneDest = (): string | null => {
     const tmpl = readTransitionDone(effectiveSchema as Record<string, unknown> | null);
     if (!tmpl) return null;
-    return interpolateHelp(tmpl, buildShowIfContext(esc, lookupCtx, rosterCtx, fileCtx)) || null;
+    const dest = interpolateHelp(tmpl, buildShowIfContext(esc, lookupCtx, rosterCtx, fileCtx));
+    return dest ? resolveSafeUrl(dest, WEB_SCHEMES) : null;
   };
 
   // Navigate to a resolved destination — internal path in-app, else external —

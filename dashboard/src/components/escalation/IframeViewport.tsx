@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { LTEscalationRecord } from '../../api/types';
 import { VIEWPORT_STAGES, type ViewportStage } from '../../lib/x-lt-viewport';
+import { resolveSafeUrl, WEB_SCHEMES } from '../../lib/safe-url';
 
 // ---------------------------------------------------------------------------
 // postMessage protocol types
@@ -163,12 +164,17 @@ export function IframeViewport({ src, escalation, schema, stage = VIEWPORT_STAGE
     }
   }, [submitAttempted, readOnly]);
 
+  const safeSrc = resolveSafeUrl(src, WEB_SCHEMES);
+  if (safeSrc === null) {
+    return <p className="text-xs text-text-tertiary">The viewport URL is not a web address.</p>;
+  }
+
   if (fill) {
     return (
       <div className="absolute inset-0 overflow-hidden">
         <iframe
           ref={iframeRef}
-          src={src}
+          src={safeSrc}
           sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads"
           className="w-full h-full border-0 block"
           title="HITL Viewport"
@@ -183,7 +189,7 @@ export function IframeViewport({ src, escalation, schema, stage = VIEWPORT_STAGE
     <div className="rounded-md border border-surface-border overflow-hidden bg-white">
       <iframe
         ref={iframeRef}
-        src={src}
+        src={safeSrc}
         sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-downloads"
         className="w-full border-0"
         style={{ minHeight: '600px' }}

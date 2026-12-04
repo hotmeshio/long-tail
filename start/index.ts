@@ -108,6 +108,7 @@ export async function start(startConfig: LTStartConfig): Promise<LTInstance> {
   let httpServer: ReturnType<typeof startServer> | null = null;
   if (serverEnabled) {
     const adapter = new LTExpressAdapter();
+    if (startConfig.server?.securityHeaders) adapter.setSecurityHeaders(startConfig.server.securityHeaders);
     httpServer = startServer(adapter);
     await adapter.attachServer(httpServer);
   }

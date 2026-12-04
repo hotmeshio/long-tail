@@ -15,6 +15,7 @@ import { RequireFeature } from './components/layout/RequireFeature';
 import { RequireMachines } from './components/layout/RequireMachines';
 import { RequireNativeEngine } from './components/layout/RequireNativeEngine';
 import { RequireEngineCapability } from './components/layout/RequireEngineCapability';
+import { clearStoredCredentials } from './lib/stored-credentials';
 
 // ---------------------------------------------------------------------------
 // Lazy-loaded route sections
@@ -264,7 +265,7 @@ const queryClient = new QueryClient({
 window.addEventListener('auth:unauthorized', () => {
   queryClient.clear();
   sessionStorage.removeItem('lt_token');
-  sessionStorage.removeItem('lt_credentials');
+  clearStoredCredentials();
   sessionStorage.removeItem('lt_user_info');
   const base = (window as any).__LT_BASE__ || '';
   const loginPath = `${base}/login`;

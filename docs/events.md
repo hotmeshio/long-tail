@@ -63,6 +63,8 @@ The edge's subjects reach Long Tail's streams, and nothing of Long Tail's reache
 
 The dashboard auto-detects its event transport via `GET /api/settings`. By default, Socket.IO is reported — it works in-process with no additional infrastructure.
 
+Socket.IO admits any origin until `LT_SOCKET_CORS_ORIGINS` (or `server.socketCorsOrigins`) lists the origins that serve the dashboard; see [Browser Security](security.md#live-updates-socketio).
+
 The connection follows the session. It opens the moment a login lands, whether the person signed in with credentials or arrived through the host's SSO exchange, closes on logout, and presents the token current at each reconnect, so a refreshed token never strands the socket. The footer's event indicator turns green while connected and amber while not; clicking it while amber reloads the page.
 
 For multi-container deployments where the API and workers run as separate processes, set `EVENT_TRANSPORT=nats` to tell the dashboard to connect via NATS WebSocket instead of Socket.IO:

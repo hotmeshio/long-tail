@@ -56,4 +56,19 @@ describe('ResolverForm — markdown content block', () => {
     expect(container.querySelector('h3')?.textContent).toBe('Checklist');
     expect(screen.queryByText(SOURCE)).toBeNull(); // raw source is not shown
   });
+
+  it('renders HTML inside a submitted markdown value as text', () => {
+    const json = JSON.stringify({
+      review_guide: '**Done** <img src=x onerror=alert(1)><script>alert(2)</script>',
+      _form_schema: {
+        properties: {
+          review_guide: { type: 'string', readOnly: true, 'x-lt-widget': 'markdown' },
+        },
+      },
+    });
+    const { container } = render(<ResolverForm value={json} onChange={vi.fn()} />);
+    expect(container.querySelector('strong')?.textContent).toBe('Done');
+    expect(container.querySelector('img, script')).toBeNull();
+    expect(container.textContent).toContain('<script>alert(2)</script>');
+  });
 });

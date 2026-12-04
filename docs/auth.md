@@ -312,5 +312,6 @@ When a service account starts a workflow, its `userId` flows through the same en
 |--------------|----------|--------------------------------------------------|
 | `JWT_SECRET` | Yes      | Signing and verification key for the JWT adapter. |
 | `LT_OAUTH_ISSUER` | No | Public base URL for the OAuth authorization server that MCP clients sign in through. Equivalent to `auth.oauthServer.issuer` in `start()`. See [Connect with OAuth](mcp.md#connect-with-oauth). |
+| `LT_DASHBOARD_CREDENTIAL_REFRESH` | No | `stored` (default) keeps a password sign-in's credentials in the tab's session storage to renew the token silently; `off` keeps only the token. See [Browser Security](security.md#dashboard-credentials). |
 
 `JWT_SECRET` must be set when using `JwtAuthAdapter` or `signToken`. Omitting it will cause token verification to fail at runtime. Use a cryptographically random string of at least 32 characters in production.

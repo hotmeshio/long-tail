@@ -27,6 +27,7 @@ import { registerLabelFonts } from '../services/labels/render-pdf';
 import { setIdentityKeyProtection } from '../services/user/redact';
 
 import { createSocketIOAuthenticator } from './socket-auth';
+import { resolveSocketCorsOrigins } from './socket-origins';
 import type { LTStartConfig } from '../types/startup';
 
 /**
@@ -87,6 +88,7 @@ export function registerAdapters(startConfig: LTStartConfig): void {
   } else {
     eventRegistry.register(new SocketIOEventAdapter({
       authenticate: createSocketIOAuthenticator(startConfig),
+      corsOrigins: resolveSocketCorsOrigins(startConfig),
     }));
   }
 

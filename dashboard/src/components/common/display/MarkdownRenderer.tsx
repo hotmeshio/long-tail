@@ -1,5 +1,8 @@
 import { useMemo } from 'react';
 
+import { escapeHtml, unescapeHtml } from '../../../lib/escape-html';
+import { resolveSafeHref } from '../../../lib/safe-url';
+
 // ── Markdown to HTML ─────────────────────────────────────────────────────────
 
 function renderTable(block: string): string {
@@ -23,13 +26,19 @@ function renderTable(block: string): string {
 }
 
 function slugify(text: string): string {
-  return text.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\w\s-]/g, '').replace(/\s+/g, '-').trim();
+  return unescapeHtml(text.replace(/<[^>]+>/g, '')).toLowerCase().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-').trim();
 }
 
+function renderLink(text: string, escapedUrl: string): string {
+  const href = resolveSafeHref(escapedUrl);
+  return href === null ? text : `<a href="${href}" class="text-accent hover:underline">${text}</a>`;
+}
+
+/** Markdown to HTML. Input text is escaped first, so it never renders as markup. */
 export function renderMarkdownToHtml(md: string): string {
   // 1. Extract fenced code blocks into placeholders
   const codeBlocks: string[] = [];
-  let processed = md.replace(/```(\w*)\n([\s\S]*?)```/g, (_match, _lang, code) => {
+  let processed = escapeHtml(md).replace(/```(\w*)\n([\s\S]*?)```/g, (_match, _lang, code) => {
     const idx = codeBlocks.length;
     codeBlocks.push(`<pre class="bg-surface-sunken rounded p-3 my-2 overflow-x-auto text-2xs leading-relaxed"><code>${code}</code></pre>`);
     return `\x00CODE${idx}\x00`;
@@ -56,17 +65,17 @@ export function renderMarkdownToHtml(md: string): string {
   processed = processed
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    .replace(/\[([^\]]+)\]\(#([^)]+)\)/g, '<a data-anchor="$2" class="text-accent hover:underline cursor-pointer">$1</a>')
-    .replace(/\[([^\]]+)\]\(([^)]*\.md(?:#[^)]*)?)\)/g, '<a data-doc-link="$2" class="text-accent hover:underline cursor-pointer">$1</a>')
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" class="text-accent hover:underline">$1</a>')
+    .replace(/\[([^\]]+)\]\(#([^)\n]+)\)/g, (_m, text, anchor) => `<a data-anchor="${escapeHtml(unescapeHtml(anchor))}" class="text-accent hover:underline cursor-pointer">${text}</a>`)
+    .replace(/\[([^\]]+)\]\(([^)\n]*\.md(?:#[^)\n]*)?)\)/g, (_m, text, doc) => `<a data-doc-link="${escapeHtml(unescapeHtml(doc))}" class="text-accent hover:underline cursor-pointer">${text}</a>`)
+    .replace(/\[([^\]]+)\]\(([^)\n]+)\)/g, (_m, text, url) => renderLink(text, url))
     .replace(/^    - (.+)$/gm, '<li class="ml-8 list-disc text-xs -my-1" style="line-height:1.1">$1</li>')
     .replace(/^  - (.+)$/gm, '<li class="ml-8 list-disc text-xs -my-1" style="line-height:1.1">$1</li>')
     .replace(/^- (.+)$/gm, '<li class="ml-4 list-disc text-xs -my-1" style="line-height:1.1">$1</li>')
     .replace(/^\d+\. (.+)$/gm, '<li class="ml-4 list-decimal text-xs -my-1" style="line-height:1.1">$1</li>')
     .replace(/^---+$/gm, '<hr class="border-surface-border my-4" />')
     // Blockquotes — collect consecutive > lines into a callout
-    .replace(/(?:^> (.+)$\n?)+/gm, (block) => {
-      const inner = block.replace(/^> /gm, '').trim();
+    .replace(/(?:^&gt; (.+)$\n?)+/gm, (block) => {
+      const inner = block.replace(/^&gt; /gm, '').trim();
       const isWarning = /⚠️|warning|caution/i.test(inner);
       const isNote = /note:|ℹ️|info/i.test(inner);
       const borderColor = isWarning ? 'border-status-warning' : isNote ? 'border-accent' : 'border-text-tertiary';

@@ -10,11 +10,6 @@ import { MarkdownRenderer } from '../common/display/MarkdownRenderer';
 const DISMISSED_KEY_PREFIX = 'lt-announcement-dismissed:';
 export const LIVE_UPDATES_NOTICE = 'Live updates unavailable. Reconnecting… Refresh if this persists.';
 
-/** MarkdownRenderer injects HTML unescaped — author bodies must be entity-escaped first. */
-function escapeEntities(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
 function isDismissed(id: string): boolean {
   try {
     return localStorage.getItem(`${DISMISSED_KEY_PREFIX}${id}`) === '1';
@@ -109,7 +104,7 @@ export function AnnouncementBanner() {
             </div>
             {expanded && (
               <div className="px-4 pb-3 text-sm text-text-secondary max-w-measure">
-                <MarkdownRenderer content={escapeEntities(a.body)} />
+                <MarkdownRenderer content={a.body} />
               </div>
             )}
           </div>

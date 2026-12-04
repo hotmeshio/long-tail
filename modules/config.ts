@@ -107,6 +107,20 @@ export const config = {
   LT_LABELS_MAX_CREDENTIALS_PER_JOB: positiveInt('LT_LABELS_MAX_CREDENTIALS_PER_JOB', 200),
   /** How long one process holds a print job's delivery before a retry may send it. */
   LT_LABELS_DELIVERY_LEASE_SECONDS: positiveInt('LT_LABELS_DELIVERY_LEASE_SECONDS', 120),
+  /** How /api/files serves HTML, SVG, XML and script: sandbox, attachment or inline. */
+  LT_FILE_ACTIVE_CONTENT: process.env.LT_FILE_ACTIVE_CONTENT || 'sandbox',
+  /** Security headers on every Long Tail response: off, enforce or report-only. */
+  LT_SECURITY_HEADERS: process.env.LT_SECURITY_HEADERS || 'off',
+  /** Sources added to the CSP baseline, as `directive source ...; directive source ...`. */
+  LT_CSP_DIRECTIVES: process.env.LT_CSP_DIRECTIVES || '',
+  /** Where browsers send CSP violation reports. */
+  LT_CSP_REPORT_URI: process.env.LT_CSP_REPORT_URI || '',
+  /** Strict-Transport-Security value, e.g. `max-age=31536000; includeSubDomains`. */
+  LT_HSTS: process.env.LT_HSTS || '',
+  /** Origins allowed to open the Socket.IO connection, comma separated. Default: any. */
+  LT_SOCKET_CORS_ORIGINS: process.env.LT_SOCKET_CORS_ORIGINS || '',
+  /** Whether the dashboard keeps sign-in credentials for silent renewal: stored or off. */
+  LT_DASHBOARD_CREDENTIAL_REFRESH: process.env.LT_DASHBOARD_CREDENTIAL_REFRESH || 'stored',
 };
 
 export const postgres_options: Record<string, unknown> = {

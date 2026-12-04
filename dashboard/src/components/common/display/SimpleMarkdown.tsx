@@ -1,7 +1,18 @@
+import { escapeHtml } from '../../../lib/escape-html';
+import { resolveSafeHref } from '../../../lib/safe-url';
+
 /**
  * Lightweight markdown-to-HTML renderer for simple patterns.
  * No external dependency — handles bold, italic, code, links, headers, lists.
+ * Input text is escaped first, so it never renders as markup.
  */
+
+function renderLink(text: string, escapedUrl: string): string {
+  const href = resolveSafeHref(escapedUrl);
+  return href === null
+    ? text
+    : `<a href="${href}" class="text-accent-primary hover:underline" target="_blank" rel="noopener noreferrer">${text}</a>`;
+}
 
 function renderInline(text: string): string {
   return text
@@ -14,7 +25,7 @@ function renderInline(text: string): string {
     // Italic
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
     // Links
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" class="text-accent-primary hover:underline" target="_blank" rel="noopener noreferrer">$1</a>');
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => renderLink(label, url));
 }
 
 /**
@@ -22,7 +33,8 @@ function renderInline(text: string): string {
  * set large by its container (the scan station). `compact` and the default
  * set their own small sizes.
  */
-export function SimpleMarkdown({ content, compact, inherit }: { content: string; compact?: boolean; inherit?: boolean }) {
+export function SimpleMarkdown({ content: source, compact, inherit }: { content: string; compact?: boolean; inherit?: boolean }) {
+  const content = escapeHtml(source);
   // Extract fenced code blocks before line-by-line processing
   const segments: Array<{ type: 'code'; lang: string; code: string } | { type: 'text'; text: string }> = [];
   const fencePattern = /^```(\w*)\n([\s\S]*?)^```$/gm;
@@ -48,9 +60,8 @@ export function SimpleMarkdown({ content, compact, inherit }: { content: string;
   const allParts: string[] = [];
   for (const segment of segments) {
     if (segment.type === 'code') {
-      const escaped = segment.code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       allParts.push(
-        `<pre class="my-2 p-2.5 bg-surface-sunken rounded-md overflow-x-auto"><code class="${sizeClasses.code} font-mono text-text-secondary leading-relaxed">${escaped}</code></pre>`,
+        `<pre class="my-2 p-2.5 bg-surface-sunken rounded-md overflow-x-auto"><code class="${sizeClasses.code} font-mono text-text-secondary leading-relaxed">${segment.code}</code></pre>`,
       );
       continue;
     }

@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'fs';
 import path from 'path';
-import { Router, jsonBody, serveStatic } from '../lib/http';
+import { Router, jsonBody, serveStatic, type RequestHandler } from '../lib/http';
 import type { Server as HttpServer } from 'http';
+import type { SecurityHeadersPolicy } from '../types';
 
 const CONSENT_PAGE_PATH = '/oauth/consent';
 
@@ -14,6 +15,9 @@ import { NatsEventAdapter } from '../lib/events/nats';
 import { attachNatsWsProxy } from '../lib/events/nats-ws-proxy';
 import { loggerRegistry } from '../lib/logger';
 import { getOAuthServerSettings } from '../modules/oauth-server';
+import { config } from '../modules/config';
+import { createSecurityHeadersMiddleware, resolveSecurityHeadersPolicy } from '../lib/security-headers';
+import { buildDashboardConfigScript, resolveCredentialRefreshMode, type CredentialRefreshMode } from './dashboard-config';
 
 /**
  * Express adapter for mounting the Long Tail dashboard at an arbitrary subpath
@@ -56,6 +60,20 @@ import { getOAuthServerSettings } from '../modules/oauth-server';
  */
 export class LTExpressAdapter {
   private basePath = '';
+  private securityHeaders: RequestHandler | null;
+  private readonly credentialRefresh: CredentialRefreshMode;
+
+  /** Security headers follow LT_SECURITY_HEADERS until {@link setSecurityHeaders} is called. */
+  constructor() {
+    this.credentialRefresh = resolveCredentialRefreshMode(config.LT_DASHBOARD_CREDENTIAL_REFRESH);
+    const policy = resolveSecurityHeadersPolicy({
+      mode: config.LT_SECURITY_HEADERS,
+      directives: config.LT_CSP_DIRECTIVES,
+      reportUri: config.LT_CSP_REPORT_URI,
+      hsts: config.LT_HSTS,
+    });
+    this.securityHeaders = policy ? createSecurityHeadersMiddleware(policy) : null;
+  }
 
   /**
    * Set the subpath where the dashboard is mounted.
@@ -63,6 +81,15 @@ export class LTExpressAdapter {
    */
   setBasePath(basePath: string): void {
     this.basePath = basePath.replace(/\/+$/, '');
+  }
+
+  /**
+   * Set security headers (CSP, Referrer-Policy, nosniff, HSTS) on every
+   * response this adapter's router serves. Pass null for none. Throws on an
+   * invalid policy. Call before {@link getRouter}.
+   */
+  setSecurityHeaders(policy: SecurityHeadersPolicy | null): void {
+    this.securityHeaders = policy ? createSecurityHeadersMiddleware(policy) : null;
   }
 
   /**
@@ -115,6 +142,7 @@ export class LTExpressAdapter {
   getRouter(): Router {
     const router = Router();
 
+    if (this.securityHeaders) router.use(this.securityHeaders);
     router.use(jsonBody());
 
     // Health check
@@ -138,10 +166,11 @@ export class LTExpressAdapter {
       const indexPath = path.join(dashboardDist, 'index.html');
       const cachedIndex = process.env.NODE_ENV === 'production' ? readFileSync(indexPath, 'utf-8') : null;
       const basePath = this.basePath;
+      const configScript = buildDashboardConfigScript(basePath, this.credentialRefresh);
 
-      // Serve __LT_BASE__ as external script (CSP-safe, no inline scripts)
+      // Serve runtime settings as external script (CSP-safe, no inline scripts)
       router.get('/config.js', (_req, res) => {
-        res.type('application/javascript').send(`window.__LT_BASE__="${basePath}";`);
+        res.type('application/javascript').send(configScript);
       });
 
       router.get('/{*splat}', (req, res) => {
