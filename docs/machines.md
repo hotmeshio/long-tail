@@ -290,6 +290,7 @@ Every event carries its message's fields plus `kind`, `at` and `machineId`; alar
 How a watch runs:
 
 - **It opens with a seed.** The gateway claims the row as the machine and adds a `seed` item: the machine as the gateway knows it (`online`, open `alarms`, `ready`, `lastEvent`, `lastJob`). Aggregates that read a state (`latest`, `first`, `max`, `min`) start from the last job event; counts and sums start empty. An `is` condition that already holds resolves the watch at once.
+- **It stays claimed.** A watch may stay open longer than the gateway's claim on it, as an idle printer's watch does for a day. When an add or the resolve finds the claim lapsed, the gateway claims the watch again and repeats the verb once.
 - **`on` is news, `is` is state.** `on` holds only for an event heard after the watch opened, so a watch parked right after a dispatch never matches the previous job's `finished`. `is` holds whenever the state is true, including the moment the watch opens.
 - **Aggregates ride on items.** They are written to the row's `metadata.aggregate` in the same statement as each item, and returned in the resolution. Between items they live in the gateway; the stream keeps every message.
 - **It resolves as the machine** with `{ machineId, matched, aggregate }`. `matched` names what held: `on:finished`, `is:alarm=raised`, `aggregate:stops>=1`, `after:6h`, or `max`.

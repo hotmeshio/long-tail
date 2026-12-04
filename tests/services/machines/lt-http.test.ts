@@ -123,5 +123,14 @@ describe('Long Tail HTTP client', () => {
     expect(await lt.get('../users')).toBeNull();
     expect(server.seen).toHaveLength(2);
   });
-});
 
+  it('a resolve refused on its own lapsed claim claims again and resolves', async () => {
+    let tries = 0;
+    server = await new FakeLtServer()
+      .on('POST', /w1\/resolve$/, () => (tries++ === 0 ? { status: 409, body: { error: 'Your claim has expired', outcome: 'claim-expired' } } : { status: 200, body: {} }))
+      .on('POST', /w1\/claim$/, () => ({ status: 200, body: {} }))
+      .start();
+    expect(await client(server).resolve('press-01', 'w1', {})).toEqual({ outcome: 'done' });
+    expect(server.seen.map((s) => s.path)).toEqual(['/escalations/w1/resolve', '/escalations/w1/claim', '/escalations/w1/resolve']);
+  });
+});

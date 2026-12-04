@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../../api/escalations', () => ({
+  claimEscalation: vi.fn(),
+  resolveEscalation: vi.fn(),
+  accumulateItem: vi.fn(),
   createEscalation: vi.fn(),
   getEscalationItems: vi.fn(),
   listEscalations: vi.fn(),
@@ -13,6 +16,10 @@ import { CONTROLLER } from '../../../services/machines/gateway/actions';
 const create = vi.mocked(escalationApi.createEscalation);
 const items = vi.mocked(escalationApi.getEscalationItems);
 const list = vi.mocked(escalationApi.listEscalations);
+const claim = vi.mocked(escalationApi.claimEscalation);
+const resolve = vi.mocked(escalationApi.resolveEscalation);
+const accumulate = vi.mocked(escalationApi.accumulateItem);
+const EXPIRED = { status: 409, error: 'Your claim has expired', data: { error: 'Your claim has expired', outcome: 'claim-expired' } } as any;
 const lt = new ApiLineEscalations(() => 'controller-user');
 const ROW = { type: 'machine-request', role: 'press', signal_key: 'k-1' } as any;
 
@@ -59,5 +66,23 @@ describe('ApiLineEscalations', () => {
   it('a row that holds no items reads as none', async () => {
     items.mockResolvedValue({ status: 400, error: 'Escalation holds no items' } as any);
     expect(await lt.items('esc-1')).toEqual([]);
+  });
+
+  it('a resolve refused on its own lapsed claim, as on a long watch, claims again and resolves', async () => {
+    resolve.mockResolvedValueOnce(EXPIRED).mockResolvedValueOnce({ status: 200, data: {} } as any);
+    claim.mockResolvedValue({ status: 200, data: {} } as any);
+    expect(await lt.resolve('press-01', 'w1', { matched: 'on:started' })).toEqual({ outcome: 'done' });
+    expect(claim).toHaveBeenCalledWith({ id: 'w1', durationMinutes: 60 }, { userId: 'controller-user' });
+    expect(resolve).toHaveBeenCalledTimes(2);
+  });
+
+  it('an accumulate on a lapsed claim claims again; a claim taken by someone else leaves the refusal as it was', async () => {
+    accumulate.mockResolvedValueOnce(EXPIRED).mockResolvedValueOnce({ status: 200, data: {} } as any);
+    claim.mockResolvedValueOnce({ status: 200, data: {} } as any);
+    expect((await lt.accumulate('press-01', 'w1', 'started:J1', {})).outcome).toBe('done');
+    resolve.mockResolvedValueOnce(EXPIRED);
+    claim.mockResolvedValueOnce({ status: 409, error: 'claimed by another user' } as any);
+    expect(await lt.resolve('press-01', 'w2', {})).toMatchObject({ outcome: 'already', status: 409 });
+    expect(resolve).toHaveBeenCalledTimes(1);
   });
 });

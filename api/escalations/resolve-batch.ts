@@ -7,6 +7,7 @@ import type { LTApiAuth, LTApiResult } from '../../types/sdk';
 import { assertReadAccess, assertWriteAccess, getEscalationWriteScope } from './helpers';
 import { validationFailure, redactPasswords, resolverIdentity } from './resolve';
 import { restrictScopeRoles } from './metadata';
+import { CLAIM_EXPIRED_OUTCOME } from '../../modules/defaults';
 
 /**
  * Submit ONE declared item of a batch escalation (a `conditional` wait created
@@ -277,8 +278,8 @@ function batchOutcomeResult(
       };
     case 'claimed-by-other':
       return { status: 409, error: 'Escalation is claimed by another user', data: { error: 'Escalation is claimed by another user', outcome: 'claimed-by-other' } };
-    case 'claim-expired':
-      return { status: 409, error: 'Your claim has expired — re-claim this escalation to resolve it', data: { error: 'Your claim has expired — re-claim this escalation to resolve it', outcome: 'claim-expired' } };
+    case CLAIM_EXPIRED_OUTCOME:
+      return { status: 409, error: 'Your claim has expired — re-claim this escalation to resolve it', data: { error: 'Your claim has expired — re-claim this escalation to resolve it', outcome: CLAIM_EXPIRED_OUTCOME } };
     case 'not-found':
       return { status: 404, error: 'Escalation not found', data: { error: 'Escalation not found', outcome: 'not-found' } };
     case 'unknown-item':

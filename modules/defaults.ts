@@ -153,3 +153,6 @@ export const OAUTH_REGISTRATIONS_PER_WINDOW = envInt('LT_OAUTH_REGISTRATIONS_PER
 
 /** Registration rate-limit window. */
 export const OAUTH_REGISTRATION_WINDOW_SECONDS = envInt('LT_OAUTH_REGISTRATION_WINDOW_SECONDS', 600);
+
+/** The outcome of a verb refused on the caller's own lapsed claim; a client claims again and repeats it. */
+export const CLAIM_EXPIRED_OUTCOME = 'claim-expired';

@@ -43,6 +43,7 @@ describe('assertLiveClaimant', () => {
     expect(result).toEqual({
       status: 409,
       error: expect.stringContaining('claim has expired'),
+      data: { error: expect.stringContaining('claim has expired'), outcome: 'claim-expired' },
     });
   });
 
