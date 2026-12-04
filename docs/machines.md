@@ -135,6 +135,8 @@ With `MACHINE_LIFECYCLE=on`, while a machine works a job, the gateway notes the 
 | `paused:<alarm>:<raisedAt>` | A stopping alarm is raised at the machine (the alarm row still goes to the operator role) |
 | `resumed:<alarm>:<raisedAt>` | The machine clears that alarm |
 
+A handoff can name its own items instead, with `metadata.watch` (see [A handoff's own items](#a-handoffs-own-items)).
+
 Every other progress message stays in the stream, so an hour-long job leaves a handful of items on its row. A row parked with a limit on its items (`accumulate: { max }`) gets no notes, so they never take a slot its units need. Off, the rows hold only their releases and arrivals. A machine whose job runs before its units arrive, such as a printer whose part exists only once the print finishes, reports the arrival at the end, and the whole job lands on the one row. A `progress` job event may carry `percent` (0 to 100), `remainingSec`, a `stage` name and a `detail` object.
 
 ### Decisions on a failed handoff
@@ -212,6 +214,83 @@ A command is sent again, under the same `cmdId` and with the same arguments, by 
 The example's `machineCommand` workflow is this one step.
 
 A codec declares a command the machines never reply to as `{ op, reply: false }` in `rowOps`. Its row is sent once and resolves `sent` by the controller at once; it is never sent again and never expires.
+
+## Watches
+
+A workflow listens to a machine by parking a `machine-watch` row on the machine's role and sleeping. The gateway hears every message the machine sends, so it does the listening: it adds the events the watch takes as items, keeps the watch's aggregates current, and resolves the row when the watch's `until` holds. The workflow wakes once, with the result.
+
+```typescript
+const seen = await conditionalAccumulator<Machines.WatchItem, Machines.WatchResolution>(`print-${printKey}`, {
+  ...Machines.machineWatch(Machines.commandTarget(line, 'p1s-01'), {
+    take: {
+      stage:    { key: 'stage:{stage}' },
+      progress: { key: 'progress:{step}', step: 10, keep: ['percent', 'remainingSec', 'detail.layer'] },
+      alarm:    { key: 'alarm:{alarmId}:{state}', keep: ['code', 'level', 'text'] },
+    },
+    aggregate: {
+      percent:  { from: 'progress.percent', reduce: 'latest' },
+      stops:    { from: 'alarm', reduce: 'count', when: { state: 'raised', level: ['stop', 'critical'] } },
+      peakBedC: { from: 'progress.detail.bedC', reduce: 'max' },
+    },
+    until: { any: [{ on: ['finished', 'withdrawn'] }, { is: { alarm: 'raised' } }, { after: '6h' }] },
+    max: 40,
+  }),
+  accumulate: {},
+  timeout: '8h',
+});
+// seen.matched: 'on:finished'; seen.aggregate: { percent: 100, stops: 0, peakBedC: 61 }; seen.$accumulated: the items
+```
+
+The line and its codec decide what the gateway hears. The watch decides what this workflow wants of it.
+
+| Part | Says |
+|---|---|
+| `take` | Which events become items, by kind: each job event (`started`, `progress`, `finished`, `withdrawn`, `arrived`, ...), `stage` (a progress that names a stage), `alarm`, `presence`. `key` is a template over the event's fields (`{step}` is the progress step reached); a key is added once, so it decides what counts as new. `keep` lists the fields the item holds (all of them when left out). `when` takes only matching events. `step` sets the progress step, the line's `MACHINE_PROGRESS_STEP` by default |
+| `aggregate` | Running values. `from` is a kind, or a kind and a field (`progress.percent`); `reduce` is `latest`, `first`, `max`, `min`, `count`, `sum`, or a reducer the deployment registered; `when` reads only matching events |
+| `until` | What resolves the watch, any or all of: `on` an event after the watch opened (with an optional `when`); `is` a state true now (`alarm: 'raised' \| 'none'`, `presence: 'online' \| 'offline'`, `ready`, `lastEvent`); an aggregate compared (`{ aggregate: 'stops', gte: 1 }`); `after` a duration (`30s`, `15m`, `6h`) |
+| `max` | Resolve once this many items are taken (the seed not counted) |
+| `jobId` | Read only this job's events; alarms and presence still count |
+
+Every event carries its message's fields plus `kind`, `at` and `machineId`; alarms and presence carry `state` (`raised` or `cleared`, `online` or `offline`).
+
+How a watch runs:
+
+- **It opens with a seed.** The gateway claims the row as the machine and adds a `seed` item: the machine as the gateway knows it (`online`, open `alarms`, `ready`, `lastEvent`, `lastJob`). Aggregates that read a state (`latest`, `first`, `max`, `min`) start from the last job event; counts and sums start empty. An `is` condition that already holds resolves the watch at once.
+- **`on` is news, `is` is state.** `on` holds only for an event heard after the watch opened, so a watch parked right after a dispatch never matches the previous job's `finished`. `is` holds whenever the state is true, including the moment the watch opens.
+- **Aggregates ride on items.** They are written to the row's `metadata.aggregate` in the same statement as each item, and returned in the resolution. Between items they live in the gateway; the stream keeps every message.
+- **It resolves as the machine** with `{ machineId, matched, aggregate }`. `matched` names what held: `on:finished`, `is:alarm=raised`, `aggregate:stops>=1`, `after:6h`, or `max`.
+- **A watch the line cannot serve resolves at once,** unclaimed, with `{ matched: 'refused', refused: true, reason }`: a kind or field its machines' events do not carry, a reducer nobody registered, a machine not on the line, or a role other than the machine's. `machineWatch()` throws on a malformed spec before the row is parked.
+- **A takeover keeps it.** The next leader reads open watch rows back with their items and `metadata.aggregate`, so `max` keeps counting and nothing is seeded twice; `after` counts from the row's creation. A `latest`, `max` or `min` recovers from the next event; a `count` or `sum` is exact when its events are also items, and otherwise counts what the new leader hears.
+- **A person ends a watch by cancelling it**, and the workflow's wait returns `null`. A watch stays open until its `until`, its `max`, the workflow's `timeout`, or a cancel.
+
+Any number of watches may read one machine; each keeps its own items and aggregates. The example's `watchMachine` workflow is this one step.
+
+### Fields and reducers
+
+A codec's events carry the line protocol's fields. A codec that reports more declares them in `vocabulary`, by kind, as dot paths:
+
+```typescript
+const codec: LineCodec = { /* ... */ vocabulary: { progress: ['detail.layer', 'detail.layers', 'detail.bedC', 'detail.nozzleC'] } };
+```
+
+Once a kind names any path under a field such as `detail`, a watch may name only those paths under it, so a misspelled field is refused rather than read as empty.
+
+A reducer the built-ins do not cover is code the deployment registers, and a watch names it:
+
+```typescript
+start({ machines: { lines, codec, reducers: { nozzleDrift: (prev, value, event) => Math.max(Number(prev ?? 0), Math.abs(Number(value) - event.detail.nozzleTargetC)) } } });
+// aggregate: { drift: { from: 'progress.detail.nozzleC', reduce: 'nozzleDrift' } }
+```
+
+### A handoff's own items
+
+A handoff into a machine can carry `metadata.watch` with `take` and `aggregate`. The gateway then reads the machine's events for that job through the same engine and writes those items to the handoff as the machine, in place of the lifecycle notes, whether or not `MACHINE_LIFECYCLE` is on. `Machines.lifecycleTake(step)` is the default notes as a `take`, to start from:
+
+```typescript
+metadata: { ...facets, watch: { take: { ...Machines.lifecycleTake(10), alarm: { key: 'alarm:{alarmId}:{state}' } }, aggregate: { peakBedC: { from: 'progress.detail.bedC', reduce: 'max' } } } }
+```
+
+The handoff still ends on its arrivals, so its watch has no `until` or `max`, and it cannot take `arrived` or `released` or use their keys. A watch the line cannot serve adds one `watch-refused` item with the reason, and the handoff carries on without notes. Aggregates go to `metadata.aggregate`; the lifecycle `progress` facet is written only by the default notes.
 
 ## Requests
 
@@ -437,8 +516,8 @@ A line with `addressing: 'learned'` names its stations and lets each machine tel
 | `MACHINE_OFFLINE_DEBOUNCE_MS` | `15000` | Offline this long before a row |
 | `MACHINE_QUIET_MS` | `90000` | Silent this long before a row; `0` turns it off |
 | `MACHINE_RECEIPT_DELAY_MS` | `250` | How long confirmed message ids gather before a receipt goes out |
-| `MACHINE_LIFECYCLE` | `off` | `on` notes each job's start, progress steps and pauses on the row that holds it |
-| `MACHINE_PROGRESS_STEP` | `25` | With lifecycle notes on, progress is noted each time it crosses this many percent; `0` notes none |
+| `MACHINE_LIFECYCLE` | `off` | `on` notes each job's start, progress steps and pauses on the row that holds it; a handoff with its own `metadata.watch` takes those items instead |
+| `MACHINE_PROGRESS_STEP` | `25` | With lifecycle notes on, progress is noted each time it crosses this many percent; `0` notes none. A watch's progress `take` uses it unless it sets `step` |
 | `MACHINE_WIRE_TELEMETRY` | `off` | `on` publishes telemetry messages on the wire record too ([Lines view](#lines-view)) |
 | `MACHINE_WIRE_WINDOW` | `500` | How many of a line's last wire events its leader keeps for `GET .../wire` |
 | `MACHINE_CODEC_MODULE` | | Development server only: a module whose `createCodec(line)` speaks the machines' protocol, for a single line |
