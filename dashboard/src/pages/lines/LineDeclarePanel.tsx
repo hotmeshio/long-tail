@@ -21,7 +21,7 @@ function OutcomeBody({ outcome }: { outcome: Outcome }) {
 }
 
 function messageOf(err: unknown): string {
-  if (err instanceof ApiError && err.status === 409) return `Someone changed this line first: ${err.message}`;
+  if (err instanceof ApiError && err.status === 409) return `Someone changed this fleet first: ${err.message}`;
   return (err as Error).message;
 }
 
@@ -52,7 +52,8 @@ export function LineDeclarePanel({
       setOutcome({ request: 'definition', ok: false, message: parsed.message });
       return;
     }
-    const { siteId, lineId } = parsed.definition;
+    const { siteId } = parsed.definition;
+    const lineId = String(parsed.definition.fleetId ?? parsed.definition.lineId);
     const request = `PUT /machines/lines/${siteId}/${lineId}`;
     setBusy(true);
     try {
@@ -90,7 +91,7 @@ export function LineDeclarePanel({
     <div className="h-full flex flex-col">
       <div className="flex items-start justify-between px-5 pt-5 pb-3 border-b border-surface-border/40">
         <div className="min-w-0">
-          <p className="text-sm font-mono text-text-primary truncate">{initial ? `${initial.siteId} · ${initial.lineId}` : 'Declare a line'}</p>
+          <p className="text-sm font-mono text-text-primary truncate">{initial ? `${initial.siteId} · ${initial.lineId}` : 'Declare a fleet'}</p>
           <p className="text-2xs text-text-tertiary mt-0.5">
             {initial ? `${initial.source} · v${initial.version}` : 'The registry keeps it; every replica starts its gateway.'}
           </p>
@@ -111,7 +112,7 @@ export function LineDeclarePanel({
             rows={16}
             className="input w-full mt-1 font-mono text-2xs"
           />
-          <p className="text-2xs text-text-quaternary mt-1">siteId, lineId and the machines in route order, each with a machineId and a process.</p>
+          <p className="text-2xs text-text-quaternary mt-1">siteId, fleetId and the machines, each with a machineId and a process.</p>
         </div>
         {initial && (
           <div>
@@ -132,14 +133,14 @@ export function LineDeclarePanel({
           </button>
           {initial && !confirmRetire && (
             <button type="button" disabled={busy} onClick={() => setConfirmRetire(true)} className="text-2xs text-status-error hover:underline">
-              Retire this line
+              Retire this fleet
             </button>
           )}
         </div>
         {initial && confirmRetire && (
           <div className="border-l-2 border-status-error pl-3 space-y-2" data-testid="retire-confirm">
             <p className="text-xs text-text-secondary">
-              Retire {initial.siteId} · {initial.lineId}? Its gateway stops on every replica. Rows and roles stay.
+              Retire {initial.siteId} · {initial.lineId}? Its gateway stops on every replica. Escalations and roles stay.
             </p>
             <div className="flex items-center gap-3">
               <button type="button" disabled={busy} onClick={retire} className="text-xs font-medium text-status-error hover:underline">

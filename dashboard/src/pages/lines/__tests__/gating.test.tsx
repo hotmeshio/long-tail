@@ -41,17 +41,18 @@ beforeEach(() => {
 describe('Lines nav entry', () => {
   it('stays absent for ops and builders when the deployment declares no lines', () => {
     render(<ChoreographySidebar isOps canSeePaceBoard />, { wrapper: navWrapper });
-    expect(screen.queryByText('Lines')).not.toBeInTheDocument();
+    expect(screen.queryByText('Machines')).not.toBeInTheDocument();
     render(<ChoreographySidebar isBuilder canSeePaceBoard />, { wrapper: navWrapper });
-    expect(screen.queryByText('Lines')).not.toBeInTheDocument();
+    expect(screen.queryByText('Machines')).not.toBeInTheDocument();
   });
 
   it('renders for ops and builders when lines are declared', () => {
     const { unmount } = render(<ChoreographySidebar isOps canSeePaceBoard showLines />, { wrapper: navWrapper });
-    expect(screen.getByText('Lines').closest('a')).toHaveAttribute('href', '/lines');
+    expect(screen.getByText('Machines').closest('a')).toHaveAttribute('href', '/machines');
+    expect(screen.getByText('Fleets').closest('a')).toHaveAttribute('href', '/fleets');
     unmount();
     render(<ChoreographySidebar isBuilder showLines />, { wrapper: navWrapper });
-    expect(screen.getByText('Lines')).toBeInTheDocument();
+    expect(screen.getByText('Machines')).toBeInTheDocument();
   });
 
   it('stays absent for an operator even when lines are declared', () => {

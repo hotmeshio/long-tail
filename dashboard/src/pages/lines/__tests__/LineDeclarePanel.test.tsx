@@ -27,7 +27,7 @@ describe('LineDeclarePanel', () => {
     mocks.apiFetch.mockResolvedValue({ line: { ...stored, siteId: 'site-2', version: 1, machines: [stored.machines[0], stored.machines[0], stored.machines[0]] } });
     const onDone = vi.fn();
     render(<LineDeclarePanel initial={null} onClose={vi.fn()} onDone={onDone} />);
-    expect(screen.getByText('Declare a line')).toBeInTheDocument();
+    expect(screen.getByText('Declare a fleet')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Declare' }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     const [path, init] = mocks.apiFetch.mock.calls[0];
@@ -44,7 +44,7 @@ describe('LineDeclarePanel', () => {
     render(<LineDeclarePanel initial={null} onClose={vi.fn()} onDone={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Definition'), { target: { value: '{"siteId":"s"}' } });
     fireEvent.click(screen.getByRole('button', { name: 'Declare' }));
-    expect(await screen.findByText('lineId is required.')).toHaveClass('text-status-error');
+    expect(await screen.findByText('fleetId is required.')).toHaveClass('text-status-error');
     expect(mocks.apiFetch).not.toHaveBeenCalled();
   });
 
@@ -54,7 +54,7 @@ describe('LineDeclarePanel', () => {
     expect(screen.getByText('north · line-1')).toBeInTheDocument();
     expect(screen.getByLabelText('Version')).toHaveValue('3');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(screen.getByTestId('declare-outcome')).toHaveTextContent('Someone changed this line first'));
+    await waitFor(() => expect(screen.getByTestId('declare-outcome')).toHaveTextContent('Someone changed this fleet first'));
     const body = JSON.parse(mocks.apiFetch.mock.calls[0][1].body);
     expect(body.version).toBe(3);
     expect(body.definition.machines[0]).toEqual({ machineId: 'print-01', process: 'print' });
@@ -64,12 +64,12 @@ describe('LineDeclarePanel', () => {
     mocks.apiFetch.mockResolvedValue({});
     const onDone = vi.fn();
     render(<LineDeclarePanel initial={stored} onClose={vi.fn()} onDone={onDone} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Retire this line' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retire this fleet' }));
     expect(mocks.apiFetch).not.toHaveBeenCalled();
     expect(screen.getByTestId('retire-confirm')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
     expect(screen.queryByTestId('retire-confirm')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Retire this line' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retire this fleet' }));
     fireEvent.click(screen.getByRole('button', { name: 'Retire' }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(mocks.apiFetch).toHaveBeenCalledWith('/machines/lines/north/line-1', { method: 'DELETE' });

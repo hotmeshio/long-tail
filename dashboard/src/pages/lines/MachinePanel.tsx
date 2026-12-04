@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { machinePath } from '../../api/machine-index';
 import { X, ChevronRight } from 'lucide-react';
 import { MACHINE_FACETS, type LineSummaryMachine, type MachineView } from '../../api/machines';
 import { PanelField } from '../../components/common/layout/SlidePanel';
@@ -82,6 +83,9 @@ export function MachinePanel({
           <p className="text-2xs font-mono text-text-tertiary mt-0.5">
             {summary.process} · {summary.role}
           </p>
+          <Link to={machinePath({ siteId, fleetId: lineId, machineId: summary.machineId })} className="text-2xs text-accent hover:underline">
+            Open the machine: now, history, definition
+          </Link>
         </div>
         <button onClick={onClose} className="icon-link shrink-0 ml-2" title="Close">
           <X className="w-4 h-4" />

@@ -45,6 +45,6 @@ describe('parseDefinition', () => {
 
   it('rebuilds a definition from a row, keeping declared addresses', () => {
     const def = definitionOf({ ...row('s', 'l'), machines: [{ machineId: 'm1', process: 'print', role: 'r', address: 'addr-1', addressing: 'declared' }] });
-    expect(def).toEqual({ siteId: 's', lineId: 'l', machines: [{ machineId: 'm1', process: 'print', address: 'addr-1' }] });
+    expect(def).toEqual({ siteId: 's', fleetId: 'l', machines: [{ machineId: 'm1', process: 'print', address: 'addr-1' }] });
   });
 });

@@ -49,7 +49,7 @@ export function groupBySite(lines: LineIndexRow[]): SiteGroup[] {
 /** The starting point for a new declaration: three stations, the fields a line needs. */
 export const EXAMPLE_DEFINITION: LineDefinition = {
   siteId: 'site-2',
-  lineId: 'line-1',
+  fleetId: 'line-1',
   machines: [
     { machineId: 'print-01', process: 'print', cycleSec: 12 },
     { machineId: 'press-01', process: 'bond', cycleSec: 8 },
@@ -62,11 +62,12 @@ export function definitionText(def: LineDefinition): string {
   return `${JSON.stringify(def, null, 2)}\n`;
 }
 
-/** A row carries its summary fields; the definition is what it declared. */
+/** The fleet as the registry stores it; a server that sends no definition gives the summary fields. */
 export function definitionOf(row: LineIndexRow): LineDefinition {
+  if (row.definition) return row.definition;
   return {
     siteId: row.siteId,
-    lineId: row.lineId,
+    fleetId: row.lineId,
     machines: row.machines.map((m) => ({
       machineId: m.machineId,
       process: m.process,
@@ -86,7 +87,7 @@ export function parseDefinition(text: string): { ok: true; definition: LineDefin
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, message: 'The definition must be an object.' };
   const def = parsed as Record<string, unknown>;
   if (typeof def.siteId !== 'string' || !def.siteId) return { ok: false, message: 'siteId is required.' };
-  if (typeof def.lineId !== 'string' || !def.lineId) return { ok: false, message: 'lineId is required.' };
+  if (typeof (def.fleetId ?? def.lineId) !== 'string' || !(def.fleetId ?? def.lineId)) return { ok: false, message: 'fleetId is required.' };
   if (!Array.isArray(def.machines) || def.machines.length === 0) return { ok: false, message: 'machines must list at least one machine.' };
   for (const m of def.machines) {
     if (!m || typeof m !== 'object' || typeof (m as { machineId?: unknown }).machineId !== 'string' || typeof (m as { process?: unknown }).process !== 'string') {

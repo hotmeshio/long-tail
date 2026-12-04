@@ -33,7 +33,7 @@ export function TapeSection(props: TapeSectionProps) {
         onClick={onWatch}
         disabled={watching}
         className="inline-flex items-center gap-1 text-2xs icon-link disabled:opacity-60"
-        title={watching ? 'The event stream carries this line' : 'Add this line to the event stream'}
+        title={watching ? 'The event stream carries this fleet' : 'Add this fleet to the event stream'}
       >
         <Radio className="w-3 h-3" />
         {watching ? 'Watching' : 'Watch on the event stream'}
