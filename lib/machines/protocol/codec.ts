@@ -65,6 +65,9 @@ export interface TopicScope {
   address?: string;
 }
 
+/** What a fleet's machines speak: their wire, read into the line protocol's events and written from rows. */
+export type FleetCodec = LineCodec;
+
 export interface LineCodec {
   readonly root: string;
   readonly channels: CodecChannels;

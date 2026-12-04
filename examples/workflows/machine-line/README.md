@@ -51,7 +51,7 @@ MIX=50 UNITS=8 npm run machine:line       # half automated, half manual, same fa
 FAULT=jam npm run machine:line            # a jam at the first machine; the operator retries
 ```
 
-The machines override declares two sites, each with a line, on one broker and one site NATS: the factory line (`site-1/line-1`, [`factory-line.json`](factory-line.json)) and the south line (`site-2/line-1`, [`factory-line-south.json`](factory-line-south.json), three machines). `MACHINE_LINE_CONFIG` names both, separated by a comma; Long Tail leads both lines, and the dashboard's Lines view lists them. It adds:
+The machines override declares two sites, each with a line, on one broker and one site NATS: the factory line (`site-1/line-1`, [`factory-line.json`](factory-line.json)) and the south line (`site-2/line-1`, [`factory-line-south.json`](factory-line-south.json), three machines). `MACHINE_FLEET_CONFIG` names both, separated by a comma; Long Tail leads both lines, and the dashboard's Lines view lists them. It adds:
 - `machine-site`: development certificates for every line's machines, controller and bridge, plus `site.conf`, `mosquitto.conf` and the broker ACL, all rendered from the lines into the gitignored `deploy/machine-site/`;
 - `site-nats`: JetStream for the lines' topics, a server of its own;
 - `machine-broker`: Mosquitto, MQTT 5 with client certificates, one bridge per line into `site-nats`;
@@ -61,7 +61,7 @@ The machines override declares two sites, each with a line, on one broker and on
 The driver runs one line at a time; point it at the south line with its own manifests and drill server:
 
 ```bash
-MACHINE_LINE_CONFIG=examples/workflows/machine-line/factory-line-south.json \
+MACHINE_FLEET_CONFIG=examples/workflows/machine-line/factory-line-south.json \
 MACHINE_MANIFESTS=examples/workflows/machine-line/route-manifests-south.json \
 SIM_URL=http://localhost:8091 npm run machine:line
 ```

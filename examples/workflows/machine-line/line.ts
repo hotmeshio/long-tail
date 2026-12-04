@@ -1,6 +1,6 @@
 /**
  * The demo line (demo-line.json): a small three-machine finishing line.
- * MACHINE_LINE_CONFIG points at a JSON file of the same shape for any other line.
+ * MACHINE_FLEET_CONFIG points at a JSON file of the same shape for any other line.
  */
 
 import { readFileSync } from 'fs';

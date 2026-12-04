@@ -4,7 +4,8 @@ import { midnightTheme } from './themes/midnight';
 
 import * as path from 'path';
 import { start } from './start';
-import { loadLines as loadMachineLines } from './lib/machines/line';
+import { loadFleets } from './lib/machines/fleet';
+import { fleetConfigPaths } from './services/machines/config';
 import type { LTMachinesConfig } from './types/startup';
 
 // ─── Package Exports ─────────────────────────────────────────────────────────
@@ -199,8 +200,8 @@ async function main() {
     },
     // Machines resolve rows over MQTT when a line and a transport are configured
     // (docker-compose.machines.yml sets both).
-    machines: process.env.MACHINE_TRANSPORT && process.env.MACHINE_LINE_CONFIG
-      ? machinesFromEnv(process.env.MACHINE_LINE_CONFIG, process.env.MACHINE_CODEC_MODULE)
+    machines: process.env.MACHINE_TRANSPORT && fleetConfigPaths()
+      ? machinesFromEnv(fleetConfigPaths()!, process.env.MACHINE_CODEC_MODULE)
       : undefined,
     branding: {
       ...(process.env.WHITE_LABEL ? { appName: process.env.WHITE_LABEL } : {}),
@@ -217,16 +218,17 @@ async function main() {
 }
 
 /**
- * The configured lines (MACHINE_LINE_CONFIG, one path or several), spoken to by
- * the generic codec, or for one line by the codec MACHINE_CODEC_MODULE names (its `createCodec(line)`).
+ * The configured fleets (MACHINE_FLEET_CONFIG, one path or several), each on the
+ * generic codec, or for one fleet the codec MACHINE_CODEC_MODULE names (its `createCodec(fleet)`).
  */
-function machinesFromEnv(lineConfig: string, codecModule?: string): LTMachinesConfig {
-  const lines = loadMachineLines(lineConfig);
-  if (!codecModule) return { lines };
-  if (lines.length > 1) throw new Error('MACHINE_CODEC_MODULE speaks for one line; MACHINE_LINE_CONFIG names several');
+function machinesFromEnv(fleetConfig: string, codecModule?: string): LTMachinesConfig {
+  const fleets = loadFleets(fleetConfig);
+  if (!codecModule) return { fleets };
+  if (fleets.length > 1) throw new Error('MACHINE_CODEC_MODULE speaks for one fleet; MACHINE_FLEET_CONFIG names several');
   const { createCodec } = require(path.resolve(codecModule));
-  if (typeof createCodec !== 'function') throw new Error(`MACHINE_CODEC_MODULE=${codecModule} exports no createCodec(line)`);
-  return { lines, codec: createCodec(lines[0]) };
+  if (typeof createCodec !== 'function') throw new Error(`MACHINE_CODEC_MODULE=${codecModule} exports no createCodec(fleet)`);
+  // A codec module may read the fleet's id under either name.
+  return { fleets: [{ ...fleets[0], codec: createCodec({ ...fleets[0], lineId: fleets[0].fleetId }) }] };
 }
 
 // Run server when executed directly

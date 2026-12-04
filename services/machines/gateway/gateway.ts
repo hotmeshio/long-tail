@@ -7,7 +7,7 @@
  */
 
 import { standardRows, type HandoffRowAdapter } from '../rows';
-import { DECISION, ROW_TYPE } from '../contracts';
+import { DECISION, ROW_TYPE, rowFleetId } from '../contracts';
 import { CONTROLLER, type Action } from './actions';
 import { alarmsClearedMeanwhile, arrivalsOnRows, notesOnRows, restoreAddresses, restoreLineRows, restoreRequests, restoreSentJobs } from './reconcile';
 import { MemoryAddressBook, type AddressBook } from './address-book';
@@ -217,7 +217,7 @@ export class MachineGateway {
     let watches = 0;
     const { siteId, lineId } = this.deps.line;
     for (const data of await this.deps.lt.listOpen({ type: ROW_TYPE.MACHINE_WATCH })) {
-      if (data.metadata?.siteId !== siteId || data.metadata?.lineId !== lineId) continue;
+      if (data.metadata?.siteId !== siteId || rowFleetId(data.metadata) !== lineId) continue;
       this.state.watches.preload(data.id, await this.deps.lt.itemKeys(data.id));
       const event: EscalationEvent = { type: 'reconcile', escalationId: data.id, role: data.role, verb: 'created', data };
       await this.executor.apply(planEscalationEvent(this.state, this.deps.line, event, this.deps.settings.dispatchTtlMs, this.rows));

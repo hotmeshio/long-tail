@@ -1,6 +1,6 @@
 {
   "siteId": "site-2",
-  "lineId": "line-1",
+  "fleetId": "line-1",
   "roles": {
     "exit": "inspector",
     "receivers": [

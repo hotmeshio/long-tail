@@ -12,6 +12,13 @@ describe('readHandoffFacets', () => {
     expect(readHandoffFacets(facets as unknown as Record<string, any>)).toEqual(facets);
   });
 
+  it('reads the fleet a row names as fleetId', () => {
+    const { lineId, ...facets } = facetsFor('U1', null, 'press-01');
+    expect(readHandoffFacets({ ...facets, fleetId: lineId })).toEqual({ ...facets, lineId });
+    expect(readHandoffFacets({ ...facets, fleetId: 'printers', lineId })!.lineId).toBe('printers');
+    expect(readHandoffFacets(facets)).toBeNull();
+  });
+
   it('keeps the job\'s parameters, and each unit\'s own artifact and parameters', () => {
     const md = {
       ...facetsFor(['U1', 'U2'], null, 'press-01'),

@@ -7,7 +7,7 @@
  */
 
 import type { LineDef } from '../../types/machines';
-import { HANDOFF_EXIT, ROW_TYPE, type ArtifactRef, type HandoffFacets, type HandoffUnit } from './contracts';
+import { HANDOFF_EXIT, ROW_TYPE, rowFleetId, type ArtifactRef, type HandoffFacets, type HandoffUnit } from './contracts';
 
 /** The parts of an escalation row the adapter reads. */
 export interface EscalationRowView {
@@ -79,13 +79,14 @@ function unitsOf(v: unknown): HandoffUnit[] {
   });
 }
 
-/** Read standard handoff facets; null when the line, job or units are missing. */
+/** Read standard handoff facets; null when the fleet, job or units are missing. */
 export function readHandoffFacets(md: Record<string, any> = {}): HandoffFacets | null {
   const units = unitsOf(md.units);
-  if (!md.siteId || !md.lineId || !md.jobId || !units.length) return null;
+  const fleetId = rowFleetId(md);
+  if (!md.siteId || !fleetId || !md.jobId || !units.length) return null;
   return {
     siteId: String(md.siteId),
-    lineId: String(md.lineId),
+    lineId: fleetId,
     units,
     jobId: String(md.jobId),
     senderJobId: str(md.senderJobId),

@@ -388,6 +388,7 @@ export type {
   MaterialDef,
   MeasurementDef,
   MachineDef,
+  FleetDef,
   LineDef,
   InboundMessage as MachineInboundMessage,
   LinkWill,

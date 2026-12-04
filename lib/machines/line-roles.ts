@@ -3,16 +3,25 @@
  * workflow code on any engine can use them.
  */
 
-import type { LineDef, MachineDef } from '../../types/machines';
+import type { FleetDef, LineDef, MachineDef } from '../../types/machines';
 
-export function machineById(line: LineDef, machineId: string): MachineDef {
+/** A fleet as the gateway models it: its id is the one its rows and topics carry. */
+export function fleetLine(def: FleetDef | LineDef): LineDef {
+  if (!('fleetId' in def)) return def;
+  const { fleetId, codec: _codec, ...rest } = def;
+  return { ...rest, lineId: fleetId };
+}
+
+export function machineById(group: FleetDef | LineDef, machineId: string): MachineDef {
+  const line = fleetLine(group);
   const def = line.machines.find((m) => m.machineId === machineId);
   if (!def) throw new Error(`machine "${machineId}" is not on ${line.siteId}/${line.lineId}`);
   return def;
 }
 
 /** The broker and Long Tail identity of the line's gateway. */
-export function controllerId(line: LineDef): string {
+export function controllerId(group: FleetDef | LineDef): string {
+  const line = fleetLine(group);
   return `line-controller-${line.siteId}-${line.lineId}`;
 }
 
@@ -31,26 +40,26 @@ export function machineRole(def: Pick<MachineDef, 'role' | 'process'>): string {
 }
 
 /** Every station role on the line, once each, in route order. */
-export function stationRoles(line: LineDef): string[] {
+export function stationRoles(line: Pick<LineDef, 'machines'>): string[] {
   return [...new Set(line.machines.map(machineRole))];
 }
 
 /** The role of the person who receives units at line exit. */
-export function exitRole(line: LineDef): string {
+export function exitRole(line: Pick<LineDef, 'roles'>): string {
   return line.roles?.exit ?? DEFAULT_EXIT_ROLE;
 }
 
 /** Roles of people who take units straight from a machine: the exit role and any receivers. */
-export function receiverRoles(line: LineDef): string[] {
+export function receiverRoles(line: Pick<LineDef, 'roles'>): string[] {
   return [...new Set([exitRole(line), ...(line.roles?.receivers ?? [])])];
 }
 
 /** The role of the person who decides failed handoffs and closes alarm and machine rows. */
-export function operatorRole(line: LineDef): string {
+export function operatorRole(line: Pick<LineDef, 'roles'>): string {
   return line.roles?.operator ?? DEFAULT_OPERATOR_ROLE;
 }
 
 /** The role of the people who decide units a machine finished on hold: release, rework or scrap. */
-export function qualityRole(line: LineDef): string {
+export function qualityRole(line: Pick<LineDef, 'roles'>): string {
   return line.roles?.quality ?? DEFAULT_QUALITY_ROLE;
 }

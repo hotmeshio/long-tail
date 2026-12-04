@@ -8,7 +8,7 @@
  * site NATS stands alone; Long Tail's escalation events stay inside Long Tail.
  */
 
-import { controllerId, type LineDef } from '../line';
+import { controllerId, fleetLine, type FleetDef, type LineDef } from '../line';
 import { toSubject } from '../protocol';
 import { jsPermissions } from '../../messaging/nats/permissions';
 import { LINE_STREAM } from '../transport/streams';
@@ -32,7 +32,8 @@ export interface SiteConfOptions {
 const q = JSON.stringify;
 
 /** The machine broker's bridge identity for a line. */
-export function bridgeId(line: LineDef): string {
+export function bridgeId(group: FleetDef | LineDef): string {
+  const line = fleetLine(group);
   return `${line.siteId}-${line.lineId}-bridge`;
 }
 
@@ -41,11 +42,11 @@ export function gatewayPublish(line: LineDef): string[] {
   return jsPermissions({ streams: Object.values(LINE_STREAM), durable: `${controllerId(line)}-events` }).publish;
 }
 
-/** One line, or every line the site runs. */
-export type Lines = LineDef | LineDef[];
+/** One fleet, or every fleet the site runs. */
+export type Lines = FleetDef | LineDef | Array<FleetDef | LineDef>;
 
 export function linesOf(lines: Lines): LineDef[] {
-  return Array.isArray(lines) ? lines : [lines];
+  return (Array.isArray(lines) ? lines : [lines]).map(fleetLine);
 }
 
 /** The server's name: the line for one line, the site when every line shares it, `site` otherwise. */

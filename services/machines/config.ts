@@ -99,6 +99,11 @@ const DEFAULT_FEED: Record<MachineTransportMode, EscalationFeedMode> = {
   mqtt: ESCALATION_FEED.CORE,
 };
 
+/** The fleet files a deployment names (MACHINE_FLEET_CONFIG), one path or several separated by commas. */
+export function fleetConfigPaths(env: Env = process.env): string | undefined {
+  return env.MACHINE_FLEET_CONFIG || env.MACHINE_LINE_CONFIG || undefined;
+}
+
 export function loadMachineLineConfig(env: Env = process.env): MachineLineConfig {
   const transport = oneOf('MACHINE_TRANSPORT', env.MACHINE_TRANSPORT ?? MACHINE_TRANSPORT.MEMORY, Object.values(MACHINE_TRANSPORT));
   const feed = oneOf('MACHINE_ESCALATION_FEED', env.MACHINE_ESCALATION_FEED ?? DEFAULT_FEED[transport], Object.values(ESCALATION_FEED));
@@ -106,7 +111,7 @@ export function loadMachineLineConfig(env: Env = process.env): MachineLineConfig
     transport,
     feed,
     topicRoot: env.MACHINE_TOPIC_ROOT ?? DEFAULT_TOPIC_ROOT,
-    lineConfigPath: env.MACHINE_LINE_CONFIG || undefined,
+    lineConfigPath: fleetConfigPaths(env),
     replyTimeoutMs: int(env, 'MACHINE_REPLY_TIMEOUT_MS', REPLY_DEADLINE_MS),
     dispatchAttempts: Math.max(1, int(env, 'MACHINE_DISPATCH_ATTEMPTS', 3)),
     offlineDebounceMs: int(env, 'MACHINE_OFFLINE_DEBOUNCE_MS', 15_000),

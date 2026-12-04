@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import { loadMachineLineConfig } from '../../../services/machines/config';
+import { fleetConfigPaths, loadMachineLineConfig } from '../../../services/machines/config';
 import { clientIds, stationRole, validateLine } from '../../../lib/machines/line';
 import { DEFAULT_LINE, loadLine } from '../../../examples/workflows/machine-line/line';
 
@@ -36,6 +36,15 @@ describe('machine line config', () => {
     expect(() => loadMachineLineConfig({ MACHINE_TRANSPORT: 'carrier-pigeon' })).toThrow(/MACHINE_TRANSPORT/);
     expect(() => loadMachineLineConfig({ MACHINE_ESCALATION_FEED: 'jetstream' })).toThrow(/jetstream/);
     expect(() => loadMachineLineConfig({ MACHINE_REPLY_TIMEOUT_MS: '-1' })).toThrow();
+  });
+});
+
+describe('fleet files', () => {
+  it('reads MACHINE_FLEET_CONFIG first, then MACHINE_LINE_CONFIG', () => {
+    expect(fleetConfigPaths({ MACHINE_FLEET_CONFIG: 'a.json', MACHINE_LINE_CONFIG: 'b.json' })).toBe('a.json');
+    expect(fleetConfigPaths({ MACHINE_LINE_CONFIG: 'b.json' })).toBe('b.json');
+    expect(fleetConfigPaths({ MACHINE_FLEET_CONFIG: '' })).toBeUndefined();
+    expect(loadMachineLineConfig({ MACHINE_FLEET_CONFIG: 'a.json' }).lineConfigPath).toBe('a.json');
   });
 });
 

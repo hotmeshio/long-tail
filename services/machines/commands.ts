@@ -7,9 +7,9 @@
  * machine's reply (CommandResolution), so the step reads the outcome as data.
  */
 
-import { machineById, machineRole } from '../../lib/machines/line-roles';
-import type { LineDef } from '../../types/machines';
-import { ROW_TYPE, type CommandFacets } from './contracts';
+import { fleetLine, machineById, machineRole } from '../../lib/machines/line-roles';
+import type { FleetDef, LineDef } from '../../types/machines';
+import { ROW_TYPE, rowFleetId, type CommandFacets } from './contracts';
 
 /** Where a command goes: the machine and the role its rows land on. */
 export interface CommandTarget {
@@ -19,7 +19,9 @@ export interface CommandTarget {
   role: string;
 }
 
-export function commandTarget(line: LineDef, machineId: string): CommandTarget {
+/** The machine `machineId` in a fleet, as rows address it. */
+export function commandTarget(fleet: FleetDef | LineDef, machineId: string): CommandTarget {
+  const line = fleetLine(fleet);
   return { siteId: line.siteId, lineId: line.lineId, machineId, role: machineRole(machineById(line, machineId)) };
 }
 
@@ -59,9 +61,10 @@ export function readyRow(target: CommandTarget, reason: string) {
   };
 }
 
-/** A machine-command row's facets; null when the line, machine or op is missing. */
+/** A machine-command row's facets; null when the fleet, machine or op is missing. */
 export function readCommandFacets(md: Record<string, any> = {}): CommandFacets | null {
-  if (!md.siteId || !md.lineId || !md.machineId || !md.op) return null;
+  const fleetId = rowFleetId(md);
+  if (!md.siteId || !fleetId || !md.machineId || !md.op) return null;
   const args = md.args && typeof md.args === 'object' && !Array.isArray(md.args) ? md.args : {};
-  return { siteId: String(md.siteId), lineId: String(md.lineId), machineId: String(md.machineId), op: String(md.op), args };
+  return { siteId: String(md.siteId), lineId: fleetId, machineId: String(md.machineId), op: String(md.op), args };
 }

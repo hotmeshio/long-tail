@@ -30,6 +30,12 @@ describe('bambu codec: decode', () => {
     valid(up);
   });
 
+  it('reads the same from a fleet', () => {
+    const { lineId, ...rest } = LINE;
+    const codec = bambuCodec({ root: ROOT, line: { ...rest, fleetId: lineId } });
+    expect(codec.decode(`${prefix}/bridge`, '1')[0].parsed).toMatchObject({ kind: MESSAGE_KIND.PRESENCE, ident });
+  });
+
   it('ignores its own requests, other lines, and printers not on the line', () => {
     const codec = bambuCodec({ root: ROOT, line: LINE });
     expect(codec.decode(`${prefix}/request`, '{}')).toEqual([]);

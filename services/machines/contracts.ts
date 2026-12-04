@@ -71,6 +71,12 @@ export interface HandoffUnit {
 }
 
 /** Metadata on a handoff row. Everything a dispatch needs rides here. */
+/** The fleet a row names: `fleetId`, or `lineId` on rows that name it so. */
+export function rowFleetId(md: Record<string, any> = {}): string | undefined {
+  const id = md.fleetId ?? md.lineId;
+  return id === undefined || id === null || id === '' ? undefined : String(id);
+}
+
 export interface HandoffFacets {
   /** The line the row belongs to; a gateway acts only on its own line's rows. */
   siteId: string;

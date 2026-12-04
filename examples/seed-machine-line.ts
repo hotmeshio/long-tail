@@ -1,18 +1,19 @@
 /**
  * Machine line roles for the examples: the shipped role declarations
  * (services/machines/roles.ts) for the demo line or every line named by
- * MACHINE_LINE_CONFIG, and the roles people work in the route manifests,
+ * MACHINE_FLEET_CONFIG, and the roles people work in the route manifests,
  * applied insert-if-absent so an admin's tuning survives restarts.
  */
 
 import { createRole, listRolesWithDetails, updateRoleMetadata } from '../services/role';
 import { loggerRegistry } from '../lib/logger';
 import { machineRoleConfigs } from '../services/machines/roles';
+import { fleetConfigPaths } from '../services/machines/config';
 import type { LTRoleConfig } from '../types/startup';
 import { loadLines } from './workflows/machine-line/line';
 import { loadManifests, personRoleConfigs } from './workflows/machine-line/manifests';
 
-export function machineLineRoleData(lineConfigPaths = process.env.MACHINE_LINE_CONFIG || undefined): LTRoleConfig[] {
+export function machineLineRoleData(lineConfigPaths = fleetConfigPaths()): LTRoleConfig[] {
   const manifests = loadManifests();
   const seen = new Set<string>();
   const out: LTRoleConfig[] = [];

@@ -9,7 +9,7 @@
  * A machine-watch row is claimed as its machine and seeded (watch/).
  */
 
-import { COMMAND_STATUS, ROW_TYPE, type CommandFacets, type HandoffFacets } from '../contracts';
+import { COMMAND_STATUS, ROW_TYPE, rowFleetId, type CommandFacets, type HandoffFacets } from '../contracts';
 import { readCommandFacets } from '../commands';
 import { argsRefusal } from '../command-args';
 import { planReadyRow } from './ready';
@@ -55,8 +55,8 @@ function handoffRow(id: string, role: string, facets: HandoffFacets, data?: Reco
 }
 
 /** Rows for another line belong to that line's gateway. */
-function onThisLine(line: LineDef, at: { siteId?: unknown; lineId?: unknown }): boolean {
-  return at.siteId === line.siteId && at.lineId === line.lineId;
+function onThisLine(line: LineDef, at: Record<string, any>): boolean {
+  return at.siteId === line.siteId && rowFleetId(at) === line.lineId;
 }
 
 /** Whether an event names a row this line acts on; only then is the stored row read. */

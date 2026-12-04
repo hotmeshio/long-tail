@@ -14,7 +14,8 @@
  */
 
 import { createHash } from 'crypto';
-import type { LineDef } from '../../../types/machines';
+import type { FleetDef, LineDef } from '../../../types/machines';
+import { fleetLine } from '../../../lib/machines/line-roles';
 import {
   CHANNEL, JOB_EVENT, JOB_RESULT, LEVEL, MESSAGE_KIND, MODE, OP, REPLY_STATUS, buildEnvelope, inspectMessage, machineTopic,
   type Inspection, type LineCodec, type MachineCommand, type MachineIdent, type WireMessage,
@@ -57,7 +58,8 @@ interface PrinterState {
 
 export interface BambuCodecOptions {
   root: string;
-  line: LineDef;
+  /** The printers' fleet. */
+  line: FleetDef | LineDef;
 }
 
 /** Why a print ended without finishing: cancelled when the printer said so, else its error, else failed. */
@@ -73,7 +75,8 @@ function stableId(...parts: string[]): string {
 }
 
 export function bambuCodec(opts: BambuCodecOptions): LineCodec {
-  const { root, line } = opts;
+  const { root } = opts;
+  const line = fleetLine(opts.line);
   const rootLevels = root.split('/').length;
   const stations = new Map(line.machines.map((m) => [m.address ?? m.machineId, m.machineId]));
   const printers = new Map<string, PrinterState>();
@@ -270,6 +273,6 @@ export function bambuCodec(opts: BambuCodecOptions): LineCodec {
 }
 
 /** For MACHINE_CODEC_MODULE: the codec for a line of Bambu printers. */
-export function createCodec(line: LineDef): LineCodec {
+export function createCodec(line: FleetDef | LineDef): LineCodec {
   return bambuCodec({ root: process.env.MACHINE_TOPIC_ROOT || DEFAULT_TOPIC_ROOT, line });
 }

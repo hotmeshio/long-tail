@@ -13,7 +13,7 @@
 services:
   long-tail:
     environment:
-      MACHINE_LINE_CONFIG: /etc/site/line.json
+      MACHINE_FLEET_CONFIG: /etc/site/line.json
       MACHINE_CODEC_MODULE: /app/examples/workflows/bambu-printer/codec.ts
       MACHINE_LIFECYCLE: "on"
       MACHINE_PROGRESS_STEP: ${MACHINE_PROGRESS_STEP:-25}

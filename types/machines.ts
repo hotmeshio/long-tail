@@ -5,6 +5,7 @@
  */
 
 import type { Delivery } from './messaging';
+import type { FleetCodec } from '../lib/machines/protocol/codec';
 
 /** What a consumer tells the transport about one delivered message. */
 export type MachineDisposition = Delivery;
@@ -103,6 +104,23 @@ export interface LineDef {
    * claims its station, and a contested claim waits for a person to approve it.
    */
   addressing?: 'declared' | 'learned';
+}
+
+/**
+ * A fleet: the machines one gateway hears, all speaking one codec. Long Tail
+ * runs one gateway per fleet, the single listener for its machines; it reads
+ * every message through the codec and serves the rows a workflow parks for them.
+ */
+export interface FleetDef {
+  siteId: string;
+  /** The fleet on its site: a topic level, and the id its rows carry. */
+  fleetId: string;
+  machines: MachineDef[];
+  /** What the machines speak. The surface's `codec` when unset, else the generic line protocol. */
+  codec?: FleetCodec;
+  /** The people the machines hand to: the exit, the operator, quality and other receivers. */
+  roles?: LineDef['roles'];
+  addressing?: LineDef['addressing'];
 }
 
 export interface InboundMessage {

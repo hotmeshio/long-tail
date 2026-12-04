@@ -9,6 +9,7 @@ import { MachineSurface } from '../services/machines/surface';
 import { registerMachineSurface } from '../modules/machines';
 import { withMachineRoles } from '../services/machines/roles';
 import { syncDeclaredLines, watchLineRegistry } from '../services/machines/registry-sync';
+import { resolveFleets } from '../lib/machines/fleet';
 import { maintenanceRegistry } from '../services/maintenance';
 import { cronRegistry } from '../services/cron';
 import { disconnectRetention } from '../services/retention';
@@ -84,8 +85,9 @@ export async function start(startConfig: LTStartConfig): Promise<LTInstance> {
   loggerRegistry.info('[long-tail] starting...');
 
   // 4-5. Collect workers, run migrations, start workers, seed data
-  if (startConfig.machines && startConfig.machines.declareRoles !== false) {
-    startConfig = { ...startConfig, roles: withMachineRoles(startConfig.roles, startConfig.machines.lines) };
+  const machinesConfig = startConfig.machines ? resolveFleets(startConfig.machines) : null;
+  if (machinesConfig && machinesConfig.declareRoles !== false) {
+    startConfig = { ...startConfig, roles: withMachineRoles(startConfig.roles, machinesConfig.lines) };
   }
   const { workers, builtinMcpServerFactories } = await collectWorkers(startConfig);
   const { adminUserId } = await startWorkers(startConfig, workers, builtinMcpServerFactories);
@@ -95,10 +97,10 @@ export async function start(startConfig: LTStartConfig): Promise<LTInstance> {
   // Code lines land in the registry under the configSource rules; the surface runs every line the registry holds.
   let machines: MachineSurface | null = null;
   let unwatchLines: (() => void) | null = null;
-  if (startConfig.machines) {
+  if (machinesConfig) {
     const callbacks = eventRegistry.getAdapter(CallbackEventAdapter);
-    const { lines } = await syncDeclaredLines(startConfig.machines.lines, (startConfig.configSource ?? 'db') === 'code');
-    machines = MachineSurface.start({ ...startConfig.machines, lines, callbacks });
+    const { lines } = await syncDeclaredLines(machinesConfig.lines, (startConfig.configSource ?? 'db') === 'code');
+    machines = MachineSurface.start({ ...machinesConfig, lines, callbacks });
     if (callbacks) unwatchLines = watchLineRegistry(machines, callbacks);
   }
   registerMachineSurface(machines);

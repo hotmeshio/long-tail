@@ -1,6 +1,6 @@
 {
   "siteId": "site-1",
-  "lineId": "line-1",
+  "fleetId": "line-1",
   "machines": [
     {
       "machineId": "press-01",
