@@ -17,6 +17,7 @@ import type { LTLoggerAdapter } from './logger';
 import type { LineDef } from './machines';
 import type { LineCodec } from '../lib/machines/protocol/codec';
 import type { HandoffRowAdapter } from '../services/machines/rows';
+import type { NamedReducer } from '../services/machines/gateway/watch/reducers';
 import type { LTMaintenanceConfig } from './maintenance';
 import type { SecurityHeadersPolicy } from './security-headers';
 import type { LTRetentionConfig } from './retention';
@@ -235,6 +236,11 @@ export interface LTMachinesConfig {
   codecs?: Record<string, LineCodec>;
   /** Reads the host's rows into machine handoffs; the standard handoff facets by default. */
   rows?: HandoffRowAdapter;
+  /**
+   * Reducers a machine watch may name in its aggregates, beyond the built-ins (latest, first, max,
+   * min, count, sum): `(prev, value, event) => next`. Code the deployment owns; a watch names it.
+   */
+  reducers?: Readonly<Record<string, NamedReducer>>;
 }
 
 export interface LTRoleConfig {

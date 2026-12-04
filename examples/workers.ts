@@ -685,6 +685,22 @@ const machineCommandConfig: LTWorkerConfig = {
   },
 };
 
+const watchMachineConfig: LTWorkerConfig = {
+  description:
+    'Watch a machine: park a machine-watch row on its role and sleep. The machine gateway adds the events the watch takes, keeps its aggregates, and resolves the row when its until holds.',
+  invocable: true,
+  invocationRoles: INVOCATION_ROLES,
+  defaultRole: LINE_ROLE.OPERATOR,
+  certified: false,
+  envelopeSchema: {
+    data: {
+      siteId: 'site-1', lineId: 'line-1', machineId: 'press-01', role: 'line-bond', requestKey: 'W-0001',
+      spec: { take: { started: {}, progress: { step: 25 } }, aggregate: { percent: { from: 'progress.percent', reduce: 'latest' } }, until: { on: ['finished', 'withdrawn'] } },
+    },
+    metadata: { source: 'dashboard' },
+  },
+};
+
 const fleetToolsConfig: LTWorkerConfig = {
   description: 'Four tools for one machine. Pick the tool; the form shows only its knobs.',
   icon: WORKFLOW_ICONS.WRENCH,
@@ -745,4 +761,5 @@ export const exampleWorkers = [
   { taskQueue: 'long-tail-examples', workflow: fleetToolsWorkflow.fleetTools, config: fleetToolsConfig },
   { taskQueue: 'long-tail-examples', workflow: machineLineWorkflow.machineUnitRoute, config: machineUnitRouteConfig },
   { taskQueue: 'long-tail-examples', workflow: machineLineWorkflow.machineCommand, config: machineCommandConfig },
+  { taskQueue: 'long-tail-examples', workflow: machineLineWorkflow.watchMachine, config: watchMachineConfig },
 ];

@@ -31,6 +31,7 @@ import { ReceiptBatcher } from './receipts';
 import { MAX_DELIVERIES, WireRecorder, eventOf, type WireSink } from './wire';
 import { WireWindow } from './wire-window';
 import { NO_WORKFLOWS, type LineWorkflows } from './workflows';
+import { planWatchDeadlines, type NamedReducer } from './watch';
 
 export interface GatewaySettings {
   topicRoot: string;
@@ -70,6 +71,8 @@ export interface GatewayDeps {
   wire?: WireSink;
   /** Starts the workflow a parked request or notice names; without one, such a start is refused and logged. */
   workflows?: LineWorkflows;
+  /** Reducers a watch may name, registered by the deployment. */
+  reducers?: Readonly<Record<string, NamedReducer>>;
 }
 
 export class MachineGateway {
@@ -85,6 +88,7 @@ export class MachineGateway {
   /** The line's last wire events, newest first on read. */
   readonly window: WireWindow;
   private quietTimer?: NodeJS.Timeout;
+  private watchTimer?: NodeJS.Timeout;
 
   constructor(private readonly deps: GatewayDeps) {
     this.log = deps.log ?? consoleLog;
@@ -102,6 +106,8 @@ export class MachineGateway {
     this.state.retainedAlarms = this.codec.retainedAlarms === true;
     this.state.alarmIds = alarmIdsOf(this.codec);
     this.state.progressStep = deps.settings.progressStep ?? this.state.progressStep;
+    this.state.watchVocabulary = this.codec.vocabulary ?? {};
+    this.state.reducers = deps.reducers ?? {};
     this.addresses = deps.addresses ?? new MemoryAddressBook();
     this.window = new WireWindow(deps.settings.wireWindow);
     const sink = deps.wire ?? publishMachineWireEvent;
@@ -130,6 +136,7 @@ export class MachineGateway {
       const machines = this.deps.line.machines.map((m) => m.machineId);
       this.quietTimer = setInterval(() => this.executor.checkQuiet(machines, quietMs), Math.max(10, Math.floor(quietMs / 4)));
     }
+    this.watchTimer = setInterval(() => void this.sweepWatches(), WATCH_SWEEP_MS);
     this.log.info(GATEWAY_LOG.STARTED, { site: this.deps.line.siteId, line: this.deps.line.lineId });
   }
 
@@ -140,6 +147,7 @@ export class MachineGateway {
    */
   async stop(): Promise<void> {
     if (this.quietTimer) clearInterval(this.quietTimer);
+    if (this.watchTimer) clearInterval(this.watchTimer);
     this.executor.stop();
     await this.deps.feed.unsubscribe();
     await this.deps.bus.unsubscribe();
@@ -183,15 +191,39 @@ export class MachineGateway {
       await this.executor.apply(await arrivalsOnRows(this.state, this.deps.lt, this.deps.settings.dispatchTtlMs));
       await notesOnRows(this.state, this.deps.lt);
       const commands = await this.reconcileCommands();
+      const watches = await this.reconcileWatches();
       const requests = await restoreRequests(this.state, this.deps.lt, this.deps.line);
       await this.executor.apply(requests.actions);
       const restored = await restoreLineRows(this.state, this.deps.lt, this.deps.line);
       await this.resync();
-      this.log.info(GATEWAY_LOG.RECONCILED, { handoffs, sent, commands, requests: requests.open, addresses, ...restored });
+      this.log.info(GATEWAY_LOG.RECONCILED, { handoffs, sent, commands, watches, requests: requests.open, addresses, ...restored });
     } finally {
       this.state.holdDispatch = false;
     }
     await this.pace();
+  }
+
+  /** Resolve the watches whose `after` has come. */
+  private async sweepWatches(): Promise<void> {
+    try {
+      await this.executor.apply(planWatchDeadlines(this.state));
+    } catch (err: any) {
+      if (!(err instanceof GatewayStopped)) this.log.error(GATEWAY_LOG.VERB_FAILED, { event: 'watch-deadline', error: err.message });
+    }
+  }
+
+  /** Open watches, with the keys they hold, so each keeps its count and is not seeded twice. */
+  private async reconcileWatches(): Promise<number> {
+    let watches = 0;
+    const { siteId, lineId } = this.deps.line;
+    for (const data of await this.deps.lt.listOpen({ type: ROW_TYPE.MACHINE_WATCH })) {
+      if (data.metadata?.siteId !== siteId || data.metadata?.lineId !== lineId) continue;
+      this.state.watches.preload(data.id, await this.deps.lt.itemKeys(data.id));
+      const event: EscalationEvent = { type: 'reconcile', escalationId: data.id, role: data.role, verb: 'created', data };
+      await this.executor.apply(planEscalationEvent(this.state, this.deps.line, event, this.deps.settings.dispatchTtlMs, this.rows));
+      if (this.state.watches.get(data.id)) watches++;
+    }
+    return watches;
   }
 
   /** Send waiting handoffs to machines that have room (pacing.ts). */
@@ -363,6 +395,8 @@ export class MachineGateway {
 }
 
 const DEFAULT_RECEIPT_DELAY_MS = 250;
+/** How often watches waiting on `after` are checked. */
+const WATCH_SWEEP_MS = 1_000;
 
 /** What an unmatched message was and the row it waited for, so the log reads it after the wire window has rolled. */
 function unmatchedContext(seen: Inspection, waitingFor?: string): Record<string, unknown> {

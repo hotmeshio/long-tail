@@ -13,3 +13,4 @@ export * from './registration';
 export * from './wire';
 export * from './project';
 export * from './inspect';
+export type { CodecVocabulary, NamedReducer } from './watch';

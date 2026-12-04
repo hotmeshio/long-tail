@@ -29,6 +29,7 @@ import { BotAddressBook, ensureLineBots } from './identities';
 import { LineLeadership } from './leadership';
 import { createEscalationFeed, createMachineBus, defaultCodec } from './select';
 import type { HandoffRowAdapter } from './rows';
+import type { NamedReducer } from './gateway/watch';
 
 type Env = Record<string, string | undefined>;
 
@@ -42,6 +43,8 @@ export interface MachineSurfaceOptions {
   /** A codec for one line, keyed `<siteId>/<lineId>`; every other line uses `codec`. */
   codecs?: Record<string, LineCodec>;
   rows?: HandoffRowAdapter;
+  /** Reducers a watch may name (watch/reducers.ts). */
+  reducers?: Readonly<Record<string, NamedReducer>>;
 }
 
 /** The codec a line runs on: its own, the surface's, or the generic line protocol. */
@@ -165,6 +168,7 @@ class LineRun {
       bus: createMachineBus(config, line, codec, undefined, this.siteCodecs(), onLost),
       codec,
       rows: this.opts.rows,
+      reducers: this.opts.reducers,
       feed: createEscalationFeed(config, line, this.opts.callbacks),
       lt: new ApiLineEscalations(userFor),
       workflows: new ApiLineWorkflows(() => userFor(CONTROLLER)),

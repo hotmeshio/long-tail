@@ -6,6 +6,7 @@
  * workflow's to stop (a machine-command row on the sender's role). An alarm
  * row a person resolves acknowledges the alarm at the machine.
  * A machine-command row is sent to its machine as the command it names.
+ * A machine-watch row is claimed as its machine and seeded (watch/).
  */
 
 import { COMMAND_STATUS, ROW_TYPE, type CommandFacets, type HandoffFacets } from '../contracts';
@@ -24,6 +25,7 @@ import { readTrace } from './trace';
 import { DISPATCH_STATE, ROW_END, type GatewayState, type HandoffRow } from './state';
 import { standardRows, type HandoffRowAdapter } from '../rows';
 import { planRegistrationRow, reachable } from './registration';
+import { planWatchRow } from './watch';
 
 const VERB = { CREATED: 'created', CLAIMED: 'claimed', UPDATED: 'updated', RESOLVED: 'resolved', CANCELLED: 'cancelled', EXPIRED: 'expired' } as const;
 
@@ -38,6 +40,7 @@ const ACCUMULATE_MAX = 'accumulate_max';
 const LINE_ROW_TYPES: string[] = [
   ROW_TYPE.ALARM, ROW_TYPE.MACHINE_OFFLINE, ROW_TYPE.MACHINE_QUIET, ROW_TYPE.MACHINE_COMMAND, ROW_TYPE.MACHINE_REGISTRATION,
   ROW_TYPE.MACHINE_REQUEST, ROW_TYPE.MACHINE_NOTICE, ROW_TYPE.REQUEST_OVERDUE, ROW_TYPE.MACHINE_HOLD, ROW_TYPE.MACHINE_READY,
+  ROW_TYPE.MACHINE_WATCH,
 ];
 
 function handoffRow(id: string, role: string, facets: HandoffFacets, data?: Record<string, any>): HandoffRow {
@@ -94,6 +97,7 @@ export function planEscalationEvent(
   if (type === ROW_TYPE.REQUEST_OVERDUE) return event.role === operatorRole(line) ? planOverdueRow(state, event) : [];
   if (type === ROW_TYPE.MACHINE_HOLD) return planHoldRow(state, line, event);
   if (type === ROW_TYPE.MACHINE_READY) return planReadyRow(state, line, event);
+  if (type === ROW_TYPE.MACHINE_WATCH) return planWatchRow(state, line, event);
   return [];
 }
 

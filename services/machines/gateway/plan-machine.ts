@@ -6,7 +6,8 @@
  * start, its progress steps, and the alarms that pause it are noted on the row
  * that holds it (lifecycle.ts). Alarms that stop work and machines that go
  * dark or quiet become rows for people. A restarted machine gets back the
- * dispatches it lost. Everything else stays in the stream.
+ * dispatches it lost. Every message also passes through the watches open on
+ * its machine (watch/). Everything else stays in the stream.
  *
  * A message whose row does not exist yet is nak'd and arrives again; one whose
  * row already closed is acked, so a replay never resolves anything twice.
@@ -23,6 +24,7 @@ import { noteJobEvent } from './lifecycle';
 import { alarmsNoLongerListed, planAlarm } from './plan-alarm';
 import { planParked, type ParkedSeen } from './plan-request';
 import { planReady } from './ready';
+import { planWatchEvents } from './watch';
 import { mergeTrace, traceEntry, traceFacets } from './trace';
 import { DISPATCH_STATE, type GatewayState, type HandoffRow } from './state';
 
@@ -36,7 +38,7 @@ export function planMachineMessage(
   const m = parsed.ident.machineId;
   const b: Record<string, any> = env?.body ?? {};
   const plan = planByKind(state, m, parsed, env, b, dispatchTtlMs);
-  return { ...plan, actions: [...heard(state, m), ...plan.actions, ...planParked(state, parsed, seen)] };
+  return { ...plan, actions: [...heard(state, m), ...plan.actions, ...planParked(state, parsed, seen), ...planWatchEvents(state, m, parsed, env)] };
 }
 
 function planByKind(state: GatewayState, m: string, parsed: ParsedTopic, env: Envelope | null, b: Record<string, any>, ttl: number): Plan {
