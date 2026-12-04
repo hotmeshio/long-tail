@@ -32,6 +32,8 @@ export const ROW_TYPE = {
   MACHINE_HOLD: 'machine-hold',
   /** A machine paced by ready may take one job; the dispatch the machine accepts resolves it. */
   MACHINE_READY: 'machine-ready',
+  /** A workflow listens to a machine: the gateway adds the events it asked for and resolves the row when its condition holds. */
+  MACHINE_WATCH: 'machine-watch',
 } as const;
 
 export const LINE_ROLE = {

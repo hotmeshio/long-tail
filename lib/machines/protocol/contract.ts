@@ -134,6 +134,11 @@ const errorsOf = (prefix: string, fn: ValidateFunction) =>
   (fn.errors ?? []).map((e) => `${prefix}: ${e.instancePath || '.'} ${e.message}`);
 
 /** Validate one message. `retained` is the publisher's flag when the transport reports it. */
+/** The fields a message kind's body carries in the line protocol. */
+export function bodyFields(kind: MessageKind): string[] {
+  return Object.keys(BODY[kind].properties ?? {});
+}
+
 export function inspectMessage(root: string, topic: string, raw: string | Buffer, retained?: boolean): Inspection {
   const parsed = parseTopic(root, topic);
   if (!parsed) return { parsed, body: null, violations: ['unknown topic'] };

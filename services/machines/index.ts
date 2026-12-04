@@ -11,5 +11,6 @@ export * from './surface';
 export * from './registry';
 export * from './registry-sync';
 export * from './rows';
+export * from './watch';
 export * from '../../lib/machines';
 export type * from '../../types/machines-view';
