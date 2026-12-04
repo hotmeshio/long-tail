@@ -6,7 +6,7 @@ import { formatDateTime } from '../../lib/format';
 import { LINE_TONE_DOT, LINE_TONE_LABEL, lineTone } from './line-index';
 
 export function linePath(row: Pick<LineIndexRow, 'siteId' | 'lineId'>): string {
-  return `/lines/${encodeURIComponent(row.siteId)}/${encodeURIComponent(row.lineId)}`;
+  return `/fleets/${encodeURIComponent(row.siteId)}/${encodeURIComponent(row.lineId)}`;
 }
 
 function Count({ value, tone, title }: { value: number; tone?: string; title?: string }) {
@@ -22,7 +22,7 @@ export function lineColumns(onEdit: ((row: LineIndexRow) => void) | null): Colum
   const columns: Column<LineIndexRow>[] = [
     {
       key: 'line',
-      label: 'Line',
+      label: 'Fleet',
       priority: 1,
       render: (row) => {
         const tone = lineTone(row);

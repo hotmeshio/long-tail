@@ -7,7 +7,11 @@ import {
   type LineSummaryMachine,
   type WireEvent,
 } from '../../api/machines';
+import { Plus } from 'lucide-react';
+import { MACHINE_INDEX_QUERY_KEY, useMachineIndex } from '../../api/machine-index';
+import { MACHINE_LINES_QUERY_KEY } from '../../api/machines';
 import { PageHeader } from '../../components/common/layout/PageHeader';
+import { MachineEditPanel, MACHINE_EDIT_PANEL_KEY, MACHINE_EDIT_PANEL_WIDTH } from '../machines/MachineEditPanel';
 import { useAccess } from '../../hooks/useAccess';
 import { useEventSubscriptions } from '../../hooks/useEventContext';
 import { useThrottledInvalidation } from '../../hooks/useEventHooks';
@@ -68,7 +72,8 @@ function useLineRefresh(siteId: string, lineId: string, roles: string[]) {
 /** One line: the machines region, the tape section, the machine and wire panels. */
 export function LinePage() {
   const { siteId = '', lineId = '' } = useParams<{ siteId: string; lineId: string }>();
-  const { isOps, isBuilder } = useAccess();
+  const { isOps, isBuilder, canAdminister } = useAccess();
+  const invalidate = useThrottledInvalidation('LIST');
   const canAct = isOps || isBuilder;
   const { data: line, isLoading, error } = useLine(siteId, lineId);
   const { setPanel, closePanel, ownerKey } = useShellPanel();
@@ -145,23 +150,47 @@ export function LinePage() {
   }, [setPanel, closePanel]);
 
   const standingBy = !!line && !line.leading;
+  const { data: template } = useMachineIndex({ site: siteId, fleet: lineId, limit: 1, offset: 0 });
+  const starter = template?.machines[0]?.definition;
+  const openAdd = useCallback(() => {
+    if (!starter) return;
+    setPanel(
+      <MachineEditPanel
+        siteId={siteId}
+        fleetId={lineId}
+        machine={starter}
+        isNew
+        onClose={() => closePanel(MACHINE_EDIT_PANEL_KEY)}
+        onDone={() => invalidate([machineLineQueryKey(siteId, lineId), [MACHINE_INDEX_QUERY_KEY], [MACHINE_LINES_QUERY_KEY]])}
+      />,
+      { key: MACHINE_EDIT_PANEL_KEY, width: MACHINE_EDIT_PANEL_WIDTH },
+    );
+  }, [starter, siteId, lineId, setPanel, closePanel, invalidate]);
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <PageHeader
         title={<span className="font-mono">{siteId} · {lineId}</span>}
         actions={
-          line?.leading && line.takenAt ? (
-            <span className="text-2xs text-text-quaternary">leading since {formatDateTime(line.takenAt)}</span>
-          ) : null
+          <span className="flex items-center gap-4">
+            {line?.leading && line.takenAt && (
+              <span className="text-2xs text-text-quaternary">leading since {formatDateTime(line.takenAt)}</span>
+            )}
+            {canAdminister && starter && (
+              <button type="button" onClick={openAdd} className="inline-flex items-center gap-1 text-2xs icon-link">
+                <Plus className="w-3 h-3" />
+                Add a machine
+              </button>
+            )}
+          </span>
         }
       />
 
-      {isLoading && <p className="text-2xs text-text-tertiary italic mb-4">Loading the line…</p>}
+      {isLoading && <p className="text-2xs text-text-tertiary italic mb-4">Loading the fleet…</p>}
       {error && <p className="text-2xs text-status-error mb-4">{(error as Error).message}</p>}
       {standingBy && (
         <p className="text-xs text-text-secondary mb-4" data-testid="standing-by">
-          Standing by. Another replica leads this line; the tape stays live from the leader.
+          Standing by. Another replica leads this fleet; the tape stays live from the leader.
         </p>
       )}
       {line && line.contested.length > 0 && (

@@ -25,6 +25,11 @@ export function commandTarget(fleet: FleetDef | LineDef, machineId: string): Com
   return { siteId: line.siteId, lineId: line.lineId, machineId, role: machineRole(machineById(line, machineId)) };
 }
 
+/** A machine as the machine index lists it, as rows address it. */
+export function targetOf(machine: { siteId: string; fleetId: string; machineId: string; role: string }): CommandTarget {
+  return { siteId: machine.siteId, lineId: machine.fleetId, machineId: machine.machineId, role: machine.role };
+}
+
 /** The row that asks a machine for `op`: pass it to conditional(), or create it through the API. */
 export function commandRow(target: CommandTarget, op: string, args: Record<string, unknown> = {}) {
   const metadata: CommandFacets = { siteId: target.siteId, lineId: target.lineId, machineId: target.machineId, op, args };

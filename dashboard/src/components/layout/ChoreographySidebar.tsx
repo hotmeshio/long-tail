@@ -1,4 +1,4 @@
-import { Zap, Bot, Radio, Gauge, TrendingUp, Factory } from 'lucide-react';
+import { Zap, Bot, Radio, Gauge, TrendingUp, Factory, Cpu } from 'lucide-react';
 import { SidebarNav, type NavEntry } from './SidebarNav';
 import type { ViewAsRole } from '../../lib/view-as';
 
@@ -31,15 +31,17 @@ export function ChoreographySidebar({
   // The Pace Board is a cross-role view — admins and superadmins only. Engineers
   // are builders and see everything else here, but not this.
   canSeePaceBoard?: boolean;
-  // Lines are an opt-in surface: the entry renders only when the deployment
-  // declares machine lines, for the ops and builder tiers that read them.
+  // Machines and fleets are an opt-in surface: the entries render only when the
+  // deployment declares fleets, for the ops and builder tiers that read them.
   showLines?: boolean;
 }) {
   const boardEntries: NavEntry[] = [
     { to: '/pace', label: 'Pace Board', icon: Gauge },
     { to: '/trends', label: 'Trend Board', icon: TrendingUp },
   ];
-  const lineEntries: NavEntry[] = showLines ? [{ to: '/lines', label: 'Lines', icon: Factory }] : [];
+  const lineEntries: NavEntry[] = showLines
+    ? [{ to: '/fleets', label: 'Fleets', icon: Factory }, { to: '/machines', label: 'Machines', icon: Cpu }]
+    : [];
 
   // Operator or engineer view: their work lives in the Task Queues section
   // (shell) and the home Claimed card — but the Pace Board, when public,

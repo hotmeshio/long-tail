@@ -11,8 +11,9 @@
 import type { CallbackEventAdapter } from '../../lib/events/callback';
 import { isDeepStrictEqual } from 'node:util';
 
-import { learnsAddress, machineRole, type LineDef } from '../../lib/machines/line';
-import { commandOpsOf, declaredRowOps, rowOpArgs, type LineCodec } from '../../lib/machines/protocol';
+import { learnsAddress, machineRole, servedLine, type LineDef } from '../../lib/machines/line';
+import { commandOpsOf, declaredRowOps, rowOpArgs, type FleetCodecSource, type LineCodec } from '../../lib/machines/protocol';
+import { asFleet } from '../../lib/machines/fleet';
 import type { InboundMessage } from '../../lib/machines/transport';
 import type { InspectResult, LineSummary, LineView, WireEvent, WireWindowQuery } from '../../types/machines-view';
 import { ESCALATION_FEED, MACHINE_TRANSPORT, loadMachineLineConfig, type MachineLineConfig } from './config';
@@ -39,9 +40,9 @@ export interface MachineSurfaceOptions {
   env?: Env;
   callbacks?: CallbackEventAdapter;
   log?: GatewayLog;
-  codec?: LineCodec;
+  codec?: FleetCodecSource;
   /** A codec for one line, keyed `<siteId>/<lineId>`; every other line uses `codec`. */
-  codecs?: Record<string, LineCodec>;
+  codecs?: Record<string, FleetCodecSource>;
   rows?: HandoffRowAdapter;
   /** Reducers a watch may name (watch/reducers.ts). */
   reducers?: Readonly<Record<string, NamedReducer>>;
@@ -49,7 +50,9 @@ export interface MachineSurfaceOptions {
 
 /** The codec a line runs on: its own, the surface's, or the generic line protocol. */
 export function codecFor(opts: Pick<MachineSurfaceOptions, 'codec' | 'codecs'>, config: MachineLineConfig, line: LineDef): LineCodec {
-  return opts.codecs?.[keyOf(line.siteId, line.lineId)] ?? opts.codec ?? defaultCodec(config, line);
+  const source = opts.codecs?.[keyOf(line.siteId, line.lineId)] ?? opts.codec;
+  if (typeof source === 'function') return source(asFleet(line));
+  return source ?? defaultCodec(config, line);
 }
 
 /** A message to dry-run against a line. */
@@ -77,7 +80,7 @@ export interface LineSurface {
   retire(siteId: string, lineId: string): Promise<boolean>;
 }
 
-export type DeclareOutcome = 'started' | 'replaced' | 'unchanged';
+export type DeclareOutcome = 'started' | 'replaced' | 'unchanged' | 'stopped';
 
 /** Inside Long Tail the gateway reads escalation events in process. */
 export function surfaceConfig(env: Env): MachineLineConfig {
@@ -198,7 +201,10 @@ export class MachineSurface implements LineSurface {
     const config = surfaceConfig(opts.env ?? process.env);
     const surface = new MachineSurface(config, opts, opts.log ?? consoleLog);
     registerItemCheck(ROW_TYPE.MACHINE_REQUEST, surface.checkAnswer);
-    for (const line of opts.lines) surface.begin(line);
+    for (const def of opts.lines) {
+      const line = servedLine(def);
+      if (line) surface.begin(line);
+    }
     return surface;
   }
 
@@ -221,8 +227,17 @@ export class MachineSurface implements LineSurface {
     };
   }
 
-  async declare(line: LineDef): Promise<DeclareOutcome> {
-    const current = this.run(line.siteId, line.lineId);
+  /** Run a declared fleet, or run it again on its new definition; a fleet with no machine in service stops. */
+  async declare(def: LineDef): Promise<DeclareOutcome> {
+    const current = this.run(def.siteId, def.lineId);
+    const line = servedLine(def);
+    if (!line) {
+      if (current) {
+        this.runs.delete(keyOf(def.siteId, def.lineId));
+        await current.stop();
+      }
+      return 'stopped';
+    }
     if (current && isDeepStrictEqual(current.line, line)) return 'unchanged';
     if (current) await current.stop();
     this.begin(line);

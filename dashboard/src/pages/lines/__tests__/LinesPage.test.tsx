@@ -68,7 +68,7 @@ describe('LinesPage', () => {
     render(<LinesPage />, { wrapper });
     await waitFor(() => expect(screen.getAllByTestId('site-heading')).toHaveLength(2));
     const north = screen.getByRole('region', { name: 'north' });
-    expect(within(north).getByText('2 lines')).toBeInTheDocument();
+    expect(within(north).getByText('2 fleets')).toBeInTheDocument();
     expect(within(north).getByText('1 needs attention')).toBeInTheDocument();
     const row = within(north).getByText('north · line-2').closest('tr')!;
     expect(within(row).getByTitle('needs attention')).toBeInTheDocument();
@@ -77,18 +77,18 @@ describe('LinesPage', () => {
     expect(within(row).getByTitle('Rows waiting on a person')).toHaveTextContent('1');
     expect(within(row).getByTitle('Open handoff and command rows')).toHaveTextContent('5');
     expect(within(row).getByText('elsewhere')).toBeInTheDocument();
-    expect(screen.getByText('3 lines')).toBeInTheDocument();
+    expect(screen.getByText('3 fleets')).toBeInTheDocument();
     expect(mocks.apiFetch).toHaveBeenCalledWith(expect.stringContaining('/machines/lines?sort=attention&limit=50&offset=0'));
   });
 
   it('tells an undeclared surface apart from a page that matches nothing', async () => {
     mocks.apiFetch.mockRejectedValue(new ApiError('no machine lines are declared', 404, {}));
     const { unmount } = render(<LinesPage />, { wrapper });
-    await waitFor(() => expect(screen.getByText('Lines appear here once the server declares them.')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Fleets appear here once the server declares them.')).toBeInTheDocument());
     unmount();
     mocks.apiFetch.mockResolvedValue({ ...index([]), sites: [{ siteId: 'north', lines: 1, attention: 0 }] });
     render(<LinesPage />, { wrapper });
-    await waitFor(() => expect(screen.getByText('No lines declared yet.')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('No fleets declared yet.')).toBeInTheDocument());
   });
 
   it('sends the search, site and attention filters to the server and stops grouping', async () => {
@@ -106,7 +106,7 @@ describe('LinesPage', () => {
     mocks.apiFetch.mockResolvedValue(index([line('north', 'line-1')]));
     render(<LinesPage />, { wrapper });
     await waitFor(() => expect(screen.getByText('north · line-1')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'Declare line' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Declare fleet' }));
     expect(mocks.setPanel).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ key: 'line-declare' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit north · line-1' }));
     expect(mocks.setPanel).toHaveBeenCalledTimes(2);
@@ -118,7 +118,7 @@ describe('LinesPage', () => {
     mocks.apiFetch.mockResolvedValue(index([line('north', 'line-1')]));
     render(<LinesPage />, { wrapper });
     await waitFor(() => expect(screen.getByText('north · line-1')).toBeInTheDocument());
-    expect(screen.queryByRole('button', { name: 'Declare line' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Declare fleet' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
   });
 });

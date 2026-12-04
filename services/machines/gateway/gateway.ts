@@ -127,8 +127,16 @@ export class MachineGateway {
     await this.deps.bus.connect();
     await this.deps.feed.connect();
     this.state.takenAt = Date.now();
-    await this.reconcile();
-    await this.deps.feed.consume((event) => this.onEscalation(event));
+    // Listen before reading back, and hold what arrives until the read is done, so a row created meanwhile is not missed.
+    let reconciled!: () => void;
+    let readBack: Promise<void> | null = new Promise<void>((resolve) => { reconciled = resolve; });
+    await this.deps.feed.consume((event) => (readBack ? readBack.then(() => this.onEscalation(event)) : this.onEscalation(event)));
+    try {
+      await this.reconcile();
+    } finally {
+      readBack = null;
+      reconciled();
+    }
     await this.deps.bus.consume((msg) => this.onMachine(msg));
     if (this.codec.snapshotOnStart) await this.askEveryMachine();
     const { quietMs } = this.deps.settings;

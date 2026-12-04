@@ -1,0 +1,126 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { EventContext } from '../../../hooks/useEventContext';
+import type { MachineIndexRow } from '../../../api/machine-index';
+import { machine } from './fixtures';
+
+const mocks = vi.hoisted(() => ({
+  machine: { data: undefined as MachineIndexRow | null | undefined, isLoading: false },
+  now: { data: { escalations: [] as any[], total: 0, limit: 50, offset: 0 } },
+  history: { data: { escalations: [] as any[], total: 0, limit: 25, offset: 0 } },
+  historyParams: [] as Array<Record<string, unknown>>,
+  access: { isBuilder: false, isOps: true, canBulk: true, canAdminister: true },
+  setPanel: vi.fn(),
+  closePanel: vi.fn(),
+}));
+
+vi.mock('../../../api/machine-index', async (io) => ({
+  ...(await io<typeof import('../../../api/machine-index')>()),
+  useMachine: () => mocks.machine,
+  useMachineHistory: (_s: string, _f: string, _m: string, params: { status?: string; limit: number }) => {
+    if (params.status === 'pending' && params.limit === 50) return mocks.now;
+    mocks.historyParams.push(params);
+    return mocks.history;
+  },
+}));
+vi.mock('../../../api/machines', async (io) => ({
+  ...(await io<typeof import('../../../api/machines')>()),
+  useLines: () => ({ data: [] }),
+}));
+vi.mock('../../../hooks/useAccess', () => ({ useAccess: () => mocks.access }));
+vi.mock('../../../hooks/useShellPanel', async (io) => ({
+  ...(await io<typeof import('../../../hooks/useShellPanel')>()),
+  useShellPanel: () => ({ setPanel: mocks.setPanel, closePanel: mocks.closePanel, open: false, ownerKey: null, node: null, width: 0 }),
+}));
+
+import { MachinePage } from '../MachinePage';
+
+const at = (search = '') => function wrapper({ children }: { children: ReactNode }) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return (
+    <QueryClientProvider client={qc}>
+      <EventContext.Provider value={{ connected: true, subscribe: () => () => {} }}>
+        <MemoryRouter initialEntries={[`/machines/shop/printers/p1${search}`]}>
+          <Routes>
+            <Route path="/machines/:siteId/:fleetId/:machineId" element={children} />
+          </Routes>
+        </MemoryRouter>
+      </EventContext.Provider>
+    </QueryClientProvider>
+  );
+};
+const wrapper = at();
+
+const watch = (id: string, subtype: string, status: string, payload: unknown = null) => ({
+  id, type: 'machine-watch', subtype, status, description: `p1 ${subtype}`, created_at: '2026-12-04T10:00:00.000Z',
+  resolved_at: status === 'resolved' ? '2026-12-04T10:05:00.000Z' : null, resolver_payload: payload ? JSON.stringify(payload) : null,
+  metadata: status === 'pending' ? { aggregate: { percent: 40 }, plateId: 'PL-7', watch: { until: { any: [{ on: 'finished' }, { after: '1d' }] } } } : {},
+});
+
+beforeEach(() => {
+  mocks.setPanel.mockReset();
+  mocks.historyParams = [];
+  mocks.access.canAdminister = true;
+  mocks.machine.data = machine('p1', { state: 'printing', attributes: { model: 'X1' }, health: { ...machine('p1').health, watches: 1 } });
+  mocks.now.data = { escalations: [watch('w2', 'printing', 'pending')], total: 1, limit: 50, offset: 0 };
+  mocks.history.data = {
+    escalations: [watch('w2', 'printing', 'pending'), watch('w1', 'idling', 'resolved', { matched: 'is:lastEvent=started|progress', aggregate: { orderRef: 'ORD-1' } })],
+    total: 2, limit: 25, offset: 0,
+  };
+});
+
+describe('MachinePage', () => {
+  it('opens on Now: the figures, the twin\'s watch as facts, and what else is open', () => {
+    render(<MachinePage />, { wrapper });
+    expect(screen.getByRole('heading', { name: 'p1' })).toBeInTheDocument();
+    expect(screen.getByRole('tablist', { name: 'Machine sections' })).toBeInTheDocument();
+    const strip = screen.getByRole('region', { name: 'Machine overview' });
+    expect(within(strip).getByText('printing')).toBeInTheDocument();
+    expect(within(strip).getByText('model X1')).toBeInTheDocument();
+    const now = screen.getByRole('region', { name: 'Now · 1' });
+    expect(within(now).getByText('PL-7')).toBeInTheDocument();
+    expect(within(now).getByText('on finished · after 1d')).toBeInTheDocument();
+    expect(within(now).getByText('percent 40')).toBeInTheDocument();
+    expect(within(now).getByText('Open · 0')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /History/ })).not.toBeInTheDocument();
+  });
+
+  it('shows History as rows filtered on the server, each opening its details in the side panel', () => {
+    render(<MachinePage />, { wrapper: at('?section=history') });
+    const history = screen.getByRole('region', { name: 'History · 2' });
+    expect(within(history).getByText('is:lastEvent=started|progress')).toBeInTheDocument();
+    expect(within(history).getByText('orderRef ORD-1')).toBeInTheDocument();
+    fireEvent.change(within(history).getAllByRole('combobox')[0], { target: { value: 'handoff' } });
+    expect(mocks.historyParams[mocks.historyParams.length - 1]).toMatchObject({ type: 'handoff', offset: 0 });
+    fireEvent.click(within(history).getAllByRole('button', { name: 'Open details' })[1]);
+    expect(mocks.setPanel).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ key: 'machine-record' }));
+  });
+
+  it('shows the definition as facts: capacity, recipes and attributes', () => {
+    render(<MachinePage />, { wrapper: at('?section=definition') });
+    const definition = screen.getByRole('region', { name: 'Definition' });
+    expect(within(definition).getByText('3600 s')).toBeInTheDocument();
+    expect(within(definition).getByText('print-file')).toBeInTheDocument();
+    expect(within(definition).getByText('X1')).toBeInTheDocument();
+    expect(within(definition).getByText('versions 1')).toBeInTheDocument();
+  });
+
+  it('opens the edit panel for those who administer machines', () => {
+    render(<MachinePage />, { wrapper });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit machine' }));
+    expect(mocks.setPanel).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ key: 'machine-edit' }));
+  });
+
+  it('offers no edit to others, and says when the fleet has no such machine', () => {
+    mocks.access.canAdminister = false;
+    const { unmount } = render(<MachinePage />, { wrapper });
+    expect(screen.queryByRole('button', { name: 'Edit machine' })).not.toBeInTheDocument();
+    unmount();
+    mocks.machine.data = null;
+    render(<MachinePage />, { wrapper });
+    expect(screen.getByText(/has no machine p1/)).toBeInTheDocument();
+  });
+});

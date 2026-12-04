@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import { OP } from '../../../lib/machines/protocol';
-import { commandRow, commandTarget, readCommandFacets } from '../../../services/machines/commands';
+import { commandRow, commandTarget, readCommandFacets, targetOf } from '../../../services/machines/commands';
 import { ROW_TYPE } from '../../../services/machines/contracts';
 import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
 
@@ -13,6 +13,11 @@ describe('commandTarget', () => {
   it('names a machine in a fleet the same way', () => {
     const { lineId, ...rest } = DEFAULT_LINE;
     expect(commandTarget({ ...rest, fleetId: lineId }, 'press-01')).toEqual(commandTarget(DEFAULT_LINE, 'press-01'));
+  });
+
+  it('addresses a machine the index lists the same way', () => {
+    const row = { siteId: DEFAULT_LINE.siteId, fleetId: DEFAULT_LINE.lineId, machineId: 'press-01', role: 'line-bond' };
+    expect(targetOf(row)).toEqual(commandTarget(DEFAULT_LINE, 'press-01'));
   });
 
   it('throws for a machine that is not on the line', () => {

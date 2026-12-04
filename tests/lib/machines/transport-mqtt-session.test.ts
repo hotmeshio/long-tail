@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { mqttOptions } from '../../../lib/machines/transport';
+import { mqttOptions, retainedFlag, subscribeOptions } from '../../../lib/machines/transport';
 
 let dir: string;
 beforeAll(() => {
@@ -37,5 +37,19 @@ describe('MQTT client options', () => {
 
   it('a missing certificate file throws instead of connecting without it', () => {
     expect(() => mqttOptions({ url: 'mqtts://b', protocolVersion: 4, certFile: join(dir, 'nobody.pem') }, 'x')).toThrow(/ENOENT/);
+  });
+});
+
+describe('MQTT retain flag', () => {
+  it('MQTT 5 subscribes retain-as-published and trusts the flag either way', () => {
+    expect(subscribeOptions(5)).toEqual({ qos: 1, rap: true });
+    expect(retainedFlag(5, true)).toBe(true);
+    expect(retainedFlag(5, false)).toBe(false);
+  });
+
+  it('MQTT 3.1.1 knows only that a message replayed on subscribe was retained', () => {
+    expect(subscribeOptions(4)).toEqual({ qos: 1 });
+    expect(retainedFlag(4, true)).toBe(true);
+    expect(retainedFlag(4, false)).toBeUndefined();
   });
 });

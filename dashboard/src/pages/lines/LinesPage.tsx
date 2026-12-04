@@ -30,10 +30,10 @@ const ATTENTION_ON = 'true';
 const DEFAULT_SORT: LineSort = 'attention';
 
 const COPY = {
-  undeclared: 'Lines appear here once the server declares them.',
-  none: 'No lines declared yet.',
-  noMatch: 'No line matches.',
-  loading: 'Loading lines…',
+  undeclared: 'Fleets appear here once the server declares them.',
+  none: 'No fleets declared yet.',
+  noMatch: 'No fleet matches.',
+  loading: 'Loading fleets…',
 } as const;
 
 /** The index refreshes through the LIST tier when a line is declared or retired, or a gateway logs. */
@@ -50,7 +50,7 @@ function SiteHeading({ group }: { group: SiteGroup }) {
     <div className="flex items-baseline gap-3 pt-5 pb-1.5" data-testid="site-heading">
       <span className="text-xs font-mono text-text-primary">{group.siteId}</span>
       <span className="text-2xs text-text-quaternary tabular-nums">
-        {group.lines.length} line{group.lines.length === 1 ? '' : 's'}
+        {group.lines.length} fleet{group.lines.length === 1 ? '' : 's'}
       </span>
       {group.attention > 0 && (
         <span className="text-2xs text-status-warning tabular-nums">{group.attention} need{group.attention === 1 ? 's' : ''} attention</span>
@@ -60,7 +60,7 @@ function SiteHeading({ group }: { group: SiteGroup }) {
 }
 
 /**
- * Every declared line across every site: searchable, paged on the server,
+ * Every declared fleet across every site: searchable, paged on the server,
  * trouble first, grouped by site until a search or a site narrows the page.
  */
 export function LinesPage() {
@@ -110,29 +110,29 @@ export function LinesPage() {
 
   return (
     <div>
-      <PageHeader title="Lines" />
+      <PageHeader title="Fleets" />
       <FilterBar
         activeFilterCount={activeFilters}
         actions={
           <>
             <span className="text-2xs text-text-quaternary tabular-nums whitespace-nowrap">
-              {total} line{total === 1 ? '' : 's'}
+              {total} fleet{total === 1 ? '' : 's'}
             </span>
             {canDeclare && (
               <button type="button" onClick={() => openDeclare(null)} className="inline-flex items-center gap-1 text-2xs icon-link whitespace-nowrap">
                 <Plus className="w-3 h-3" />
-                Declare line
+                Declare fleet
               </button>
             )}
           </>
         }
       >
-        <FilterInput label="Search" value={filters.q} onChange={(v) => setFilter('q', v)} placeholder="site, line, machine, process, address" />
+        <FilterInput label="Search" value={filters.q} onChange={(v) => setFilter('q', v)} placeholder="site, fleet, machine, process, address" />
         <FilterSelect
           label="Site"
           value={filters.site}
           onChange={(v) => setFilter('site', v)}
-          options={(data?.sites ?? []).map((s) => ({ value: s.siteId, label: `${s.siteId} · ${s.lines} line${s.lines === 1 ? '' : 's'}` }))}
+          options={(data?.sites ?? []).map((s) => ({ value: s.siteId, label: `${s.siteId} · ${s.lines} fleet${s.lines === 1 ? '' : 's'}` }))}
           placeholder="every site"
         />
         <FilterSelect label="Order" value={sort} onChange={(v) => setFilter('sort', v)} options={SORT_OPTIONS} required />

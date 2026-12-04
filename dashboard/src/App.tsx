@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, Navigate, RouterProvider, useParams } from 'react-router-dom';
 import { AuthProvider } from './hooks/useAuth';
 import { EventTransportProvider } from './hooks/useEventTransport';
 import { DEFAULT_REFRESH_POLICY } from './lib/refresh-policy';
@@ -179,13 +179,25 @@ const KnowledgePage = lazy(() =>
   import('./pages/knowledge').then((m) => ({ default: m.KnowledgePage })),
 );
 
-// Lines (ops and builder tiers, only when the deployment declares machine lines)
+// Machines and fleets (ops and builder tiers, only when the deployment declares fleets)
+const MachinesPage = lazy(() =>
+  import('./pages/machines/MachinesPage').then((m) => ({ default: m.MachinesPage })),
+);
+const MachinePage = lazy(() =>
+  import('./pages/machines/MachinePage').then((m) => ({ default: m.MachinePage })),
+);
 const LinesPage = lazy(() =>
   import('./pages/lines/LinesPage').then((m) => ({ default: m.LinesPage })),
 );
 const LinePage = lazy(() =>
   import('./pages/lines/LinePage').then((m) => ({ default: m.LinePage })),
 );
+
+/** The old line path, kept so links land on the fleet. */
+function FleetRedirect() {
+  const { siteId = '', lineId = '' } = useParams();
+  return <Navigate to={`/fleets/${encodeURIComponent(siteId)}/${encodeURIComponent(lineId)}`} replace />;
+}
 
 // Home page (overview)
 const HomePage = lazy(() =>
@@ -435,15 +447,19 @@ const router = createBrowserRouter([
       { path: 'trends', element: <Lazy><OperationsPage /></Lazy> },
       { path: 'operations', element: <Navigate to="/pace" replace /> },
 
-      // Lines: the machine surface, reachable only when settings carry machines.
+      // Machines and fleets: the machine surface, reachable only when settings carry machines.
       {
         element: <RequireRole roleTypes={['admin', 'superadmin']} roleNames={['engineer']} />,
         children: [
           {
             element: <RequireMachines />,
             children: [
-              { path: 'lines', element: <Lazy><LinesPage /></Lazy> },
-              { path: 'lines/:siteId/:lineId', element: <Lazy><LinePage /></Lazy> },
+              { path: 'machines', element: <Lazy><MachinesPage /></Lazy> },
+              { path: 'machines/:siteId/:fleetId/:machineId', element: <Lazy><MachinePage /></Lazy> },
+              { path: 'fleets', element: <Lazy><LinesPage /></Lazy> },
+              { path: 'fleets/:siteId/:lineId', element: <Lazy><LinePage /></Lazy> },
+              { path: 'lines', element: <Navigate to="/fleets" replace /> },
+              { path: 'lines/:siteId/:lineId', element: <FleetRedirect /> },
             ],
           },
         ],

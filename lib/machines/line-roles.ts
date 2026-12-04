@@ -8,7 +8,7 @@ import type { FleetDef, LineDef, MachineDef } from '../../types/machines';
 /** A fleet as the gateway models it: its id is the one its rows and topics carry. */
 export function fleetLine(def: FleetDef | LineDef): LineDef {
   if (!('fleetId' in def)) return def;
-  const { fleetId, codec: _codec, ...rest } = def;
+  const { fleetId, codec: _codec, reset: _reset, ...rest } = def;
   return { ...rest, lineId: fleetId };
 }
 

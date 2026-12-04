@@ -77,7 +77,7 @@ const LOG = '[lt-machines]';
 /** The index's search text: everything a person might type to find the line. */
 export function searchTextOf(line: LineDef): string {
   const words = [line.siteId, line.lineId];
-  for (const m of line.machines) words.push(m.machineId, m.process, machineRole(m), m.address ?? '');
+  for (const m of line.machines) words.push(m.machineId, m.process, machineRole(m), m.address ?? '', ...Object.values(m.attributes ?? {}).map(String));
   return [...new Set(words.filter(Boolean).map((w) => w.toLowerCase()))].join(' ');
 }
 
@@ -134,13 +134,13 @@ export async function applyCodeLine(def: LineDef, codeOwned: boolean): Promise<'
 }
 
 /** Boot: apply every code line and report, naming code lines the registry still holds that code no longer declares. */
-export async function applyDeclaredLines(lines: LineDef[], codeOwned: boolean): Promise<LineApplyReport> {
+export async function applyDeclaredLines(lines: LineDef[], codeOwned: boolean, resets: Record<string, boolean> = {}): Promise<LineApplyReport> {
   const report: LineApplyReport = { applied: [], unchanged: [], dbOwned: [], orphans: [] };
   const declared = new Set<string>();
   for (const line of lines) {
     const key = keyOf(line.siteId, line.lineId);
     declared.add(key);
-    const outcome = await applyCodeLine(line, codeOwned);
+    const outcome = await applyCodeLine(line, resets[key] ?? codeOwned);
     if (outcome === 'applied') report.applied.push(key);
     else if (outcome === 'unchanged') report.unchanged.push(key);
     else report.dbOwned.push(key);

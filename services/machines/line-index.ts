@@ -3,6 +3,7 @@
  * joined with what the running surface knows about the line.
  */
 
+import { asFleet } from '../../lib/machines/fleet';
 import type { LineDef } from '../../lib/machines/line';
 import type { LineHealth, LineIndexRow, LineSummary } from '../../types/machines-view';
 import type { LineRecordWithHealth } from './registry';
@@ -23,6 +24,7 @@ export function toLineIndexRow(surface: LineSurface, record: LineRecordWithHealt
     source: record.source, version: record.version, enabled: record.enabled, updatedAt: record.updatedAt,
     leading: surface.describeLine(record.siteId, record.lineId) !== null,
     health: record.health,
+    definition: asFleet(record.definition) as unknown as Record<string, unknown>,
   };
 }
 

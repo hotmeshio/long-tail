@@ -75,6 +75,7 @@ const BODY: Record<MessageKind, Schema> = {
 const ajv = new Ajv({ allErrors: true, strict: false });
 const ENVELOPE_V = ajv.compile(ENVELOPE);
 const BODY_V = Object.fromEntries(Object.entries(BODY).map(([k, s]) => [k, ajv.compile(s)])) as Record<MessageKind, ValidateFunction>;
+const ROW_OP_CMD_V = ajv.compile(shape({ cmdId: STR, op: STR, args: { type: 'object' } }));
 
 const RETAINED: readonly MessageKind[] = [MESSAGE_KIND.PRESENCE, MESSAGE_KIND.SNAPSHOT, MESSAGE_KIND.ALARM];
 
@@ -139,7 +140,8 @@ export function bodyFields(kind: MessageKind): string[] {
   return Object.keys(BODY[kind].properties ?? {});
 }
 
-export function inspectMessage(root: string, topic: string, raw: string | Buffer, retained?: boolean): Inspection {
+/** `rowOps` are the codec's own command ops, valid in a cmd beside the protocol's. */
+export function inspectMessage(root: string, topic: string, raw: string | Buffer, retained?: boolean, rowOps: readonly string[] = []): Inspection {
   const parsed = parseTopic(root, topic);
   if (!parsed) return { parsed, body: null, violations: ['unknown topic'] };
   const violations: string[] = [];
@@ -152,7 +154,8 @@ export function inspectMessage(root: string, topic: string, raw: string | Buffer
   const body = parsePayload(raw);
   if (!body) return { parsed, body: null, violations: [...violations, 'not a JSON object'] };
   if (!ENVELOPE_V(body)) violations.push(...errorsOf('envelope', ENVELOPE_V));
-  const bodyV = BODY_V[parsed.kind];
+  const rowOp = parsed.kind === MESSAGE_KIND.CMD && rowOps.includes(body.body?.op);
+  const bodyV = rowOp ? ROW_OP_CMD_V : BODY_V[parsed.kind];
   if (!bodyV(body.body ?? {})) violations.push(...errorsOf(parsed.kind, bodyV));
   violations.push(...crossFieldRules(parsed, body, retained));
   return { parsed, body, violations };

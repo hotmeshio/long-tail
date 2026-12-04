@@ -148,19 +148,20 @@ export async function resolveEscalation(
 /**
  * Resolve a provider wait's row; the relay delivers the outcome to the
  * workflow. A wait whose run has closed is cancelled and answers 409.
+ * `assertClaim` gates the interactive path on the caller's claim; by signal key it is left out.
  */
 async function resolveProviderWait(
   wait: DurableWaitRow,
   resolverPayload: Record<string, any>,
   outcome: Record<string, any>,
-  userId: string,
+  assertClaim?: string,
 ): Promise<LTApiResult> {
   const id = wait.escalation_id;
   if (await cancelWaitsIfRunClosed(wait)) {
     kickDurableRelay();
     return { status: 409, error: 'The workflow has ended; the escalation was cancelled' };
   }
-  const resolved = await escalationService.resolveEscalation(id, resolverPayload, outcome, userId);
+  const resolved = await escalationService.resolveEscalation(id, resolverPayload, outcome, assertClaim);
   if (!resolved) return { status: 409, error: 'Escalation not available for resolution' };
   kickDurableRelay();
   return { status: 200, data: { acknowledged: true, escalationId: id } };
@@ -201,7 +202,7 @@ export async function resolveBySignalKey(
     const resolvedBy = await resolverIdentity(auth);
     const outcome = { ...metadata, ...facets, resolved_by: auth.userId };
     const wait = durableProviderRegistry.isNative ? null : await getWaitByEscalationId(escalation.id);
-    if (wait) return resolveProviderWait(wait, resolverPayload, outcome, auth.userId);
+    if (wait) return resolveProviderWait(wait, resolverPayload, outcome);
     return resolveViaSignalKey(escalation, resolverPayload, outcome, undefined, resolvedBy);
   } catch (err: any) {
     return { status: 500, error: err.message };

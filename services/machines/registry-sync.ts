@@ -23,6 +23,14 @@ const LOG = '[lt-machines]';
 
 export const LINE_ACTION = { DECLARED: 'declared', RETIRED: 'retired' } as const;
 
+let codeOwnedAtBoot = false;
+let resetsAtBoot: Record<string, boolean> = {};
+
+/** Whether code owns the fleet it declares: its own `reset`, else configSource, as boot found them. */
+export function codeOwnsFleet(siteId: string, fleetId: string): boolean {
+  return resetsAtBoot[`${siteId}/${fleetId}`] ?? codeOwnedAtBoot;
+}
+
 /** The line's station, exit and operator roles, where the host declared none. */
 async function applyLineRoles(line: LineDef): Promise<void> {
   await withConfigLock(async () => {
@@ -49,8 +57,10 @@ export async function retireLine(surface: LineSurface, siteId: string, lineId: s
 }
 
 /** Boot: apply code lines under the configSource rules, then every enabled line the registry holds. */
-export async function syncDeclaredLines(lines: LineDef[], codeOwned: boolean): Promise<{ report: LineApplyReport; lines: LineDef[] }> {
-  const report = await withConfigLock(() => applyDeclaredLines(lines, codeOwned));
+export async function syncDeclaredLines(lines: LineDef[], codeOwned: boolean, resets: Record<string, boolean> = {}): Promise<{ report: LineApplyReport; lines: LineDef[] }> {
+  codeOwnedAtBoot = codeOwned;
+  resetsAtBoot = resets;
+  const report = await withConfigLock(() => applyDeclaredLines(lines, codeOwned, resets));
   const enabled = await listEnabledLines();
   return { report, lines: enabled.map((r) => r.definition) };
 }

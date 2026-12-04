@@ -202,6 +202,8 @@ export interface LineIndexRow extends LineSummary {
   /** This replica leads the line now. */
   leading: boolean;
   health: LineHealth;
+  /** The fleet as the registry stores it, every field; older servers leave it out. */
+  definition?: LineDefinition;
 }
 
 export interface SiteSummary {
@@ -232,10 +234,12 @@ export interface LineIndexParams {
   offset: number;
 }
 
-/** A line as declared to the registry; the server validates the rest of the shape. */
+/** A fleet as declared to the registry; the server validates the rest of the shape. */
 export interface LineDefinition {
   siteId: string;
-  lineId: string;
+  /** The fleet's id; definitions from before fleets name it `lineId`. */
+  fleetId?: string;
+  lineId?: string;
   machines: Array<{ machineId: string; process: string } & Record<string, unknown>>;
   [key: string]: unknown;
 }

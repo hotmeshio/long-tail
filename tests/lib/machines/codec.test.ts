@@ -21,6 +21,15 @@ describe('generic codec', () => {
     expect(JSON.parse(wire.payload)).toMatchObject({ source: { machine: 'cut-01' }, body: { cmdId: 'c1', op: 'dispatch', args: { jobId: 'J1' } } });
   });
 
+  it('declares row ops and reads a command naming one as valid, and one naming neither as a violation', () => {
+    const codec = genericCodec({ root: 'line/v1', rowOps: [{ op: 'load-plate', args: { type: 'object' } }] });
+    expect(declaredRowOps(codec)).toEqual(['load-plate']);
+    const cmd = (op: string) => JSON.stringify(buildEnvelope(ident, { cmdId: 'c1', op, args: {} }));
+    expect(codec.decode(topic('cmd'), cmd('load-plate'))[0].violations).toEqual([]);
+    expect(codec.decode(topic('cmd'), cmd('spin'))[0].violations).toEqual(['cmd: /op must be equal to one of the allowed values']);
+    expect(genericCodec({ root: 'line/v1' })).not.toHaveProperty('rowOps');
+  });
+
   it('can take a receiver\'s start as its receipt, for machines that report no arrival', () => {
     const codec = genericCodec({ root: 'line/v1', receiptFrom: RECEIPT_FROM.STARTED });
     expect(codec.decode(topic('job'), job('arrived'))).toEqual([]);
