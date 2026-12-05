@@ -156,3 +156,23 @@ export const OAUTH_REGISTRATION_WINDOW_SECONDS = envInt('LT_OAUTH_REGISTRATION_W
 
 /** The outcome of a verb refused on the caller's own lapsed claim; a client claims again and repeats it. */
 export const CLAIM_EXPIRED_OUTCOME = 'claim-expired';
+
+// ── Brokers ──────────────────────────────────────────────────────────
+
+/** Longest wait between a broker's passes when nothing wakes it. */
+export const BROKER_EVERY = envStr('LT_BROKER_EVERY', '30s');
+
+/** First wait after a failed broker pass. */
+export const BROKER_BACKOFF_MIN = envStr('LT_BROKER_BACKOFF_MIN', '1s');
+
+/** Longest wait after a run of failed broker passes. */
+export const BROKER_BACKOFF_MAX = envStr('LT_BROKER_BACKOFF_MAX', '1m');
+
+/** Longest one broker pass may run. */
+export const BROKER_TIMEOUT = envStr('LT_BROKER_TIMEOUT', '30s');
+
+/** Shortest time between the starts of two passes of one broker. */
+export const BROKER_MIN_GAP = envStr('LT_BROKER_MIN_GAP', '1s');
+
+/** Shortest time between two status writes for one broker in a steady state. */
+export const BROKER_STATUS_GAP_MS = envInt('LT_BROKER_STATUS_GAP_MS', 5_000);

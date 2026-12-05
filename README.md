@@ -211,6 +211,7 @@ All modes share PostgreSQL and scale independently. See [Cloud Deployment](https
 | [Code-Owned Configuration](https://github.com/hotmeshio/long-tail/blob/main/docs/code-owned-configuration.md) | `configSource` — declared config compared and applied at every boot |
 | [Faceted Routing](https://github.com/hotmeshio/long-tail/blob/main/docs/faceted-routing.md) | Query and atomically claim the queue by facets; dispatcher pattern |
 | [Machines](https://github.com/hotmeshio/long-tail/blob/main/docs/machines.md) | `start({ machines })` declares a gateway per fleet that bridges MQTT machines to escalations; workflows park watches, commands and jobs on a machine's role and wake when it resolves. Starts from [What is MQTT](https://github.com/hotmeshio/long-tail/blob/main/docs/mqtt.md) |
+| [Brokers](https://github.com/hotmeshio/long-tail/blob/main/docs/brokers.md) | `start({ brokers })` declares loops that match escalations across queues: one container runs them under a session lock, events and an interval wake each pass, and `claim` for an assignee and `bind` write each match in guarded statements |
 | [SDK](https://github.com/hotmeshio/long-tail/blob/main/docs/sdk.md) | Embedded usage, `createClient`, event subscriptions |
 | [Architecture](https://github.com/hotmeshio/long-tail/blob/main/docs/architecture.md) | Project structure, conventions, discovery |
 | [Cloud](https://github.com/hotmeshio/long-tail/blob/main/docs/cloud.md) | AWS ECS, GCP Cloud Run, Docker |

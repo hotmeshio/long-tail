@@ -222,4 +222,7 @@ export const GATED_ROUTES: GatedRoute[] = [
   { method: 'DELETE', path: `/mcp/servers/${ID}`, gate: 'builder' },
   { method: 'POST', path: `/mcp/servers/${ID}/connect`, gate: 'builder', body: {} },
   { method: 'POST', path: `/mcp/servers/${ID}/disconnect`, gate: 'builder', body: {} },
+
+  // routes/brokers.ts
+  { method: 'GET', path: '/brokers', gate: 'roleManager' },
 ];

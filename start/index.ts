@@ -10,6 +10,8 @@ import { registerMachineSurface } from '../modules/machines';
 import { withMachineRoles } from '../services/machines/roles';
 import { syncDeclaredLines, watchLineRegistry } from '../services/machines/registry-sync';
 import { resolveFleets } from '../lib/machines/fleet';
+import { stopBrokers } from '../services/broker';
+import { startDeclaredBrokers } from './brokers';
 import { maintenanceRegistry } from '../services/maintenance';
 import { cronRegistry } from '../services/cron';
 import { disconnectRetention } from '../services/retention';
@@ -105,6 +107,9 @@ export async function start(startConfig: LTStartConfig): Promise<LTInstance> {
   }
   registerMachineSurface(machines);
 
+  // 5c. Brokers, after roles are seeded; one container across the deployment runs them.
+  await startDeclaredBrokers(startConfig);
+
   // 6. Start embedded server (if enabled)
   const serverEnabled = startConfig.server?.enabled !== false;
   let httpServer: ReturnType<typeof startServer> | null = null;
@@ -125,6 +130,7 @@ export async function start(startConfig: LTStartConfig): Promise<LTInstance> {
     if (httpServer) {
       await new Promise<void>((resolve) => httpServer!.close(() => resolve()));
     }
+    await stopBrokers();
     if (machines) {
       unwatchLines?.();
       await machines.stop();

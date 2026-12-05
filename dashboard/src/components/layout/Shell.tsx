@@ -55,6 +55,7 @@ function ShellLayout() {
   const { native } = useEngine();
   const aiEnabled = native && (aiOverride !== null ? aiOverride : !!settings?.ai?.enabled);
   const showLines = !!settings?.machines;
+  const showBrokers = !!settings?.brokers;
   const { collapsed, toggle } = useSidebar();
   const [feedOpen, setFeedOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
@@ -117,7 +118,7 @@ function ShellLayout() {
         >
           {/* Nav */}
           <nav className="flex-1 px-3 pt-[36px] pb-4 space-y-2 overflow-y-auto overflow-x-hidden">
-            <ShellNavSections aiEnabled={aiEnabled} isBuilder={isBuilder} isOps={isOps} viewAs={viewAs} canSeePaceBoard={canSeePaceBoard} showLines={showLines} />
+            <ShellNavSections aiEnabled={aiEnabled} isBuilder={isBuilder} isOps={isOps} viewAs={viewAs} canSeePaceBoard={canSeePaceBoard} showLines={showLines} showBrokers={showBrokers} />
           </nav>
 
           {/* Collapse / Expand toggle */}
@@ -176,6 +177,7 @@ function ShellLayout() {
           viewAs={viewAs}
           canSeePaceBoard={canSeePaceBoard}
           showLines={showLines}
+          showBrokers={showBrokers}
         />
       )}
 

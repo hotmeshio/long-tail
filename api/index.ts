@@ -20,3 +20,4 @@ export * as namespaces from './namespaces';
 export * as maintenance from './maintenance';
 export * as retention from './retention';
 export * as announcements from './announcements';
+export * as brokers from './brokers';

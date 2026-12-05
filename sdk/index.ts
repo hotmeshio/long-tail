@@ -19,6 +19,7 @@ import * as dbaApi from '../api/dba';
 import * as namespacesApi from '../api/namespaces';
 import * as maintenanceApi from '../api/maintenance';
 import * as retentionApi from '../api/retention';
+import * as brokersApi from '../api/brokers';
 import * as filesApi from '../api/files';
 import * as knowledgeApi from '../api/knowledge';
 import * as agentsApi from '../api/agents';
@@ -120,6 +121,7 @@ export function createClient(options: LTClientOptions = {}) {
       escalate: bindAuth(escalationsApi.escalateToRole, auth),
       claim: bindAuth(escalationsApi.claimEscalation, auth),
       release: bindAuth(escalationsApi.releaseEscalation, auth),
+      bind: bindAuth(escalationsApi.bindEscalations, auth),
       resolve: bindAuth(escalationsApi.resolveEscalation, auth),
       resolveBySignalKey: bindAuth(escalationsApi.resolveBySignalKey, auth),
       resolveByIds: bindAuth(escalationsApi.resolveByIds, auth),
@@ -359,6 +361,10 @@ export function createClient(options: LTClientOptions = {}) {
     },
 
     // ── Retention ──────────────────────────────────────────────────────────
+    brokers: {
+      list: brokersApi.listBrokers,
+    },
+
     retention: {
       getPolicy: retentionApi.getRetentionPolicy,
       getOverview: retentionApi.getRetentionOverview,

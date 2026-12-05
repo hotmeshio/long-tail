@@ -236,6 +236,15 @@ export type {
 } from './startup';
 
 export type {
+  LTBrokerConfig,
+  BrokerContext,
+  BrokerPass,
+  BrokerStatus,
+  BrokerState,
+  BrokerWake,
+} from './broker';
+
+export type {
   SecurityHeadersPolicy,
   ContentSecurityPolicyOptions,
 } from './security-headers';

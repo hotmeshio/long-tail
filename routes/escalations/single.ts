@@ -76,13 +76,19 @@ export function registerSingleRoutes(router: Router): void {
    * POST /api/escalations/:id/claim
    * Claim an escalation. The actor is the auth token's user — or the badged
    * person when an X-LT-Acting-Token grant rides the request.
-   * Body: { durationMinutes?: number }
+   * Body: { durationMinutes?: number, assignee?: string, metadata?: object }
    */
   router.post('/:id/claim', async (req, res) => {
     const auth = await effectiveWorkAuth(req, res);
     if (!auth) return;
     const result = await api.claimEscalation(
-      { id: req.params.id, durationMinutes: req.body?.durationMinutes, provisionIfAbsent: req.body?.provisionIfAbsent },
+      {
+        id: req.params.id,
+        durationMinutes: req.body?.durationMinutes,
+        assignee: req.body?.assignee,
+        metadata: req.body?.metadata,
+        provisionIfAbsent: req.body?.provisionIfAbsent,
+      },
       auth,
     );
     res.status(result.status).json(result.data ?? { error: result.error });

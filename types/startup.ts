@@ -15,6 +15,7 @@ import type { LTMessagingProvider } from './messaging';
 import type { DomainDictionary } from './domain-manifest';
 import type { LTLoggerAdapter } from './logger';
 import type { FleetDef, LineDef } from './machines';
+import type { LTBrokerConfig } from './broker';
 import type { FleetCodecSource } from '../lib/machines/protocol/codec';
 import type { HandoffRowAdapter } from '../services/machines/rows';
 import type { NamedReducer } from '../services/machines/gateway/watch/reducers';
@@ -716,6 +717,13 @@ export interface LTStartConfig {
    * MACHINE_* environment variables (see services/machines/config.ts).
    */
   machines?: LTMachinesConfig;
+
+  /**
+   * Brokers: loops that match one escalation to another. One container across
+   * the deployment runs them all, as each broker's bot account, waking on
+   * events from the broker's roles and on an interval.
+   */
+  brokers?: LTBrokerConfig[];
 
   /**
    * Declarative scan schemes (with their rules), owned per `configSource` /

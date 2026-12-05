@@ -24,6 +24,19 @@ export function registerMetadataRoutes(router: Router): void {
   });
 
   /**
+   * POST /api/escalations/bind
+   * Hold a need for a provider, then resolve the provider's offer with the need's id.
+   * Body: { need: { id, holdMinutes?, metadata? }, offer: { signalKey, payload }, assignee }
+   */
+  router.post('/bind', async (req, res) => {
+    const result = await api.bindEscalations(
+      { need: req.body?.need, offer: req.body?.offer, assignee: req.body?.assignee },
+      req.auth!,
+    );
+    res.status(result.status).json(result.data ?? { error: result.error });
+  });
+
+  /**
    * POST /api/escalations/claim-by-metadata
    * Find and claim an escalation by metadata key-value pair.
    * Body: { key, value, durationMinutes?, assignee?, metadata?, provisionIfAbsent? }

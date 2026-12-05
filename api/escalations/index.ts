@@ -5,6 +5,7 @@ export { getEscalation, getEscalationsByWorkflowId, escalateToRole } from './sin
 export { getEscalationLookups } from './lookups';
 export { getEscalationFiles } from './files';
 export { claimEscalation, releaseEscalation } from './claim';
+export { bindEscalations } from './bind';
 export { releaseExpiredClaims, updatePriority, bulkClaim, bulkAssign, bulkUnassign, bulkEscalate, bulkTriage } from './bulk';
 export { resolveEscalation, resolveBySignalKey, resolveByIds, resolveAllOrNone } from './resolve';
 export { resolveBatchItem, resolveBatchItemBySignalKey, resolveBatchItemByMetadata } from './resolve-batch';

@@ -15,6 +15,7 @@ import { getMachineSurface } from '../modules/machines';
 import { LONG_TAIL_VERSION, HOTMESH_VERSION } from '../modules/version';
 import { isSSOEnabled, getSSOConfig } from '../modules/sso';
 import { CLAIM_DURATION_OPTIONS } from '../modules/defaults';
+import { declaredBrokerCount } from '../services/broker';
 import { hasLLMApiKey } from '../services/llm';
 import type { LTApiResult } from '../types/sdk';
 import { durableProviderRegistry, engineCanStart } from '../services/durable-provider';
@@ -66,6 +67,7 @@ export async function getSettings(req?: IncomingMessage): Promise<LTApiResult> {
     const forceNats = config.EVENT_TRANSPORT === 'nats';
     const transport = forceNats && natsAdapter ? 'nats' : hasSocketIO ? 'socketio' : natsAdapter ? 'nats' : 'none';
     const machines = getMachineSurface();
+    const brokers = declaredBrokerCount();
 
     return {
       status: 200,
@@ -128,6 +130,7 @@ export async function getSettings(req?: IncomingMessage): Promise<LTApiResult> {
           eventTransport: transport,
         },
         ...(machines ? { machines: { declared: machines.describeLines().length } } : {}),
+        ...(brokers > 0 ? { brokers: { declared: brokers } } : {}),
       },
     };
   } catch (err: any) {
