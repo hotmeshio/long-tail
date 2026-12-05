@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   access: { isBuilder: false, isOps: true, canBulk: true, canAdminister: true },
   setPanel: vi.fn(),
   closePanel: vi.fn(),
+  lines: [] as any[],
 }));
 
 vi.mock('../../../api/machine-index', async (io) => ({
@@ -28,7 +29,7 @@ vi.mock('../../../api/machine-index', async (io) => ({
 }));
 vi.mock('../../../api/machines', async (io) => ({
   ...(await io<typeof import('../../../api/machines')>()),
-  useLines: () => ({ data: [] }),
+  useLines: () => ({ data: mocks.lines }),
 }));
 vi.mock('../../../hooks/useAccess', () => ({ useAccess: () => mocks.access }));
 vi.mock('../../../hooks/useShellPanel', async (io) => ({
@@ -64,6 +65,7 @@ beforeEach(() => {
   mocks.setPanel.mockReset();
   mocks.historyParams = [];
   mocks.access.canAdminister = true;
+  mocks.lines = [];
   mocks.machine.data = machine('p1', { state: 'printing', attributes: { model: 'X1' }, health: { ...machine('p1').health, watches: 1 } });
   mocks.now.data = { escalations: [watch('w2', 'printing', 'pending')], total: 1, limit: 50, offset: 0 };
   mocks.history.data = {
@@ -73,7 +75,7 @@ beforeEach(() => {
 });
 
 describe('MachinePage', () => {
-  it('opens on Now: the figures, the twin\'s watch as facts, and what else is open', () => {
+  it('opens on Now: the figures, the twin\'s watch as a story, and what else is open', () => {
     render(<MachinePage />, { wrapper });
     expect(screen.getByRole('heading', { name: 'p1' })).toBeInTheDocument();
     expect(screen.getByRole('tablist', { name: 'Machine sections' })).toBeInTheDocument();
@@ -83,10 +85,36 @@ describe('MachinePage', () => {
     expect(within(strip).getByText('Jobs · waiting')).toBeInTheDocument();
     const now = screen.getByRole('region', { name: 'Now · 1' });
     expect(within(now).getByText('PL-7')).toBeInTheDocument();
-    expect(within(now).getByText('on finished · after 1d')).toBeInTheDocument();
-    expect(within(now).getByText('percent 40')).toBeInTheDocument();
-    expect(within(now).getByText('Open · 0')).toBeInTheDocument();
+    expect(within(now).getByText('Stays printing until any of these')).toBeInTheDocument();
+    expect(within(now).getByText('a job finishes')).toBeInTheDocument();
+    expect(within(now).getByText('on finished')).toBeInTheDocument();
+    expect(within(now).getByText('a day passes')).toBeInTheDocument();
+    expect(within(now).getByText(', now 40')).toBeInTheDocument();
+    expect(within(now).getByText('Also open on p1 · 0')).toBeInTheDocument();
+    expect(within(now).queryByText('Send a command')).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /History/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the watch JSON on request', () => {
+    render(<MachinePage />, { wrapper });
+    const now = screen.getByRole('region', { name: 'Now · 1' });
+    expect(within(now).queryByText('watch')).not.toBeInTheDocument();
+    fireEvent.click(within(now).getByRole('button', { name: 'Watch JSON' }));
+    expect(within(now).getByRole('button', { name: 'Hide JSON' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(now).getByText('watch')).toBeInTheDocument();
+  });
+
+  it('sends a command beside the watch, with an example per op and the same request over HTTP', () => {
+    mocks.lines = [{ siteId: 'shop', lineId: 'printers', machines: [{ machineId: 'p1', process: 'print', commandOps: ['pause', 'cancel'] }] }];
+    mocks.machine.data = machine('p1', { job: 'J-9' });
+    render(<MachinePage />, { wrapper });
+    const now = screen.getByRole('region', { name: 'Now · 1' });
+    expect(within(now).getByText('Send a command')).toBeInTheDocument();
+    const pills = within(now).getByRole('group', { name: 'Example commands' });
+    fireEvent.click(within(pills).getByRole('button', { name: 'cancel' }));
+    const request = within(now).getByTestId('command-request');
+    expect(request.textContent).toContain('POST /api/machines/lines/shop/printers/machines/p1/commands');
+    expect(request.textContent).toContain('"jobId": "J-9"');
   });
 
   it('shows History as rows filtered on the server, each opening its details in the side panel', () => {
@@ -100,13 +128,17 @@ describe('MachinePage', () => {
     expect(mocks.setPanel).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ key: 'machine-record' }));
   });
 
-  it('shows the definition as facts: capacity, recipes and attributes', () => {
+  it('shows the definition as fields with what each does, beside the JSON as declared', () => {
     render(<MachinePage />, { wrapper: at('?section=definition') });
     const definition = screen.getByRole('region', { name: 'Definition' });
+    expect(within(definition).getByText('cycleSec', { selector: 'li > code' })).toBeInTheDocument();
     expect(within(definition).getByText('3600 s')).toBeInTheDocument();
-    expect(within(definition).getByText('print-file')).toBeInTheDocument();
-    expect(within(definition).getByText('X1')).toBeInTheDocument();
+    expect(within(definition).getByText('Seconds one job takes.')).toBeInTheDocument();
+    expect(within(definition).getByText('queueDepth', { selector: 'li > code' })).toBeInTheDocument();
+    expect(within(definition).getByText('print-file', { selector: 'li > code' })).toBeInTheDocument();
     expect(within(definition).getByText('versions 1')).toBeInTheDocument();
+    expect(within(definition).getByText('X1')).toBeInTheDocument();
+    expect(within(definition).getByText('As declared')).toBeInTheDocument();
   });
 
   it('names a hold in the condition: the machine takes no work while it stands', () => {
