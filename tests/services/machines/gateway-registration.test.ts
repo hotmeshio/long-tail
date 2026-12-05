@@ -7,15 +7,15 @@ import { RecordingLog } from '../../../services/machines/testing/recording-log';
 import { CHANNEL, OP, buildEnvelope, machineTopic, type MachineIdent } from '../../../lib/machines/protocol';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
 // The machines know their own permanent addresses; the gateway's line names stations only.
 const uuidOf = (machineId: string) => `${machineId}-0000-4000-8000-000000000000`.replace(/^([a-z]+)-(\d+)/, (_, p, n) => `${p.padEnd(8, '0').slice(0, 8)}-${n.padStart(4, '0')}`);
-const MACHINES = { ...DEFAULT_LINE, machines: DEFAULT_LINE.machines.map((m) => ({ ...m, address: uuidOf(m.machineId) })) };
-const LEARNED = { ...DEFAULT_LINE, addressing: 'learned' as const };
+const MACHINES = { ...DEMO_FLEET, machines: DEMO_FLEET.machines.map((m) => ({ ...m, address: uuidOf(m.machineId) })) };
+const LEARNED = { ...DEMO_FLEET, addressing: 'learned' as const };
 const STRANGER = '9e9e9e9e-0000-4000-8000-000000000009';
 
 async function learnedRig(book = new MemoryAddressBook(), log = new RecordingLog()) {
@@ -25,7 +25,7 @@ async function learnedRig(book = new MemoryAddressBook(), log = new RecordingLog
 
 /** A presence message from `address`, claiming `station` when given. */
 function announce(address: string, station?: string): void {
-  const ident: MachineIdent = { siteId: DEFAULT_LINE.siteId, lineId: DEFAULT_LINE.lineId, machineId: station ?? address, address };
+  const ident: MachineIdent = { siteId: DEMO_FLEET.siteId, lineId: DEMO_FLEET.lineId, machineId: station ?? address, address };
   rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.PRESENCE), JSON.stringify(buildEnvelope(ident, { online: true, software: '1.0.0' })));
 }
 
@@ -38,7 +38,7 @@ describe('a line that learns its addresses', () => {
     expect(ended.resolver_payload).toMatchObject({ received: true, receiver: 'press-01' });
     expect(rig.recorder.commands(uuidOf('press-01'), OP.DISPATCH)).toHaveLength(1);
     expect((await book.load()).get('press-01')).toBe(uuidOf('press-01'));
-    expect(log.of(GATEWAY_LOG.ADDRESS_BOUND).map((e) => e.machine).sort()).toEqual(DEFAULT_LINE.machines.map((m) => m.machineId).sort());
+    expect(log.of(GATEWAY_LOG.ADDRESS_BOUND).map((e) => e.machine).sort()).toEqual(DEMO_FLEET.machines.map((m) => m.machineId).sort());
   });
 
   it('another machine claiming a bound station raises one row and is not acted on; approval moves the station to it', async () => {
@@ -90,7 +90,7 @@ describe('a line that learns its addresses', () => {
     announce(STRANGER, 'press-01');
     await sleep(50);
     expect(registrations()).toHaveLength(1);
-    expect(log.of(GATEWAY_LOG.RECONCILED).at(-1)).toMatchObject({ addresses: DEFAULT_LINE.machines.length, registrations: 1 });
+    expect(log.of(GATEWAY_LOG.RECONCILED).at(-1)).toMatchObject({ addresses: DEMO_FLEET.machines.length, registrations: 1 });
     expect((await rig.handoff('U3', null, 'press-01')).resolver_payload).toMatchObject({ received: true });
   });
 });

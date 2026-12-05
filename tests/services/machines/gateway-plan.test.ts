@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { planEscalationEvent } from '../../../services/machines/gateway/plan-escalation';
 import { planMachineMessage } from '../../../services/machines/gateway/plan-machine';
 import { GatewayState } from '../../../services/machines/gateway/state';
@@ -12,7 +12,7 @@ const job = (machineId: string, body: Record<string, any>) =>
   [{ ident: ident(machineId), kind: 'job' } as ParsedTopic, buildEnvelope(ident(machineId), { unitId: 'U1', ...body })] as const;
 
 function created(state: GatewayState, id: string, from: string | null, to: string | null, extra: Record<string, any> = {}, role = 'line-trim') {
-  return planEscalationEvent(state, DEFAULT_LINE, {
+  return planEscalationEvent(state, DEMO_FLEET, {
     type: 't', escalationId: id, role, verb: 'created',
     data: { id, type: 'handoff', metadata: { ...facetsFor('U1', from, to), ...extra } },
   }, 60_000);
@@ -30,7 +30,7 @@ describe('planner: rows that are not there yet, or anymore', () => {
   it('dispatches once per row even when created and claimed both arrive', () => {
     const state = new GatewayState();
     expect(created(state, 'e1', 'press-01', 'cut-01')).toHaveLength(1);
-    const again = planEscalationEvent(state, DEFAULT_LINE, { type: 't', escalationId: 'e1', role: 'line-trim', verb: 'claimed', data: { id: 'e1', type: 'handoff', metadata: facetsFor('U1', 'press-01', 'cut-01') } }, 1);
+    const again = planEscalationEvent(state, DEMO_FLEET, { type: 't', escalationId: 'e1', role: 'line-trim', verb: 'claimed', data: { id: 'e1', type: 'handoff', metadata: facetsFor('U1', 'press-01', 'cut-01') } }, 1);
     expect(again).toEqual([]);
   });
 
@@ -119,7 +119,7 @@ describe('planner: attempts and restarts', () => {
 
   it('a row read back already claimed counts as accepted and is not dispatched again', () => {
     const state = new GatewayState();
-    const actions = planEscalationEvent(state, DEFAULT_LINE, {
+    const actions = planEscalationEvent(state, DEMO_FLEET, {
       type: 'reconcile', escalationId: 'e4', role: 'line-trim', verb: 'created',
       data: { id: 'e4', type: 'handoff', assigned_to: 'bot-cut', metadata: facetsFor('U1', 'press-01', 'cut-01') },
     }, 60_000);

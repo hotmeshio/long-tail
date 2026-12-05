@@ -6,12 +6,12 @@ import { itemKeys } from '../../../services/machines/contracts';
 import type { WireEvent } from '../../../types/machines-view';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
-const PRESS = identOf(DEFAULT_LINE, 'press-01');
+const PRESS = identOf(DEMO_FLEET, 'press-01');
 
 function tape() {
   const events: WireEvent[] = [];
@@ -21,7 +21,7 @@ function tape() {
 describe('the wire record', () => {
   it('records every message read, with its payload, and every command sent', async () => {
     const { events, wire } = tape();
-    rig = await startRig({}, {}, DEFAULT_LINE, { wire });
+    rig = await startRig({}, {}, DEMO_FLEET, { wire });
     // The machines' retained presence and snapshots were read on taking the line.
     const presence = events.filter((e) => e.direction === 'in' && e.kind === 'presence' && e.machineId === 'press-01');
     expect(presence.length).toBeGreaterThan(0);
@@ -54,14 +54,14 @@ describe('the wire record', () => {
 
   it('leaves telemetry out unless the line asks for it', async () => {
     const { events, wire } = tape();
-    rig = await startRig({}, {}, DEFAULT_LINE, { wire });
+    rig = await startRig({}, {}, DEMO_FLEET, { wire });
     const telemetry = () => events.filter((e) => e.kind === 'telemetry');
     rig.broker.publish(machineTopic(ROOT, PRESS, CHANNEL.TELEMETRY), JSON.stringify(buildEnvelope(PRESS, { readings: { temp: 21 } })));
     await sleep(30);
     expect(telemetry()).toEqual([]);
     await rig.stop();
 
-    rig = await startRig({}, { wireTelemetry: true }, DEFAULT_LINE, { wire });
+    rig = await startRig({}, { wireTelemetry: true }, DEMO_FLEET, { wire });
     rig.broker.publish(machineTopic(ROOT, PRESS, CHANNEL.TELEMETRY), JSON.stringify(buildEnvelope(PRESS, { readings: { temp: 22 } })));
     await until(() => telemetry().length === 1);
     expect(telemetry()[0]).toMatchObject({ event: null, summary: 'telemetry 1 reading', actions: [{ verb: 'ack' }] });
@@ -69,7 +69,7 @@ describe('the wire record', () => {
 
   it('records a message the codec cannot read, and one that is not a machine\'s', async () => {
     const { events, wire } = tape();
-    const base = genericCodec({ root: ROOT, line: DEFAULT_LINE });
+    const base = genericCodec({ root: ROOT, line: DEMO_FLEET });
     const codec: LineCodec = {
       ...base,
       decode(topic, payload, retained) {
@@ -77,7 +77,7 @@ describe('the wire record', () => {
         return base.decode(topic, payload, retained);
       },
     };
-    rig = await startRig({}, {}, DEFAULT_LINE, { wire, codec });
+    rig = await startRig({}, {}, DEMO_FLEET, { wire, codec });
     rig.broker.publish(machineTopic(ROOT, PRESS, `${CHANNEL.REPORT}/boom`), JSON.stringify(buildEnvelope(PRESS, { n: 1 })));
     const broken = await until(() => events.find((e) => e.actions.some((a) => a.verb === 'unreadable')));
     expect(broken).toMatchObject({ kind: 'unknown', machineId: null, summary: 'boom', actions: [{ verb: 'unreadable', detail: 'boom' }] });
@@ -91,7 +91,7 @@ describe('the wire record', () => {
 
   it('a message whose row is not there yet waits, and says so', async () => {
     const { events, wire } = tape();
-    rig = await startRig({}, {}, DEFAULT_LINE, { wire });
+    rig = await startRig({}, {}, DEMO_FLEET, { wire });
     rig.broker.publish(machineTopic(ROOT, PRESS, CHANNEL.JOB), JSON.stringify(buildEnvelope(PRESS, {
       event: 'arrived', jobId: 'U7-press-01', unitId: 'U7', orderRef: 'ORD-1', recipe: null, carrierId: 'CR-U7', peer: null,
     })));
@@ -100,7 +100,7 @@ describe('the wire record', () => {
   });
 
   it('keeps the last events in the leader\'s window, newest first', async () => {
-    rig = await startRig({}, { wireWindow: 50 }, DEFAULT_LINE, { wire: () => undefined });
+    rig = await startRig({}, { wireWindow: 50 }, DEMO_FLEET, { wire: () => undefined });
     const row = await rig.handoff('U1', null, 'press-01');
     expect(row.status).toBe('resolved');
     const window = rig.gateway.window.read();

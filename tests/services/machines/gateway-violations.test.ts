@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { CHANNEL, alarmTopic, buildEnvelope, genericCodec, machineTopic } from '../../../lib/machines/protocol';
 import { identOf } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { ROW_TYPE } from '../../../services/machines/contracts';
 import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
@@ -12,7 +12,7 @@ import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harne
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
-const ident = identOf(DEFAULT_LINE, 'press-01');
+const ident = identOf(DEMO_FLEET, 'press-01');
 const rowsOf = (type: string) => [...rig.lt.rows.values()].filter((r) => r.type === type);
 
 /** An arrival that names its unit but breaks the contract: no recipe. */
@@ -21,7 +21,7 @@ const send = () => rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.JOB), JS
 
 describe('contract violations', () => {
   it('under a strict codec a broken message is held for a person, once, and never acted on', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, { codec: { ...genericCodec({ root: ROOT }), strict: true } });
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, { codec: { ...genericCodec({ root: ROOT }), strict: true } });
     const row = rig.park('U1', null, 'press-01');
     send();
     send();
@@ -65,7 +65,7 @@ describe('messages the gateway cannot read', () => {
       if (payload.includes('poison')) throw new Error('cannot read this');
       return base.decode(topic, payload, retained);
     } };
-    rig = await startRig({}, {}, DEFAULT_LINE, { codec, log });
+    rig = await startRig({}, {}, DEMO_FLEET, { codec, log });
     rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.JOB), 'poison');
     await until(() => log.of(GATEWAY_LOG.UNREADABLE).length, 2_000);
     expect((await rig.handoff('U2', null, 'press-01')).resolver_payload).toMatchObject({ received: true });

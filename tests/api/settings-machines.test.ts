@@ -3,17 +3,17 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { getSettings } from '../../api/settings';
 import { registerMachineSurface } from '../../modules/machines';
 import { summarizeLine, type LineSurface } from '../../services/machines/surface';
-import { DEFAULT_LINE } from '../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 
 afterEach(() => registerMachineSurface(null));
 
 function surface(): LineSurface {
   return {
-    describeLines: () => [summarizeLine(DEFAULT_LINE, { rowOps: ['probe'] })],
+    describeLines: () => [summarizeLine(DEMO_FLEET, { rowOps: ['probe'] })],
     describeLine: () => null,
     inspect: () => null,
     wire: () => null,
-    findLine: () => DEFAULT_LINE,
+    findLine: () => DEMO_FLEET,
     commandOps: () => [],
     commandArgs: () => ({}),
     declare: async () => 'unchanged',

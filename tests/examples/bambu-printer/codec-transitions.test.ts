@@ -19,7 +19,7 @@ const jobEvents = (seen: Inspection[]) => seen.filter((s) => s.parsed?.kind === 
 
 describe('bambu codec: where one print ends and the next begins', () => {
   it('ignores the last print\'s end while the next print\'s first reports still carry it', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     report(codec, fullReport({ gcode_state: 'FINISH', mc_percent: 100 }));
     // The printer names the new job before its state moves on.
     expect(jobEvents(report(codec, partial({ subtask_name: NEXT })))).toEqual([]);
@@ -30,7 +30,7 @@ describe('bambu codec: where one print ends and the next begins', () => {
   });
 
   it('reads a print that went back to idle without finishing as withdrawn', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     report(codec, fullReport({ gcode_state: 'PREPARE', stg_cur: 1, mc_percent: 0, layer_num: 0 }));
     const idle = report(codec, partial({ gcode_state: 'IDLE', stg_cur: 255 }));
     expect(jobEvents(idle)).toEqual(['withdrawn:U-0001']);
@@ -38,7 +38,7 @@ describe('bambu codec: where one print ends and the next begins', () => {
   });
 
   it('reads a cancel as the job withdrawn because it was cancelled, with no alarm for the brief cancel code', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     report(codec, fullReport());
     expect(report(codec, partial({ print_error: 0x0300400c })).filter((s) => s.parsed?.kind === MESSAGE_KIND.ALARM)).toEqual([]);
     const ended = report(codec, partial({ gcode_state: 'FAILED', print_error: 0 }));
@@ -47,13 +47,13 @@ describe('bambu codec: where one print ends and the next begins', () => {
   });
 
   it('takes an acknowledgement with errno 0 and no result as accepted', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     const [reply] = report(codec, { print: { sequence_id: 'row-9:command', command: 'set_fan', errno: 0 } });
     expect(reply.body?.body).toMatchObject({ cmdId: 'row-9:command', status: 'accepted' });
   });
 
   it('trusts the end of a print it sees first, as after a restart, so the print row still resolves', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     expect(jobEvents(report(codec, fullReport({ gcode_state: 'FINISH', mc_percent: 100 })))).toEqual(['arrived:U-0001', 'finished:U-0001']);
   });
 });

@@ -3,14 +3,14 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { OP, genericCodec } from '../../../lib/machines/protocol';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import type { LineDef } from '../../../lib/machines/line';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
 function lineWithDepth(depth: number): LineDef {
-  return { ...DEFAULT_LINE, machines: DEFAULT_LINE.machines.map((m) => (m.machineId === 'press-01' ? { ...m, queueDepth: depth } : m)) };
+  return { ...DEMO_FLEET, machines: DEMO_FLEET.machines.map((m) => (m.machineId === 'press-01' ? { ...m, queueDepth: depth } : m)) };
 }
 
 const dispatchedTo = (machineId: string) => rig.recorder.commands(machineId, OP.DISPATCH).map((c) => c.args.jobId);

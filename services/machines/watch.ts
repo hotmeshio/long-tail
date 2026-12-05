@@ -103,8 +103,9 @@ export interface WatchResolution extends Record<string, unknown> {
 export type WatchItem = Record<string, unknown> & { kind: string };
 
 /**
- * The items a handoff carries by default (MACHINE_LIFECYCLE), as a take: a
- * handoff's `metadata.watch` can start from it and change what it needs.
+ * A job's milestones as a take: its start, each progress step, each named
+ * stage, and every alarm raised and cleared while it runs. A handoff's
+ * `metadata.watch` starts from it and changes what it needs.
  */
 export function lifecycleTake(step = 25): WatchSpec['take'] {
   const job = ['unitId', 'jobId', 'percent', 'remainingSec', 'stage', 'at', 'detail'];
@@ -112,6 +113,7 @@ export function lifecycleTake(step = 25): WatchSpec['take'] {
     started: { key: 'started:{unitId}', keep: ['unitId', 'jobId', 'at'] },
     progress: { key: 'progress:{unitId}:{step}', step, keep: [...job.slice(0, 2), 'step', ...job.slice(2)] },
     stage: { key: 'stage:{unitId}:{stage}', keep: job },
+    alarm: { key: 'alarm:{alarmId}:{state}:{raisedAt}' },
   };
 }
 

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { lifecycleTake } from '../../../services/machines/watch';
-import { sleep } from '../../../services/machines/testing/wait';
-import { job, runningHandoff, startWatchRig, type WatchRig } from '../../helpers/machine-watch-rig';
+import { sleep, until } from '../../../services/machines/testing/wait';
+import { alarm, job, keysOf, runningHandoff, startWatchRig, type WatchRig } from '../../helpers/machine-watch-rig';
 
 const JOB = 'U1-press-01';
 let rig: WatchRig | undefined;
@@ -39,5 +39,15 @@ describe('lifecycleTake', () => {
     const watched = await itemsFor({ watch: { take: lifecycleTake(step) } }, step);
     expect(notes.length).toBeGreaterThan(4);
     expect(watched).toEqual(notes);
+  });
+
+  it('takes each alarm raised and cleared while the job runs', async () => {
+    rig = await startWatchRig({ pressAccepts: true });
+    const row = await runningHandoff(rig, { watch: { take: lifecycleTake(25) } });
+    alarm(rig, true, 'A-7', 'critical');
+    alarm(rig, false, 'A-7', 'critical');
+    await until(() => row.items.length === 2);
+    expect(keysOf(row)).toEqual(['alarm:A-7:raised:2026-12-03T10:00:00.000Z', 'alarm:A-7:cleared:2026-12-03T10:00:00.000Z']);
+    expect(row.items[0].payload).toMatchObject({ kind: 'alarm', code: 'F-7', level: 'critical', text: 'feed ran out' });
   });
 });

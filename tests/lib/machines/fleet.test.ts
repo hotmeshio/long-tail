@@ -7,26 +7,26 @@ import { loadFleet, loadFleets, resolveFleets } from '../../../lib/machines/flee
 import { clientIds, controllerId, exitRole, fleetLine, identOf, loadLine, servedLine, validateLine } from '../../../lib/machines/line';
 import { bridgeId } from '../../../lib/machines/site/site-conf';
 import { genericCodec } from '../../../lib/machines/protocol/codec';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import type { FleetDef } from '../../../types/machines';
 
 const EXAMPLE = join(__dirname, '../../../examples/workflows/machine-line');
-const NORTH = join(EXAMPLE, 'factory-line.json');
-const SOUTH = join(EXAMPLE, 'factory-line-south.json');
+const NORTH = join(EXAMPLE, 'factory-fleet.json');
+const SOUTH = join(EXAMPLE, 'factory-fleet-south.json');
 
 const codec = genericCodec({ root: 'line/v1' });
-const printers: FleetDef = { siteId: 'shop', fleetId: 'printers', codec, machines: DEFAULT_LINE.machines };
+const printers: FleetDef = { siteId: 'shop', fleetId: 'printers', codec, machines: DEMO_FLEET.machines };
 
 describe('fleetLine', () => {
   it('models a fleet by its id, without its codec', () => {
     const line = fleetLine(printers);
-    expect(line).toMatchObject({ siteId: 'shop', lineId: 'printers', machines: DEFAULT_LINE.machines });
+    expect(line).toMatchObject({ siteId: 'shop', lineId: 'printers', machines: DEMO_FLEET.machines });
     expect(line).not.toHaveProperty('fleetId');
     expect(line).not.toHaveProperty('codec');
   });
 
   it('returns a line unchanged', () => {
-    expect(fleetLine(DEFAULT_LINE)).toBe(DEFAULT_LINE);
+    expect(fleetLine(DEMO_FLEET)).toBe(DEMO_FLEET);
   });
 
   it('names a fleet\'s controller, bridge and machine clients as its line', () => {
@@ -38,7 +38,7 @@ describe('fleetLine', () => {
   });
 
   it('gives identOf the same ident for a fleet as for its line', () => {
-    const id = DEFAULT_LINE.machines[0].machineId;
+    const id = DEMO_FLEET.machines[0].machineId;
     expect(identOf(printers, id)).toEqual(identOf(fleetLine(printers), id));
   });
 });
@@ -88,8 +88,8 @@ describe('resolveFleets', () => {
   });
 
   it('runs fleets and lines together', () => {
-    const resolved = resolveFleets({ fleets: [printers], lines: [DEFAULT_LINE] });
-    expect(resolved.lines.map((l) => `${l.siteId}/${l.lineId}`)).toEqual(['shop/printers', `${DEFAULT_LINE.siteId}/${DEFAULT_LINE.lineId}`]);
+    const resolved = resolveFleets({ fleets: [printers], lines: [DEMO_FLEET] });
+    expect(resolved.lines.map((l) => `${l.siteId}/${l.lineId}`)).toEqual(['shop/printers', `${DEMO_FLEET.siteId}/${DEMO_FLEET.lineId}`]);
   });
 
   it('keeps codecs named by site and id beside fleet codecs', () => {
@@ -98,7 +98,7 @@ describe('resolveFleets', () => {
   });
 
   it('refuses a fleet declared twice', () => {
-    const same = { ...DEFAULT_LINE, siteId: 'shop', lineId: 'printers' };
+    const same = { ...DEMO_FLEET, siteId: 'shop', lineId: 'printers' };
     expect(() => resolveFleets({ fleets: [printers], lines: [same] })).toThrow(/shop\/printers is declared twice/);
     expect(() => resolveFleets({ fleets: [printers, printers] })).toThrow(/declared twice/);
   });
@@ -110,17 +110,17 @@ describe('resolveFleets', () => {
 
 describe('machines in service', () => {
   it('serves only enabled machines, the fleet unchanged when all are', () => {
-    expect(servedLine(DEFAULT_LINE)).toBe(DEFAULT_LINE);
-    const off = { ...DEFAULT_LINE, machines: DEFAULT_LINE.machines.map((m, i) => (i === 0 ? { ...m, enabled: false } : m)) };
-    expect(servedLine(off)!.machines.map((m) => m.machineId)).toEqual(DEFAULT_LINE.machines.slice(1).map((m) => m.machineId));
-    expect(servedLine({ ...DEFAULT_LINE, machines: DEFAULT_LINE.machines.map((m) => ({ ...m, enabled: false })) })).toBeNull();
+    expect(servedLine(DEMO_FLEET)).toBe(DEMO_FLEET);
+    const off = { ...DEMO_FLEET, machines: DEMO_FLEET.machines.map((m, i) => (i === 0 ? { ...m, enabled: false } : m)) };
+    expect(servedLine(off)!.machines.map((m) => m.machineId)).toEqual(DEMO_FLEET.machines.slice(1).map((m) => m.machineId));
+    expect(servedLine({ ...DEMO_FLEET, machines: DEMO_FLEET.machines.map((m) => ({ ...m, enabled: false })) })).toBeNull();
   });
 
   it('accepts scalar attributes and refuses anything else', () => {
-    const withAttrs = (attributes: unknown) => ({ ...DEFAULT_LINE, machines: [{ ...DEFAULT_LINE.machines[0], attributes }] }) as any;
+    const withAttrs = (attributes: unknown) => ({ ...DEMO_FLEET, machines: [{ ...DEMO_FLEET.machines[0], attributes }] }) as any;
     expect(() => validateLine(withAttrs({ model: 'x', bay: 2, heated: false }))).not.toThrow();
     expect(() => validateLine(withAttrs({ nested: { a: 1 } }))).toThrow(/attributes/);
     expect(() => validateLine(withAttrs(['a']))).toThrow(/attributes/);
-    expect(() => validateLine({ ...DEFAULT_LINE, machines: [{ ...DEFAULT_LINE.machines[0], enabled: 'no' }] } as any)).toThrow(/enabled/);
+    expect(() => validateLine({ ...DEMO_FLEET, machines: [{ ...DEMO_FLEET.machines[0], enabled: 'no' }] } as any)).toThrow(/enabled/);
   });
 });

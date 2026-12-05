@@ -5,7 +5,7 @@ import { sleepFor } from '../setup';
 import * as escalationApi from '../../api/escalations';
 import { CHANNEL, DISPATCH_ON, OP } from '../../lib/machines/protocol';
 import { identOf } from '../../lib/machines/line';
-import { jobIdFor, lineSteps } from '../../examples/workflows/machine-line/workflows/route';
+import { jobIdFor, fleetSteps } from '../../examples/workflows/machine-line/workflows/route';
 import { itemKeys, signalKeys } from '../../services/machines/contracts';
 import { CONTROLLER } from '../../services/machines/gateway/actions';
 import { until } from '../helpers/machine-line-fixtures';
@@ -21,7 +21,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => rig?.stop(), 20_000);
 
-const step = () => lineSteps(rig.line)[0];
+const step = () => fleetSteps(rig.line)[0];
 const pressAddress = () => identOf(rig.line, 'press-01').address!;
 const dispatchesFor = (routeKey: string) =>
   rig.harness.recorder.commands(pressAddress(), OP.DISPATCH).filter((c) => c.args.jobId.startsWith(routeKey));

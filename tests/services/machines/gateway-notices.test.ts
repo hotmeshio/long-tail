@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { DECISION, ROW_TYPE } from '../../../services/machines/contracts';
 import { machineRole, machineById, operatorRole } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import type { NoticeRequest } from '../../../lib/machines/protocol';
 import { sleep, until } from '../../helpers/machine-line-fixtures';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
@@ -14,7 +14,7 @@ afterEach(async () => rig?.stop());
 const WITHIN_MS = 60;
 const REMOVED = 'material-removed';
 const start = (notice: NoticeRequest = { kind: REMOVED }, more: Partial<RequestCodecOptions> = {}) =>
-  startRig({}, { receiptDelayMs: 5 }, DEFAULT_LINE, { codec: requestCodec({ notice, ...more }) });
+  startRig({}, { receiptDelayMs: 5 }, DEMO_FLEET, { codec: requestCodec({ notice, ...more }) });
 const of = (type: string) => rig.lt.ofType(type);
 const parked = () => until(() => of(ROW_TYPE.MACHINE_NOTICE)[0], 2_000);
 
@@ -27,7 +27,7 @@ describe('machine notices', () => {
     reportReceived(rig, 'press-01', id);
     await sleep(80);
     expect(of(ROW_TYPE.MACHINE_NOTICE)).toHaveLength(1);
-    expect(row.role).toBe(machineRole(machineById(DEFAULT_LINE, 'press-01')));
+    expect(row.role).toBe(machineRole(machineById(DEMO_FLEET, 'press-01')));
     expect(row.subtype).toBe(REMOVED);
     expect(row.metadata).toMatchObject({ machineId: 'press-01', ref: id, kind: REMOVED, event: { tag: 'EPC-1' } });
     expect(row.metadata.op).toBeUndefined();
@@ -60,7 +60,7 @@ describe('machine notices', () => {
     reportReceived(rig);
     const notice = await parked();
     const late = await until(() => of(ROW_TYPE.REQUEST_OVERDUE)[0], 2_000);
-    expect(late.role).toBe(operatorRole(DEFAULT_LINE));
+    expect(late.role).toBe(operatorRole(DEMO_FLEET));
     expect(late.metadata).toMatchObject({ requestId: notice.id, rowType: ROW_TYPE.MACHINE_NOTICE });
     expect(late.description).toMatch(/to be recorded/);
     rig.lt.personResolves(notice.id, { recorded: true });

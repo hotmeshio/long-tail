@@ -12,13 +12,13 @@ import { eventRegistry } from '../../lib/events';
 import { systemEventsConfig } from '../../lib/events/system-events';
 import { machineUnitRoute } from '../../examples/workflows/machine-line';
 import { signalKeys } from '../../services/machines/contracts';
-import { lineSteps } from '../../examples/workflows/machine-line/workflows/route';
+import { fleetSteps } from '../../examples/workflows/machine-line/workflows/route';
 import { CONTROLLER } from '../../services/machines/gateway/actions';
 import { MachineGateway } from '../../services/machines/gateway/gateway';
 import { silentLog } from '../../services/machines/gateway/log';
 import { ensureLineBots } from '../../services/machines/identities';
 import { CallbackEventAdapter } from '../../lib/events/callback';
-import { DEFAULT_LINE } from '../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 import { lineFilter } from '../../lib/machines/protocol';
 import { CallbackEscalationFeed, MemoryMachineBus } from '../../lib/machines/transport';
 import { ApiLineEscalations } from '../../services/machines/gateway/api-escalations';
@@ -28,8 +28,8 @@ import type { LTEscalationRecord } from '../../types';
 const { Connection, Client, Worker } = Durable;
 const TASK_QUEUE = 'test-machine-unit-route';
 // A line of its own per run, so rows left by another run belong to another line.
-const LINE = { ...structuredClone(DEFAULT_LINE), lineId: `line-${Date.now().toString(36)}` };
-const STEPS = lineSteps(DEFAULT_LINE);
+const LINE = { ...structuredClone(DEMO_FLEET), lineId: `line-${Date.now().toString(36)}` };
+const STEPS = fleetSteps(DEMO_FLEET);
 
 // The whole surface through the real orchestrator: the durable unit workflow
 // parks handoff rows; the gateway dispatches, claims and resolves them as each

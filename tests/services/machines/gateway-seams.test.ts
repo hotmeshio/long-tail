@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { genericCodec, RECEIPT_FROM } from '../../../lib/machines/protocol';
 import { machineById, machineRole } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { ROW_TYPE } from '../../../services/machines/contracts';
 import type { HandoffRowAdapter } from '../../../services/machines/rows';
 import { lineIdentities } from '../../../services/machines/gateway/provision';
@@ -22,7 +22,7 @@ const hostRows: HandoffRowAdapter = {
   toHandoff: (row) => {
     if (row.type !== STATION_STEP) return null;
     const md = row.metadata ?? {};
-    const def = machineById(DEFAULT_LINE, md.station);
+    const def = machineById(DEMO_FLEET, md.station);
     const [recipeId, versions] = Object.entries(def.recipes)[0];
     return {
       siteId: md.plant, lineId: md.cell, units: md.parts.map((p: any) => ({ unitId: p.serial, carrierId: p.plate })),
@@ -35,14 +35,14 @@ const hostRows: HandoffRowAdapter = {
 
 function step(order: string, station: string, previous: string | null) {
   return rig.lt.parkRow({
-    type: STATION_STEP, role: machineRole(machineById(DEFAULT_LINE, station)),
+    type: STATION_STEP, role: machineRole(machineById(DEMO_FLEET, station)),
     metadata: { plant: 'site-1', cell: 'line-1', order, station, previous, parts: [{ serial: `${order}-S1`, plate: `P-${order}` }] },
   });
 }
 
 describe('gateway seams: a host\'s rows', () => {
   it('resolves rows the host parks in its own shape, read by its adapter', async () => {
-    rig = await startRig({}, {}, DEFAULT_LINE, { rows: hostRows });
+    rig = await startRig({}, {}, DEMO_FLEET, { rows: hostRows });
     expect((await rig.lt.ended(step('O1', 'press-01', null).id)).resolver_payload).toMatchObject({ received: true });
     const intoCut = await rig.lt.ended(step('O1', 'cut-01', 'press-01').id);
     expect(intoCut).toMatchObject({ status: 'resolved', resolved_by: 'cut-01' });
@@ -50,7 +50,7 @@ describe('gateway seams: a host\'s rows', () => {
   });
 
   it('picks up the host\'s open rows when it starts leading', async () => {
-    rig = await startRig({}, {}, DEFAULT_LINE, { rows: hostRows });
+    rig = await startRig({}, {}, DEMO_FLEET, { rows: hostRows });
     await rig.gateway.stop();
     const row = step('O2', 'press-01', null);
     rig.gateway = await rig.startGateway();
@@ -58,7 +58,7 @@ describe('gateway seams: a host\'s rows', () => {
   });
 
   it('leaves rows the adapter does not claim alone', async () => {
-    rig = await startRig({}, {}, DEFAULT_LINE, { rows: hostRows });
+    rig = await startRig({}, {}, DEMO_FLEET, { rows: hostRows });
     const other = rig.lt.parkRow({ type: 'review', role: 'reviewer', metadata: { plant: 'site-1', cell: 'line-1' } });
     await rig.gateway.idle();
     expect(rig.lt.calls.filter((c) => c.id === other.id)).toEqual([]);
@@ -67,7 +67,7 @@ describe('gateway seams: a host\'s rows', () => {
 
 describe('gateway seams: the wire', () => {
   it('a codec that takes the receiver\'s start as its receipt still closes the handoff', async () => {
-    rig = await startRig({}, {}, DEFAULT_LINE, { codec: genericCodec({ root: ROOT, receiptFrom: RECEIPT_FROM.STARTED }) });
+    rig = await startRig({}, {}, DEMO_FLEET, { codec: genericCodec({ root: ROOT, receiptFrom: RECEIPT_FROM.STARTED }) });
     await rig.handoff('U1', null, 'press-01');
     const intoCut = await rig.handoff('U1', 'press-01', 'cut-01');
     expect(intoCut.resolver_payload).toMatchObject({ received: true });
@@ -76,7 +76,7 @@ describe('gateway seams: the wire', () => {
 });
 
 describe('gateway seams: role names from the line', () => {
-  const named = { ...structuredClone(DEFAULT_LINE), roles: { exit: 'inspector', operator: 'supervisor' } };
+  const named = { ...structuredClone(DEMO_FLEET), roles: { exit: 'inspector', operator: 'supervisor' } };
   named.machines[0].role = 'press-cell';
 
   it('puts machine bots on the roles of people who take units straight from a machine', () => {
@@ -104,7 +104,7 @@ describe('gateway seams: role names from the line', () => {
 describe('gateway seams: a row outside a machine\'s roles', () => {
   it('logs when a machine cannot see the row it records a release on', async () => {
     const log = new RecordingLog();
-    rig = await startRig({}, {}, { ...DEFAULT_LINE, roles: { receivers: ['harvester'] } }, { log });
+    rig = await startRig({}, {}, { ...DEMO_FLEET, roles: { receivers: ['harvester'] } }, { log });
     rig.lt.holds.set('press-01', new Set(['line-bond', 'line-exit']));
     await rig.handoff('U1', null, 'press-01');
     rig.lt.parkRow({ type: ROW_TYPE.HANDOFF, role: 'harvester', metadata: { ...facetsFor('U1', 'press-01', null) } });

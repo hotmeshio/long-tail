@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { ROW_TYPE } from '../../../services/machines/contracts';
 import { commandRow, commandTarget } from '../../../services/machines/commands';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { JOB_EVENT, OP } from '../../../lib/machines/protocol';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { sleep, until } from '../../helpers/machine-line-fixtures';
@@ -25,7 +25,7 @@ describe('gateway: one job, several units', () => {
 
 describe('gateway: refusals and give-ups', () => {
   it('a machine on a software version the line does not allow is refused before dispatch', async () => {
-    const line = structuredClone(DEFAULT_LINE);
+    const line = structuredClone(DEMO_FLEET);
     line.machines[0].allowedSoftware = ['2.0.0'];
     rig = await startRig({}, {}, line);
     const ended = await rig.handoff('U1', null, 'press-01');
@@ -62,7 +62,7 @@ describe('gateway: cancel mid-cycle', () => {
     await rig.gateway.idle();
     expect(rig.recorder.commands('press-01', OP.CANCEL)).toEqual([]);
 
-    rig.lt.parkRow(commandRow(commandTarget(DEFAULT_LINE, 'press-01'), OP.CANCEL, { jobId: 'U1-press-01' }));
+    rig.lt.parkRow(commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.CANCEL, { jobId: 'U1-press-01' }));
     expect(await until(() => rig.recorder.jobs('press-01', JOB_EVENT.FINISHED)[0])).toMatchObject({ result: 'hold', reason: 'cancelled' });
     await rig.gateway.idle();
     expect(rig.lt.calls.filter((c) => c.id === row.id && c.verb !== 'claim')).toEqual([]);

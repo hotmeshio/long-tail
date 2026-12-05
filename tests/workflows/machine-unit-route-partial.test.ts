@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Durable } from '@hotmeshio/hotmesh';
 
 import * as escalationApi from '../../api/escalations';
-import { lineSteps } from '../../examples/workflows/machine-line/workflows/route';
+import { fleetSteps } from '../../examples/workflows/machine-line/workflows/route';
 import { DECISION, HANDOFF_ERROR, signalKeys } from '../../services/machines/contracts';
 import { OP } from '../../lib/machines/protocol';
 import { eventually, startWorkflowRig, type WorkflowRig } from '../helpers/machine-line-workflow-rig';
@@ -22,7 +22,7 @@ describe('machine unit route: a partial arrival', () => {
   /** Two units leave the press; one stalls on the way, so the handoff into cut-01 times out with one arrival. */
   async function split(routeKey: string) {
     rig.harness.line.armTransfer('press-01', { fault: 'stall' });
-    const handle = await rig.start(routeKey, ['Q1', 'Q2'], { steps: lineSteps(rig.line), handoffTimeout: '8s' });
+    const handle = await rig.start(routeKey, ['Q1', 'Q2'], { steps: fleetSteps(rig.line), handoffTimeout: '8s' });
     const decide = await rig.rowBySignal(signalKeys.handoffError(routeKey, 1, 1), 30_000);
     return { handle, decide };
   }
@@ -58,7 +58,7 @@ describe('machine unit route: a partial arrival', () => {
     const { handle, decide } = await split(routeKey);
     expect((await decideAs(decide.id, DECISION.MANUAL, 'by hand')).status).toBe(200);
 
-    const hops = lineSteps(rig.line).length + 1;
+    const hops = fleetSteps(rig.line).length + 1;
     const pickups = await Promise.all([hops, hops + 1].map((i) => rig.rowBySignal(signalKeys.handoff(routeKey, i, 1))));
     const at = pickups.map((p) => [(p.metadata as any).pickupAt, (p.metadata as any).units.map((u: any) => u.unitId)]);
     expect(at.map(([station]) => station)).toEqual(['cut-01', 'press-01']);

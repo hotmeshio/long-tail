@@ -5,14 +5,14 @@ import { SENDER, identFor, planRegistrationRow, reachable, registrationRow, reso
 import { GatewayState } from '../../../services/machines/gateway/state';
 import { MESSAGE_KIND, type Inspection } from '../../../lib/machines/protocol';
 import type { EscalationEvent } from '../../../lib/machines/transport';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { MemoryAddressBook } from '../../../services/machines/gateway/address-book';
 import { planEscalationEvent } from '../../../services/machines/gateway/plan-escalation';
 import { planPacing } from '../../../services/machines/gateway/pacing';
 import { DISPATCH_STATE } from '../../../services/machines/gateway/state';
 import { facetsFor } from '../../helpers/machine-line-gateway-harness';
 
-const LEARNED = { ...DEFAULT_LINE, addressing: 'learned' as const };
+const LEARNED = { ...DEMO_FLEET, addressing: 'learned' as const };
 const UUID_A = '8f77e321-53de-4a60-988b-27f4b46a922d';
 const UUID_B = '1a2b3c4d-0000-4000-8000-000000000001';
 
@@ -30,7 +30,7 @@ function event(verb: string, metadata: Record<string, unknown>, extra: Record<st
 
 describe('resolveSender', () => {
   it('passes every message through on a line that declares its addresses', () => {
-    expect(resolveSender(new GatewayState(), DEFAULT_LINE, from('press-01'))).toMatchObject({ status: SENDER.KNOWN, machineId: 'press-01' });
+    expect(resolveSender(new GatewayState(), DEMO_FLEET, from('press-01'))).toMatchObject({ status: SENDER.KNOWN, machineId: 'press-01' });
   });
 
   it('binds an unbound station to the first address that claims it, then knows that address by its station', () => {
@@ -71,11 +71,11 @@ describe('identFor and reachable', () => {
   it('a learned station is reachable once bound, at the address it learned; a declared one always is', () => {
     const state = new GatewayState();
     expect(reachable(state, LEARNED, 'press-01')).toBe(false);
-    expect(reachable(state, DEFAULT_LINE, 'press-01')).toBe(true);
+    expect(reachable(state, DEMO_FLEET, 'press-01')).toBe(true);
     state.bindAddress('press-01', UUID_A);
     expect(reachable(state, LEARNED, 'press-01')).toBe(true);
     expect(identFor(state, LEARNED, 'press-01')).toMatchObject({ machineId: 'press-01', address: UUID_A });
-    expect(identFor(state, DEFAULT_LINE, 'press-01')).not.toHaveProperty('address');
+    expect(identFor(state, DEMO_FLEET, 'press-01')).not.toHaveProperty('address');
   });
 
   it('binding an address to a new station frees the station it held', () => {

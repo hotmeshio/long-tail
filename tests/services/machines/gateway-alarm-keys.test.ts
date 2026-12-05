@@ -3,14 +3,14 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { ROW_TYPE, alarmSignalKey } from '../../../services/machines/contracts';
 import { ALARM_IDS, alarmTopic, buildEnvelope, genericCodec } from '../../../lib/machines/protocol';
 import { identOf } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
-const ident = identOf(DEFAULT_LINE, 'press-01');
+const ident = identOf(DEMO_FLEET, 'press-01');
 const alarmRows = () => rig.lt.ofType(ROW_TYPE.ALARM);
 const occurrence = { codec: { ...genericCodec({ root: ROOT }), alarmIds: ALARM_IDS.OCCURRENCE } };
 const T1 = '2026-01-01T00:00:00.000Z';
@@ -75,7 +75,7 @@ describe('alarm rows are keyed', () => {
 
 describe('alarm ids that name one occurrence', () => {
   it('key the row on the alarm id alone', async () => {
-    rig = await startRig({}, {}, DEFAULT_LINE, occurrence);
+    rig = await startRig({}, {}, DEMO_FLEET, occurrence);
     alarm('A-1', true, T1);
     await until(() => alarmRows()[0]);
     const create = rig.lt.calls.find((c) => c.verb === 'create');
@@ -83,7 +83,7 @@ describe('alarm ids that name one occurrence', () => {
   });
 
   it('raise nothing for a second raise time, open or after a person resolved the row', async () => {
-    rig = await startRig({}, {}, DEFAULT_LINE, occurrence);
+    rig = await startRig({}, {}, DEMO_FLEET, occurrence);
     alarm('A-1', true, T1);
     const row = await until(() => alarmRows()[0]);
     alarm('A-1', true, T2, false);
@@ -98,7 +98,7 @@ describe('alarm ids that name one occurrence', () => {
   });
 
   it('raise nothing when replayed to a later gateway after the row ended', async () => {
-    rig = await startRig({}, {}, DEFAULT_LINE, occurrence);
+    rig = await startRig({}, {}, DEMO_FLEET, occurrence);
     alarm('A-1', true, T1);
     const row = await until(() => alarmRows()[0]);
     alarm('A-1', false, T1);

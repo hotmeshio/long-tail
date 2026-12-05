@@ -6,7 +6,7 @@ import { REFUSAL_CODE, STOPPED_REASON } from '../../../examples/workflows/machin
 import { stationRole } from '../../../lib/machines/line';
 import { facetsFor, startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -38,7 +38,7 @@ describe('started work is the workflow\'s to stop', () => {
     await settled();
     expect(cancels('press-01')).toEqual([]);
 
-    const stop = rig.lt.parkRow(commandRow(commandTarget(DEFAULT_LINE, 'press-01'), OP.CANCEL, { jobId: 'U1-press-01' }));
+    const stop = rig.lt.parkRow(commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.CANCEL, { jobId: 'U1-press-01' }));
     const ended = await rig.lt.ended(stop.id);
     expect(ended.resolver_payload).toMatchObject({ accepted: true, op: OP.CANCEL });
     expect(cancels('press-01')).toEqual(['U1-press-01']);
@@ -54,7 +54,7 @@ describe('started work is the workflow\'s to stop', () => {
   });
 
   it('one job per unit: a timeout withdraws only the jobs whose units never arrived', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, perUnit);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, perUnit);
     const row = await partlyArrived(['A1', 'A2', 'A3']);
     rig.lt.expire(row.id);
     await until(() => cancels('press-01').length === 2);
@@ -77,7 +77,7 @@ describe('started work is the workflow\'s to stop', () => {
     rig.line.config('press-01', { cycleSec: 5_000 });
     const running = await partlyArrived(['W1']);
     await until(() => press().cell.jobs.get('W1-press-01')?.status === 'running');
-    const stopped = await rig.lt.ended(rig.lt.parkRow(commandRow(commandTarget(DEFAULT_LINE, 'press-01'), OP.STOP, { jobId: 'W1-press-01' })).id);
+    const stopped = await rig.lt.ended(rig.lt.parkRow(commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.STOP, { jobId: 'W1-press-01' })).id);
     expect(stopped.resolver_payload).toMatchObject({ accepted: true, op: OP.STOP, status: 'accepted' });
     await until(() => press().cell.jobs.get('W1-press-01')?.status === 'done');
     expect(rig.recorder.jobs('press-01', JOB_EVENT.FINISHED)[0]).toMatchObject({ jobId: 'W1-press-01', result: 'hold', reason: STOPPED_REASON });
@@ -85,14 +85,14 @@ describe('started work is the workflow\'s to stop', () => {
 
     rig.park(['X1', 'X2'], null, 'press-01');
     await until(() => press().cell.jobs.get('X1-press-01'));
-    const queued = await rig.lt.ended(rig.lt.parkRow(commandRow(commandTarget(DEFAULT_LINE, 'press-01'), OP.STOP, { jobId: 'X1-press-01' })).id);
+    const queued = await rig.lt.ended(rig.lt.parkRow(commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.STOP, { jobId: 'X1-press-01' })).id);
     expect(queued.resolver_payload).toMatchObject({ accepted: false, status: 'refused', code: REFUSAL_CODE.JOB_STATE });
     expect(press().cell.jobs.get('X1-press-01')?.status).toBe('queued');
   });
 
   it('a cancel row without the job to cancel is unsupported and never sent', async () => {
     rig = await startRig();
-    const ended = await rig.lt.ended(rig.lt.parkRow(commandRow(commandTarget(DEFAULT_LINE, 'press-01'), OP.CANCEL)).id);
+    const ended = await rig.lt.ended(rig.lt.parkRow(commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.CANCEL)).id);
     expect(ended.resolver_payload).toMatchObject({ accepted: false, status: 'unsupported' });
     expect(ended.resolver_payload!.reason).toMatch(/needs args.jobId/);
     expect(cancels('press-01')).toEqual([]);
@@ -105,7 +105,7 @@ describe('handoffs for some of a route\'s units', () => {
 
   for (const [name, seams] of [['one job for all units', {}], ['one job per unit', perUnit]] as const) {
     it(`${name}: each unit moves on in a row of its own, out of the job that carried both`, { timeout: 30_000 }, async () => {
-      rig = await startRig({}, {}, DEFAULT_LINE, seams);
+      rig = await startRig({}, {}, DEMO_FLEET, seams);
       const entry = rig.park(['S1', 'S2'], null, 'press-01');
       const rows = { S1: intoCut('S1', 'S1-press-01'), S2: intoCut('S2', 'S1-press-01') };
       for (const unitId of ['S1', 'S2'] as const) {

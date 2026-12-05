@@ -6,7 +6,7 @@ import { registerMachineSurface } from '../../modules/machines';
 import { summarizeLine, type LineSurface } from '../../services/machines/surface';
 import { syncDeclaredLines } from '../../services/machines/registry-sync';
 import * as escalationService from '../../services/escalation';
-import { DEFAULT_LINE } from '../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 import type { LineDef } from '../../lib/machines/line';
 
 const ctx = setupRouteTest(4674);
@@ -16,9 +16,9 @@ const ctx = setupRouteTest(4674);
 
 const SITE = `fm-${Date.now().toString(36)}`;
 const FLEET = 'cell';
-const { lineId: _lineId, ...base } = DEFAULT_LINE;
+const { lineId: _lineId, ...base } = DEMO_FLEET;
 const fleet = { ...base, siteId: SITE, fleetId: FLEET };
-const press = DEFAULT_LINE.machines[0];
+const press = DEMO_FLEET.machines[0];
 const declared: LineDef[] = [];
 
 const surface: LineSurface = {
@@ -132,7 +132,7 @@ describe('machines in a running fleet', () => {
   });
 
   it('refuses a change to a fleet that code declares and owns', async () => {
-    await syncDeclaredLines([{ ...DEFAULT_LINE, siteId: SITE, lineId: 'coded' }], true);
+    await syncDeclaredLines([{ ...DEMO_FLEET, siteId: SITE, lineId: 'coded' }], true);
     const res = await call('PUT', machinePath('press-11', SITE, 'coded'), ctx.builderToken, { machine: { ...press, machineId: 'press-11' } });
     expect(res.status).toBe(409);
     expect((await res.json()).error).toMatch(/owned by it/);
@@ -140,7 +140,7 @@ describe('machines in a running fleet', () => {
   });
 
   it('lets machines join a fleet code seeds and the registry owns, under configSource code', async () => {
-    await syncDeclaredLines([{ ...DEFAULT_LINE, siteId: SITE, lineId: 'seeded' }], true, { [`${SITE}/seeded`]: false });
+    await syncDeclaredLines([{ ...DEMO_FLEET, siteId: SITE, lineId: 'seeded' }], true, { [`${SITE}/seeded`]: false });
     const res = await call('PUT', machinePath('press-12', SITE, 'seeded'), ctx.builderToken, { machine: { ...press, machineId: 'press-12' } });
     expect(res.status).toBe(200);
     expect((await res.json()).line.machines.map((m: { machineId: string }) => m.machineId)).toContain('press-12');

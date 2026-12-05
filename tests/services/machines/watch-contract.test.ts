@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { commandTarget } from '../../../services/machines/commands';
 import { ROW_TYPE } from '../../../services/machines/contracts';
 import { durationMs, machineWatch, templateFields, watchShapeRefusal } from '../../../services/machines/watch';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
-const press = commandTarget(DEFAULT_LINE, 'press-01');
+const press = commandTarget(DEMO_FLEET, 'press-01');
 
 describe('machineWatch', () => {
   it('builds a watch row on the machine’s role, its spec in the metadata', () => {

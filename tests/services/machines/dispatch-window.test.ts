@@ -8,7 +8,7 @@ import { MemoryBroker, MemoryEscalationFeed, MemoryMachineBus } from '../../../l
 import { FakeLongTail } from '../../../services/machines/testing/fake-long-tail';
 import { commandRow, commandTarget } from '../../../services/machines/commands';
 import { until } from '../../../services/machines/testing/wait';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { GATEWAY_SETTINGS, facetsFor } from '../../helpers/machine-line-gateway-harness';
 import { ROOT } from '../../helpers/machine-line-fixtures';
 
@@ -47,7 +47,7 @@ describe('a dispatch sent again', () => {
     const broker = new MemoryBroker();
     const feed = new MemoryEscalationFeed(broker);
     const lt = new FakeLongTail(feed);
-    const ident = identOf(DEFAULT_LINE, 'press-01');
+    const ident = identOf(DEMO_FLEET, 'press-01');
     const dispatches: { cmdId: string; args: Record<string, unknown>; issuedAt: string; at: string }[] = [];
     broker.connect('press-hand');
     broker.subscribe('press-hand', machineTopic(ROOT, ident, CHANNEL.CMD), (msg) => {
@@ -60,12 +60,12 @@ describe('a dispatch sent again', () => {
     })), true);
     snapshot('boot-1');
     gateway = new MachineGateway({
-      bus: new MemoryMachineBus(broker, lineFilter(ROOT, DEFAULT_LINE.siteId, DEFAULT_LINE.lineId)),
-      feed, lt, line: DEFAULT_LINE, settings: { ...GATEWAY_SETTINGS, dispatchTtlMs: TTL }, log: silentLog,
+      bus: new MemoryMachineBus(broker, lineFilter(ROOT, DEMO_FLEET.siteId, DEMO_FLEET.lineId)),
+      feed, lt, line: DEMO_FLEET, settings: { ...GATEWAY_SETTINGS, dispatchTtlMs: TTL }, log: silentLog,
     });
     await gateway.start();
 
-    const row = lt.park(stationRole(machineById(DEFAULT_LINE, 'press-01').process), facetsFor('U1', null, 'press-01'));
+    const row = lt.park(stationRole(machineById(DEMO_FLEET, 'press-01').process), facetsFor('U1', null, 'press-01'));
     await until(() => lt.rows.get(row.id)?.assigned_to === 'press-01');
     snapshot('boot-2');
     await until(() => dispatches.length === 2);
@@ -85,7 +85,7 @@ describe('a command sent again', () => {
     const broker = new MemoryBroker();
     const feed = new MemoryEscalationFeed(broker);
     const lt = new FakeLongTail(feed);
-    const ident = identOf(DEFAULT_LINE, 'press-01');
+    const ident = identOf(DEMO_FLEET, 'press-01');
     const sent: { cmdId: string; args: Record<string, unknown>; issuedAt: string; at: string }[] = [];
     broker.connect('press-hand');
     broker.subscribe('press-hand', machineTopic(ROOT, ident, CHANNEL.CMD), (msg) => {
@@ -94,13 +94,13 @@ describe('a command sent again', () => {
     });
     const start = async () => {
       gateway = new MachineGateway({
-        bus: new MemoryMachineBus(broker, lineFilter(ROOT, DEFAULT_LINE.siteId, DEFAULT_LINE.lineId)),
-        feed, lt, line: DEFAULT_LINE, settings: { ...GATEWAY_SETTINGS, replyTimeoutMs: 5_000, dispatchAttempts: 1 }, log: silentLog,
+        bus: new MemoryMachineBus(broker, lineFilter(ROOT, DEMO_FLEET.siteId, DEMO_FLEET.lineId)),
+        feed, lt, line: DEMO_FLEET, settings: { ...GATEWAY_SETTINGS, replyTimeoutMs: 5_000, dispatchAttempts: 1 }, log: silentLog,
       });
       await gateway.start();
     };
     await start();
-    const row = lt.parkRow(commandRow(commandTarget(DEFAULT_LINE, 'press-01'), OP.PAUSE));
+    const row = lt.parkRow(commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.PAUSE));
     await until(() => sent.length === 1);
     await gateway!.stop();
     await start();
@@ -120,13 +120,13 @@ describe('a command sent again', () => {
     const codec = { ...base, encode: (ident: Parameters<typeof base.encode>[0], cmd: MachineCommand) => { if (cmd.op === OP.PAUSE) sends.push(cmd); return base.encode(ident, cmd); } };
     const start = async (replyTimeoutMs: number) => {
       gateway = new MachineGateway({
-        bus: new MemoryMachineBus(broker, lineFilter(ROOT, DEFAULT_LINE.siteId, DEFAULT_LINE.lineId)),
-        feed, lt, codec, line: DEFAULT_LINE, settings: { ...GATEWAY_SETTINGS, replyTimeoutMs, dispatchAttempts: 2 }, log: silentLog,
+        bus: new MemoryMachineBus(broker, lineFilter(ROOT, DEMO_FLEET.siteId, DEMO_FLEET.lineId)),
+        feed, lt, codec, line: DEMO_FLEET, settings: { ...GATEWAY_SETTINGS, replyTimeoutMs, dispatchAttempts: 2 }, log: silentLog,
       });
       await gateway.start();
     };
     await start(30);
-    const first = lt.parkRow(commandRow(commandTarget(DEFAULT_LINE, 'press-01'), OP.PAUSE));
+    const first = lt.parkRow(commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.PAUSE));
     await until(() => sends.length === 2);
     expect(sends.map((c) => [c.attempt, c.retry])).toEqual([[1, false], [2, true]]);
     expect(sends[1].issuedAt).toBe(sends[0].issuedAt);
@@ -134,7 +134,7 @@ describe('a command sent again', () => {
 
     await gateway!.stop();
     await start(5_000);
-    const later = lt.parkRow(commandRow(commandTarget(DEFAULT_LINE, 'press-01'), OP.PAUSE));
+    const later = lt.parkRow(commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.PAUSE));
     await until(() => sends.some((c) => c.cmdId === `${later.id}:command`));
     await gateway!.stop();
     await start(5_000);

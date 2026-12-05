@@ -4,6 +4,7 @@
  */
 
 import { HANDOFF_ERROR, LINE_ROLE, ROW_TYPE, handoffProgress, type HandoffErrorCode, type HandoffFacets, type HandoffUnit } from '../../../../services/machines/contracts';
+import type { WatchSpec } from '../../../../services/machines/watch';
 import { machineById, machineRole, stationRole, type LineDef } from '../../../../lib/machines/line';
 
 export const UNIT_ROUTE_WORKFLOW = 'machineUnitRoute';
@@ -13,7 +14,7 @@ export interface MachineStep {
   machineId: string;
   process: string;
   recipe: { id: string; version: string };
-  /** The machine's role when the line names one; line-<process> otherwise. */
+  /** The machine's role when the fleet names one; line-<process> otherwise. */
   role?: string;
   /** Parameters this station's job needs, sent to the machine as given. */
   parameters?: Record<string, unknown>;
@@ -36,7 +37,7 @@ const machineOf = (step: RouteStep | null) => (isMachineStep(step) ? step : null
 export interface UnitRouteInput {
   siteId: string;
   lineId: string;
-  /** Names this set of units on the line; part of every job id and signal key. */
+  /** Names this set of units on the route; part of every job id and signal key. */
   routeKey: string;
   orderRef: string;
   units: HandoffUnit[];
@@ -52,23 +53,25 @@ export interface UnitRouteInput {
   operatorRole?: string;
   /** The role of the people who decide units a machine finished on hold; line-quality by default. */
   qualityRole?: string;
-  /** The command the line's codec declares for a hold decision (`rowOps`); the decision is sent to the holding machine as that command. */
+  /** The command the fleet's codec declares for a hold decision (`rowOps`); the decision is sent to the holding machine as that command. */
   dispositionOp?: string;
+  /** The events each job into a machine keeps while it runs, as its `metadata.watch` (`take` and `aggregate`). */
+  watch?: Pick<WatchSpec, 'take' | 'aggregate'>;
 }
 
-/** Every machine on the line in order, each on its first recipe at the newest version. */
-export function lineSteps(line: LineDef): RouteStep[] {
-  return line.machines.map((m) => machineStep(line, m.machineId));
+/** Every machine in the fleet in order, each on its first recipe at the newest version. */
+export function fleetSteps(fleet: LineDef): RouteStep[] {
+  return fleet.machines.map((m) => machineStep(fleet, m.machineId));
 }
 
-/** A machine on the line as a route step, on its first recipe at the newest version. */
-export function machineStep(line: LineDef, machineId: string): MachineStep {
-  const m = machineById(line, machineId);
+/** A machine in the fleet as a route step, on its first recipe at the newest version. */
+export function machineStep(fleet: LineDef, machineId: string): MachineStep {
+  const m = machineById(fleet, machineId);
   const [id, versions] = Object.entries(m.recipes)[0];
   return { machineId, process: m.process, recipe: { id, version: versions[versions.length - 1] }, role: machineRole(m) };
 }
 
-/** One move between stations: from line entry (null) through each step to line exit (null), where a person receives. */
+/** One move between stations: from the route's start (null) through each step to its end (null), where a person receives. */
 export interface Hop {
   index: number;
   from: RouteStep | null;
@@ -87,7 +90,7 @@ export function jobIdFor(routeKey: string, step: RouteStep | null, attempt = 1):
 }
 
 /** `senderAttempt` is the attempt of the hop that brought the units to the sender. */
-export function hopFacets(input: UnitRouteInput, hop: Hop, attempt: number, senderAttempt = 1, units = input.units): HandoffFacets {
+export function hopFacets(input: UnitRouteInput, hop: Hop, attempt: number, senderAttempt = 1, units = input.units): HandoffFacets & Pick<UnitRouteInput, 'watch'> {
   return {
     siteId: input.siteId,
     lineId: input.lineId,
@@ -104,6 +107,7 @@ export function hopFacets(input: UnitRouteInput, hop: Hop, attempt: number, send
     artifactSha256: machineOf(hop.to) && input.artifact ? input.artifact.sha256 : null,
     attempt,
     ...(machineOf(hop.to)?.parameters ? { parameters: machineOf(hop.to)!.parameters } : {}),
+    ...(machineOf(hop.to) && input.watch ? { watch: input.watch } : {}),
   };
 }
 

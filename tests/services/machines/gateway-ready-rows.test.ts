@@ -6,15 +6,15 @@ import { DECISION, ROW_TYPE } from '../../../services/machines/contracts';
 import { commandTarget, readyRow } from '../../../services/machines/commands';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
 const byReady: LineDef = {
-  ...DEFAULT_LINE, machines: DEFAULT_LINE.machines.map((m) => (m.machineId === 'press-01' ? { ...m, paceBy: PACE_BY.READY } : m)),
+  ...DEMO_FLEET, machines: DEMO_FLEET.machines.map((m) => (m.machineId === 'press-01' ? { ...m, paceBy: PACE_BY.READY } : m)),
 };
-const ident = () => identOf(DEFAULT_LINE, 'press-01');
+const ident = () => identOf(DEMO_FLEET, 'press-01');
 const envelope = (body: Record<string, unknown>) => buildEnvelope(ident(), body);
 const publish = (env: ReturnType<typeof envelope>) => rig.broker.publish(machineTopic(ROOT, ident(), CHANNEL.READY), JSON.stringify(env));
 const dispatchedTo = (machineId: string) => rig.recorder.commands(machineId, OP.DISPATCH).map((c) => c.args.jobId);

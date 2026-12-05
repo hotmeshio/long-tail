@@ -5,12 +5,12 @@ import { identOf } from '../../../lib/machines/line';
 import { ROW_TYPE } from '../../../services/machines/contracts';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep } from '../../helpers/machine-line-fixtures';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
-const PRESS = identOf(DEFAULT_LINE, 'press-01');
+const PRESS = identOf(DEMO_FLEET, 'press-01');
 
 describe('inspecting a message (dry run)', () => {
   it('plans an alarm as a row for a person and creates none', async () => {

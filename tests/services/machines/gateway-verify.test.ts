@@ -8,12 +8,12 @@ import { concernsLine, statusFits } from '../../../services/machines/gateway/pla
 import { GatewayState } from '../../../services/machines/gateway/state';
 import { facetsFor, startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { sleep, until } from '../../helpers/machine-line-fixtures';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
-const PRESS = commandTarget(DEFAULT_LINE, 'press-01');
+const PRESS = commandTarget(DEMO_FLEET, 'press-01');
 const pauseFacets = { siteId: 'site-1', lineId: 'line-1', machineId: 'press-01', op: OP.PAUSE, args: {} };
 
 /** An event no stored row backs, as anyone able to publish on the event bus could send. */
@@ -88,11 +88,11 @@ describe('which events lead to a row read', () => {
 
   it('only the verbs the gateway acts on, for rows on this line', () => {
     const state = new GatewayState();
-    expect(concernsLine(state, DEFAULT_LINE, event('created', { type: ROW_TYPE.HANDOFF, metadata: facetsFor('U1', null, 'press-01') }))).toBe(true);
-    expect(concernsLine(state, DEFAULT_LINE, event('created', { type: ROW_TYPE.MACHINE_COMMAND, metadata: pauseFacets }))).toBe(true);
-    expect(concernsLine(state, DEFAULT_LINE, event('updated', { type: ROW_TYPE.MACHINE_COMMAND, metadata: pauseFacets }))).toBe(false);
-    expect(concernsLine(state, DEFAULT_LINE, event('created', { type: ROW_TYPE.MACHINE_COMMAND, metadata: { ...pauseFacets, lineId: 'line-2' } }))).toBe(false);
-    expect(concernsLine(state, DEFAULT_LINE, event('created', { type: 'review', metadata: { siteId: 'site-1', lineId: 'line-1' } }))).toBe(false);
+    expect(concernsLine(state, DEMO_FLEET, event('created', { type: ROW_TYPE.HANDOFF, metadata: facetsFor('U1', null, 'press-01') }))).toBe(true);
+    expect(concernsLine(state, DEMO_FLEET, event('created', { type: ROW_TYPE.MACHINE_COMMAND, metadata: pauseFacets }))).toBe(true);
+    expect(concernsLine(state, DEMO_FLEET, event('updated', { type: ROW_TYPE.MACHINE_COMMAND, metadata: pauseFacets }))).toBe(false);
+    expect(concernsLine(state, DEMO_FLEET, event('created', { type: ROW_TYPE.MACHINE_COMMAND, metadata: { ...pauseFacets, lineId: 'line-2' } }))).toBe(false);
+    expect(concernsLine(state, DEMO_FLEET, event('created', { type: 'review', metadata: { siteId: 'site-1', lineId: 'line-1' } }))).toBe(false);
   });
 
   it('a stored status must agree with the verb', () => {

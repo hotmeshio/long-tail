@@ -1,7 +1,7 @@
-# Learned addresses: layered on docker-compose.machines.yml. Long Tail's line
+# Learned addresses: layered on docker-compose.machines.yml. Long Tail's fleet
 # names stations only; each mock machine speaks as a permanent address
-# (factory-line-addresses.json) with a certificate whose CN is that address,
-# and the line learns which machine is at which station from its messages.
+# (factory-fleet-addresses.json) with a certificate whose CN is that address,
+# and the fleet learns which machine is at which station from its messages.
 # Usage:
 #   docker compose -f docker-compose.yml -f docker-compose.nats.yml -f docker-compose.machines.yml \
 #     -f docker-compose.machines-learned.yml up -d --build
@@ -9,17 +9,17 @@
 services:
   long-tail:
     environment:
-      MACHINE_FLEET_CONFIG: /etc/site/line.json
+      MACHINE_FLEET_CONFIG: /etc/site/fleet.json
 
-  # The learning line is the factory line alone; the south site stays out of this run.
+  # The learning fleet is the factory alone; the south site stays out of this run.
   machine-site:
     environment:
-      MACHINE_FLEET_CONFIG: /app/examples/workflows/machine-line/factory-line.json
-      MACHINE_LINE_ADDRESSES: /app/examples/workflows/machine-line/factory-line-addresses.json
+      MACHINE_FLEET_CONFIG: /app/examples/workflows/machine-line/factory-fleet.json
+      MACHINE_FLEET_ADDRESSES: /app/examples/workflows/machine-line/factory-fleet-addresses.json
 
   machine-mock-south:
     profiles: ["south"]
 
   machine-mock:
     environment:
-      MACHINE_LINE_ADDRESSES: /app/examples/workflows/machine-line/factory-line-addresses.json
+      MACHINE_FLEET_ADDRESSES: /app/examples/workflows/machine-line/factory-fleet-addresses.json

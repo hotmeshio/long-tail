@@ -7,7 +7,7 @@ import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
 import { facetsFor, startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -46,7 +46,7 @@ describe('dispatch: a machine that answers nothing', () => {
     await rig.line.network('press-01', { mode: 'drop' });
     const rows = [rig.park('U1', null, 'press-01'), rig.park('U2', null, 'press-01')];
     await until(() => rig.recorder.commands('press-01', OP.SNAPSHOT).length === 2);
-    const ident = identOf(DEFAULT_LINE, 'press-01');
+    const ident = identOf(DEMO_FLEET, 'press-01');
     rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.SNAPSHOT), JSON.stringify(buildEnvelope(ident, {
       bootId: press().bootId, software: press().software, mode: 'idle', enabled: true, recipe: null, alarms: [], cycles: 0,
       jobs: rows.map((r) => ({ jobId: r.metadata.jobId, units: r.metadata.units.map((u: { unitId: string }) => u.unitId), status: 'queued' })),
@@ -88,14 +88,14 @@ describe('dispatch: one unit per dispatch', () => {
   const perUnit = { codec: genericCodec({ root: ROOT, unitsPerDispatch: 1 }) };
 
   it('a single unit runs end to end with its own job', async () => {
-    rig = await startRig({}, {}, DEFAULT_LINE, perUnit);
+    rig = await startRig({}, {}, DEMO_FLEET, perUnit);
     const ended = await rig.handoff('A1', null, 'press-01');
     expect(ended.resolver_payload).toMatchObject({ received: true, units: ['A1'] });
     expect(rig.recorder.commands('press-01', OP.DISPATCH)[0].args).toMatchObject({ jobId: 'A1-press-01', units: [{ unitId: 'A1' }] });
   });
 
   it('sends one job per unit and claims once every job is accepted', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, perUnit);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, perUnit);
     const row = rig.park(['A1', 'A2'], null, 'press-01');
     await until(() => rig.lt.calls.some((c) => c.verb === 'claim' && c.id === row.id));
     expect(rig.recorder.commands('press-01', OP.DISPATCH).map((c) => [c.cmdId.split(':').pop(), c.args.jobId, c.args.units.map((u: any) => u.unitId)]))
@@ -104,7 +104,7 @@ describe('dispatch: one unit per dispatch', () => {
   });
 
   it('one refused unit fails the handoff and cancels the unit already accepted', async () => {
-    rig = await startRig({ autoArriveAtEntry: false, queueCapacity: 1 }, {}, DEFAULT_LINE, perUnit);
+    rig = await startRig({ autoArriveAtEntry: false, queueCapacity: 1 }, {}, DEMO_FLEET, perUnit);
     const ended = await rig.lt.ended(rig.park(['B1', 'B2'], null, 'press-01').id);
     expect(ended.resolver_payload).toMatchObject({ errorCode: 'dispatch-refused' });
     expect(ended.resolver_payload!.detail).toMatch(/queue full/);
@@ -116,7 +116,7 @@ describe('dispatch: one unit per dispatch', () => {
 describe('commands: replies are tracked', () => {
   it('logs a cancel the machine refuses and an ack nobody answers', async () => {
     const log = new RecordingLog();
-    rig = await startRig({}, { replyTimeoutMs: 20 }, DEFAULT_LINE, { log });
+    rig = await startRig({}, { replyTimeoutMs: 20 }, DEMO_FLEET, { log });
     await rig.handoff('U1', null, 'press-01');
     await rig.line.machine('cut-01').enable(false);
     const row = rig.park('U1', 'press-01', 'cut-01');
@@ -137,7 +137,7 @@ describe('commands: replies are tracked', () => {
 
 describe('dispatch: a machine that requires an artifact', () => {
   it('a row without one is refused by the controller and nothing reaches the machine', async () => {
-    const line = { ...DEFAULT_LINE, machines: DEFAULT_LINE.machines.map((m) => (m.machineId === 'press-01' ? { ...m, requireArtifact: true } : m)) };
+    const line = { ...DEMO_FLEET, machines: DEMO_FLEET.machines.map((m) => (m.machineId === 'press-01' ? { ...m, requireArtifact: true } : m)) };
     rig = await startRig({}, {}, line);
     const ended = await rig.handoff('U1', null, 'press-01');
     expect(ended.resolved_by).toBe(CONTROLLER);

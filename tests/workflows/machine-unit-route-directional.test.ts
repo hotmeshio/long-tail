@@ -5,7 +5,7 @@ import { getPool } from '../../lib/db';
 import * as escalationApi from '../../api/escalations';
 import { CHANNEL, OP } from '../../lib/machines/protocol';
 import { identOf } from '../../lib/machines/line';
-import { lineSteps } from '../../examples/workflows/machine-line/workflows/route';
+import { fleetSteps } from '../../examples/workflows/machine-line/workflows/route';
 import { ROW_TYPE, dispatchCommandId, signalKeys } from '../../services/machines/contracts';
 import { until } from '../helpers/machine-line-fixtures';
 import { DIRECTION, WIRE_ROOT, sendAsMachine } from '../helpers/machine-line-directional';
@@ -19,7 +19,7 @@ let rig: WorkflowRig;
 beforeAll(async () => { rig = await startWorkflowRig({ taskQueue: 'test-machine-route-directional' }); }, 60_000);
 afterAll(async () => rig?.stop(), 20_000);
 
-const steps = () => lineSteps(rig.line);
+const steps = () => fleetSteps(rig.line);
 const newKey = () => `R${Durable.guid().slice(0, 8)}`;
 const addressOf = (machineId: string) => identOf(rig.line, machineId).address!;
 

@@ -8,7 +8,7 @@ import { MemoryBroker, MemoryEscalationFeed, MemoryMachineBus } from '../../../l
 import { FakeLongTail } from '../../../services/machines/testing/fake-long-tail';
 import { commandRow, commandTarget } from '../../../services/machines/commands';
 import { sleep, until } from '../../../services/machines/testing/wait';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { OP } from '../../../lib/machines/protocol';
 import { GATEWAY_SETTINGS, facetsFor } from '../../helpers/machine-line-gateway-harness';
 import { ROOT } from '../../helpers/machine-line-fixtures';
@@ -18,7 +18,7 @@ function silentLine() {
   const broker = new MemoryBroker();
   const feed = new MemoryEscalationFeed(broker);
   const lt = new FakeLongTail(feed);
-  const ident = identOf(DEFAULT_LINE, 'press-01');
+  const ident = identOf(DEMO_FLEET, 'press-01');
   const heard: string[] = [];
   broker.connect('press-hand');
   broker.subscribe('press-hand', machineTopic(ROOT, ident, CHANNEL.CMD), (msg) => { heard.push(JSON.parse(msg.payload.toString()).body.op); });
@@ -26,8 +26,8 @@ function silentLine() {
     bootId: 'boot-1', software: '1.0', mode: 'idle', enabled: true, recipe: null, jobs: [], alarms: [], cycles: 0,
   })), true);
   const newGateway = () => new MachineGateway({
-    bus: new MemoryMachineBus(broker, lineFilter(ROOT, DEFAULT_LINE.siteId, DEFAULT_LINE.lineId)),
-    feed, lt, line: DEFAULT_LINE, settings: { ...GATEWAY_SETTINGS, replyTimeoutMs: 300, dispatchAttempts: 1 }, log: silentLog,
+    bus: new MemoryMachineBus(broker, lineFilter(ROOT, DEMO_FLEET.siteId, DEMO_FLEET.lineId)),
+    feed, lt, line: DEMO_FLEET, settings: { ...GATEWAY_SETTINGS, replyTimeoutMs: 300, dispatchAttempts: 1 }, log: silentLog,
   });
   return { lt, heard, broker, ident, gateway: newGateway(), newGateway };
 }
@@ -48,7 +48,7 @@ describe('a gateway that stops', () => {
     const line = silentLine();
     gateway = line.gateway;
     await gateway.start();
-    const row = line.lt.parkRow(commandRow(commandTarget(DEFAULT_LINE, 'press-01'), OP.PAUSE));
+    const row = line.lt.parkRow(commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.PAUSE));
     await until(() => line.heard.includes(OP.PAUSE));
     await gateway.stop();
     gateway = undefined;
@@ -60,7 +60,7 @@ describe('a gateway that stops', () => {
     const line = silentLine();
     gateway = line.gateway;
     await gateway.start();
-    const row = line.lt.park(stationRole(machineById(DEFAULT_LINE, 'press-01').process), facetsFor('U1', null, 'press-01'));
+    const row = line.lt.park(stationRole(machineById(DEMO_FLEET, 'press-01').process), facetsFor('U1', null, 'press-01'));
     await until(() => line.heard.includes(OP.DISPATCH));
     const sent = line.heard.length;
     await gateway.stop();

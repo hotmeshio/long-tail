@@ -1,15 +1,15 @@
 import { describe, it, expect } from 'vitest';
 
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { bridgeId, renderSiteConf } from '../../../lib/machines/site/site-conf';
 
-const conf = renderSiteConf(DEFAULT_LINE, {
+const conf = renderSiteConf(DEMO_FLEET, {
   root: 'line/v1', gatewayUser: 'line-gateway', gatewayPassword: 'gwpw', certDir: '/etc/site/certs', storeDir: '/data',
 });
 
 describe('site NATS config', () => {
   it('lets only the machine broker\'s bridge in over MQTT, publishing under the line', () => {
-    expect(bridgeId(DEFAULT_LINE)).toBe('site-1-line-1-bridge');
+    expect(bridgeId(DEMO_FLEET)).toBe('site-1-line-1-bridge');
     expect(conf).toContain('{ user: "CN=site-1-line-1-bridge", allowed_connection_types: ["MQTT"],');
     expect(conf).toContain('permissions: { publish: ["line.v1.site-1.line-1.>"], subscribe: { deny: [">"] } }');
     expect(conf).not.toContain('CN=site-1-line-1-press-01');
@@ -37,8 +37,8 @@ describe('site NATS config', () => {
 
 describe('lines under different roots', () => {
   it('gives each line\'s bridge and the gateway the subjects of that line\'s root', () => {
-    const second = { ...DEFAULT_LINE, lineId: 'line-2' };
-    const two = renderSiteConf([DEFAULT_LINE, second], {
+    const second = { ...DEMO_FLEET, lineId: 'line-2' };
+    const two = renderSiteConf([DEMO_FLEET, second], {
       root: (line) => (line.lineId === 'line-2' ? 'cell/v2' : 'line/v1'),
       gatewayUser: 'line-gateway', gatewayPassword: 'gwpw', certDir: '/etc/site/certs', storeDir: '/data',
     });

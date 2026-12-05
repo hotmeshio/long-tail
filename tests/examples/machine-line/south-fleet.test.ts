@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { join } from 'path';
 
-import { loadLine } from '../../../examples/workflows/machine-line/line';
+import { readFleet } from '../../../examples/workflows/machine-line/fleet';
 import { loadManifests, manifestSteps } from '../../../examples/workflows/machine-line/manifests';
 import { exitRole } from '../../../lib/machines/line';
 
 const EXAMPLE = join(__dirname, '../../../examples/workflows/machine-line');
-const line = loadLine(join(EXAMPLE, 'factory-line-south.json'));
+const line = readFleet(join(EXAMPLE, 'factory-fleet-south.json'));
 const manifests = loadManifests(join(EXAMPLE, 'route-manifests-south.json'));
 
 // The south site's line: a second line for the index, driven by its own manifests.

@@ -13,13 +13,14 @@ import { systemEventsConfig } from '../../lib/events/system-events';
 import { CallbackEventAdapter } from '../../lib/events/callback';
 import { machineUnitRoute } from '../../examples/workflows/machine-line';
 import { bambuCodec } from '../../examples/workflows/bambu-printer/codec';
-import { BAMBU_ROLES, PRINT_PROCESS, PRINT_RECIPE, bambuLine } from '../../examples/workflows/bambu-printer/env';
+import { BAMBU_ROLES, PRINT_PROCESS, PRINT_RECIPE, bambuFleet, printWatch } from '../../examples/workflows/bambu-printer/env';
 import { DECISION, HANDOFF_ERROR, ROW_TYPE, signalKeys } from '../../services/machines/contracts';
 import { MachineGateway } from '../../services/machines/gateway/gateway';
 import { ApiLineEscalations } from '../../services/machines/gateway/api-escalations';
 import { silentLog } from '../../services/machines/gateway/log';
 import { ensureLineBots } from '../../services/machines/identities';
 import { exitRole, operatorRole } from '../../lib/machines/line';
+import { fleetLine } from '../../lib/machines/line-roles';
 import { lineFilter } from '../../lib/machines/protocol';
 import { CallbackEscalationFeed, MemoryBroker, MemoryMachineBus } from '../../lib/machines/transport';
 import { SimPrinter } from '../helpers/bambu-printer-sim';
@@ -29,15 +30,16 @@ import type { LTEscalationRecord } from '../../types';
 const { Connection, Client, Worker } = Durable;
 const TASK_QUEUE = 'test-bambu-print-route';
 const ROOT = 'line/v1';
-// A line of its own per run, so rows left by another run belong to another line.
-const LINE = bambuLine([{ station: STATION, serial: SERIAL, host: 'sim', code: 'sim', enabled: true }], { BAMBU_SITE_ID: 'site-1', BAMBU_LINE_ID: `print-${Date.now().toString(36)}` });
+// A fleet of its own per run, so escalations left by another run belong to another fleet.
+const FLEET = bambuFleet([{ station: STATION, serial: SERIAL, host: 'sim', code: 'sim', enabled: true }], { BAMBU_SITE_ID: 'site-1', BAMBU_FLEET_ID: `print-${Date.now().toString(36)}` });
+const LINE = fleetLine(FLEET);
 const STEP = { machineId: STATION, process: PRINT_PROCESS, recipe: { ...PRINT_RECIPE } };
 const ARTIFACT = { url: 'http://files.local/part.gcode.3mf', sha256: 'a'.repeat(64) };
 
-// One print through the real orchestrator: the route parks the same rows it
-// would for people; the gateway, speaking to a simulated Bambu printer through
-// the Bambu codec, claims the print row as the printer, notes its lifecycle,
-// and resolves it at the finish; a person unloads the part.
+// One print through the real orchestrator: the route parks the same escalations
+// it would for people; the gateway, speaking to a simulated Bambu printer through
+// the Bambu codec, claims the print job as the printer, keeps what its watch
+// takes, and resolves it at the finish; a person unloads the part.
 
 describe('a Bambu print through the unit route (workflow + gateway + simulated printer)', () => {
   let client: InstanceType<typeof Client>;
@@ -98,8 +100,8 @@ describe('a Bambu print through the unit route (workflow + gateway + simulated p
     lt = new ApiLineEscalations((as) => users.get(as)!);
     gateway = new MachineGateway({
       bus: new MemoryMachineBus(broker, lineFilter(ROOT, LINE.siteId, LINE.lineId)),
-      feed: new CallbackEscalationFeed(callbacks, 50), lt, line: LINE, codec: bambuCodec({ root: ROOT, line: LINE }), log: silentLog,
-      settings: { topicRoot: ROOT, replyTimeoutMs: 2_000, dispatchAttempts: 2, offlineDebounceMs: 60_000, dispatchTtlMs: 600_000, quietMs: 0, lifecycle: true, progressStep: 25 },
+      feed: new CallbackEscalationFeed(callbacks, 50), lt, line: LINE, codec: bambuCodec({ root: ROOT, fleet: FLEET }), log: silentLog,
+      settings: { topicRoot: ROOT, replyTimeoutMs: 2_000, dispatchAttempts: 2, offlineDebounceMs: 60_000, dispatchTtlMs: 600_000, quietMs: 0, progressStep: 25 },
     });
     await gateway.start();
   }, 60_000);
@@ -120,13 +122,13 @@ describe('a Bambu print through the unit route (workflow + gateway + simulated p
     return client.workflow.start({
       args: [{ data: {
         siteId: LINE.siteId, lineId: LINE.lineId, routeKey, orderRef: `ORD-${routeKey}`, units: [{ unitId: `U-${routeKey}`, carrierId: `CR-${routeKey}` }],
-        steps: [STEP], artifact: ARTIFACT, exitRole: exitRole(LINE), operatorRole: operatorRole(LINE),
+        steps: [STEP], artifact: ARTIFACT, exitRole: exitRole(LINE), operatorRole: operatorRole(LINE), watch: printWatch(25),
       } }],
       taskQueue: TASK_QUEUE, workflowName: 'machineUnitRoute', workflowId: `bpr-${routeKey}`, expire: 300,
     });
   }
 
-  it('prints: the print row holds the lifecycle and resolves at the finish; a person unloads the part', async () => {
+  it('prints: the print job keeps what its watch takes and resolves at the finish; a person unloads the part', async () => {
     const routeKey = `P${Durable.guid().slice(0, 8)}`;
     const handle = await start(routeKey);
     const print = await rowBySignal(signalKeys.handoff(routeKey, 0, 1));
@@ -137,7 +139,7 @@ describe('a Bambu print through the unit route (workflow + gateway + simulated p
     const keys = await itemKeysOf(print.id);
     const unit = `U-${routeKey}`;
     expect(keys).toEqual([`started:${unit}`, `progress:${unit}:25`, `progress:${unit}:50`, `progress:${unit}:75`, `arrived:${unit}`]);
-    expect((done.metadata as any).progress).toMatchObject({ percent: expect.any(Number) });
+    expect((done.metadata as any).aggregate).toMatchObject({ percent: expect.any(Number) });
 
     const out = await rowBySignal(signalKeys.handoff(routeKey, 1, 1));
     await eventually(async () => (await itemKeysOf(out.id)).includes(`released:${unit}`));
@@ -146,7 +148,7 @@ describe('a Bambu print through the unit route (workflow + gateway + simulated p
     expect(printer.requests.filter((r) => r.print?.command === 'project_file')[0].print).toMatchObject({ url: ARTIFACT.url, subtask_name: `${routeKey}-${STATION}~${unit}` });
   }, 60_000);
 
-  it('a runout pauses the print: a servicing row comes and goes, and the print row notes the pause and the resume', async () => {
+  it('a runout pauses the print: a servicing alarm comes and goes, and the print job keeps the alarm raised and cleared', async () => {
     const routeKey = `R${Durable.guid().slice(0, 8)}`;
     printer.hold(50);
     const handle = await start(routeKey);
@@ -159,14 +161,14 @@ describe('a Bambu print through the unit route (workflow + gateway + simulated p
       return escalations[0];
     });
     expect((alarm.metadata as any)).toMatchObject({ machineId: STATION, code: '07FF-8011' });
-    await eventually(async () => (await itemKeysOf(print.id)).some((k) => k.startsWith('paused:print-error:')));
+    await eventually(async () => (await itemKeysOf(print.id)).some((k) => k.startsWith('alarm:print-error:raised:')));
 
     printer.resumeAtPrinter();
     printer.release();
     await eventually(async () => (await row(alarm.id)).status === 'resolved');
     await eventually(async () => (await row(print.id)).status === 'resolved');
     const keys = await itemKeysOf(print.id);
-    expect(keys.filter((k) => /^(paused|resumed):/.test(k))).toHaveLength(2);
+    expect(keys.filter((k) => /^alarm:print-error:(raised|cleared):/.test(k))).toHaveLength(2);
     expect(keys.length).toBeLessThanOrEqual(7);
 
     await unload((await rowBySignal(signalKeys.handoff(routeKey, 1, 1))).id);
@@ -191,7 +193,7 @@ describe('a Bambu print through the unit route (workflow + gateway + simulated p
     expect((await handleB.result() as any).data).toMatchObject({ status: 'complete' });
   }, 60_000);
 
-  it('a print the printer refuses goes to the line operator to decide', async () => {
+  it('a print the printer refuses goes to the fleet operator to decide', async () => {
     const routeKey = `F${Durable.guid().slice(0, 8)}`;
     printer.occupy();
     const handle = await start(routeKey);

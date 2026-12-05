@@ -1,22 +1,22 @@
-# Machine line override: machines speak MQTT 5 to a machine broker
-# (Mosquitto, client certificates), which bridges each line's topics into a
-# site NATS (JetStream) of its own; and the mock lines, one per site.
+# Machine fleets override: machines speak MQTT 5 to a machine broker
+# (Mosquitto, client certificates), which bridges each fleet's topics into a
+# site NATS (JetStream) of its own; and the mock fleets, one per site.
 # Long Tail runs the gateway in process (start({ machines })), resolving
 # escalation rows as each machine; `--profile standalone-gateway` runs it as
 # its own service over the HTTP API instead.
 # Usage:
 #   docker compose -f docker-compose.yml -f docker-compose.nats.yml -f docker-compose.machines.yml up -d --build
 # Then drive it:
-#   npm run machine:line                                        # the factory line (site-1), drills on :8090
-#   MACHINE_FLEET_CONFIG=examples/workflows/machine-line/factory-line-south.json \
+#   npm run machine:line                                        # the factory fleet (site-1), drills on :8090
+#   MACHINE_FLEET_CONFIG=examples/workflows/machine-line/factory-fleet-south.json \
 #   MACHINE_MANIFESTS=examples/workflows/machine-line/route-manifests-south.json \
-#   SIM_URL=http://localhost:8091 npm run machine:line           # the south line (site-2), drills on :8091
+#   SIM_URL=http://localhost:8091 npm run machine:line           # the south fleet (site-2), drills on :8091
 
 x-machine-env: &machine-env
   MACHINE_TRANSPORT: nats
   MACHINE_TOPIC_ROOT: ${MACHINE_TOPIC_ROOT:-line/v1}
-  # Every line the site runs; the mocks each take one of them.
-  MACHINE_FLEET_CONFIG: ${MACHINE_FLEET_CONFIG:-/app/examples/workflows/machine-line/factory-line.json,/app/examples/workflows/machine-line/factory-line-south.json}
+  # Every fleet the site runs; the mocks each take one of them.
+  MACHINE_FLEET_CONFIG: ${MACHINE_FLEET_CONFIG:-/app/examples/workflows/machine-line/factory-fleet.json,/app/examples/workflows/machine-line/factory-fleet-south.json}
   MACHINE_SITE_NATS_URL: nats://site-nats:4222
   MACHINE_SITE_NATS_USER: line-gateway
   MACHINE_SITE_NATS_PASSWORD: ${MACHINE_SITE_NATS_PASSWORD:-dev_gateway_secret}
@@ -97,7 +97,7 @@ services:
       - "${MACHINE_MOCK_PORT:-8090}:8090"
     environment:
       <<: *machine-env
-      MACHINE_FLEET_CONFIG: /app/examples/workflows/machine-line/factory-line.json
+      MACHINE_FLEET_CONFIG: /app/examples/workflows/machine-line/factory-fleet.json
       MOCK_LINE_PORT: 8090
       MOCK_LINE_PUBLIC_URL: http://machine-mock:8090
       MOCK_LINE_START_ENABLED: "true"
@@ -121,7 +121,7 @@ services:
       - "${MACHINE_MOCK_SOUTH_PORT:-8091}:8091"
     environment:
       <<: *machine-env
-      MACHINE_FLEET_CONFIG: /app/examples/workflows/machine-line/factory-line-south.json
+      MACHINE_FLEET_CONFIG: /app/examples/workflows/machine-line/factory-fleet-south.json
       MOCK_LINE_PORT: 8091
       MOCK_LINE_PUBLIC_URL: http://machine-mock-south:8091
       MOCK_LINE_START_ENABLED: "true"

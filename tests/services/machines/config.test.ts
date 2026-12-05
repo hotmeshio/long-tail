@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import { fleetConfigPaths, loadMachineLineConfig } from '../../../services/machines/config';
 import { clientIds, stationRole, validateLine } from '../../../lib/machines/line';
-import { DEFAULT_LINE, loadLine } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET, readFleet } from '../../../examples/workflows/machine-line/fleet';
 
 describe('machine line config', () => {
   it('defaults to the memory transport and memory feed', () => {
@@ -76,35 +76,35 @@ describe('lifecycle notes', () => {
 
 describe('line definition', () => {
   it('loads the default line in route order', () => {
-    const line = loadLine();
+    const line = readFleet();
     expect(line.machines.map((m) => m.machineId)).toEqual(['press-01', 'cut-01', 'inspect-01']);
     expect(clientIds(line)).toEqual(['site-1-line-1-press-01', 'site-1-line-1-cut-01', 'site-1-line-1-inspect-01']);
   });
 
   it('rejects ids that break topics, duplicates and empty lines', () => {
-    expect(() => validateLine({ ...DEFAULT_LINE, siteId: 'site.1' })).toThrow();
-    expect(() => validateLine({ ...DEFAULT_LINE, machines: [] })).toThrow(/no machines/);
-    expect(() => validateLine({ ...DEFAULT_LINE, machines: [DEFAULT_LINE.machines[0], DEFAULT_LINE.machines[0]] })).toThrow(/duplicate/);
+    expect(() => validateLine({ ...DEMO_FLEET, siteId: 'site.1' })).toThrow();
+    expect(() => validateLine({ ...DEMO_FLEET, machines: [] })).toThrow(/no machines/);
+    expect(() => validateLine({ ...DEMO_FLEET, machines: [DEMO_FLEET.machines[0], DEMO_FLEET.machines[0]] })).toThrow(/duplicate/);
   });
 
   it('names each machine on the wire by its address when it has one, and keeps addresses unique', () => {
-    const [press, ...rest] = DEFAULT_LINE.machines;
-    const line = { ...DEFAULT_LINE, machines: [{ ...press, address: '8f77e321' }, ...rest] };
+    const [press, ...rest] = DEMO_FLEET.machines;
+    const line = { ...DEMO_FLEET, machines: [{ ...press, address: '8f77e321' }, ...rest] };
     expect(clientIds(validateLine(line))[0]).toBe('site-1-line-1-8f77e321');
     expect(() => validateLine({ ...line, machines: [line.machines[0], { ...rest[0], address: '8f77e321' }] })).toThrow(/duplicate address/);
     expect(() => validateLine({ ...line, machines: [{ ...press, address: 'a/b' }] })).toThrow();
   });
 
   it('a line that learns addresses needs none declared, names no broker user for those stations, and rejects an unknown mode', () => {
-    const learned = validateLine({ ...DEFAULT_LINE, addressing: 'learned' });
+    const learned = validateLine({ ...DEMO_FLEET, addressing: 'learned' });
     expect(clientIds(learned)).toEqual([]);
-    const [press, ...rest] = DEFAULT_LINE.machines;
+    const [press, ...rest] = DEMO_FLEET.machines;
     expect(clientIds(validateLine({ ...learned, machines: [{ ...press, address: '8f77e321' }, ...rest] }))).toEqual(['site-1-line-1-8f77e321']);
-    expect(() => validateLine({ ...DEFAULT_LINE, addressing: 'guessed' as any })).toThrow(/addressing must be one of/);
+    expect(() => validateLine({ ...DEMO_FLEET, addressing: 'guessed' as any })).toThrow(/addressing must be one of/);
   });
 
   it('accepts a whole queue depth of at least 1 and rejects anything else', () => {
-    const withDepth = (queueDepth: unknown) => ({ ...DEFAULT_LINE, machines: [{ ...DEFAULT_LINE.machines[0], queueDepth: queueDepth as number }] });
+    const withDepth = (queueDepth: unknown) => ({ ...DEMO_FLEET, machines: [{ ...DEMO_FLEET.machines[0], queueDepth: queueDepth as number }] });
     expect(validateLine(withDepth(3)).machines[0].queueDepth).toBe(3);
     for (const bad of [0, -1, 1.5, '2']) expect(() => validateLine(withDepth(bad))).toThrow(/queueDepth/);
   });

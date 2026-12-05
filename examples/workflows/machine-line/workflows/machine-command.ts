@@ -15,7 +15,7 @@ export const MACHINE_COMMAND_WORKFLOW = 'machineCommand';
 export interface MachineCommandInput extends CommandTarget {
   /** Names this request; part of the signal key. */
   requestKey: string;
-  /** A control op, `snapshot`, or one the line's codec declares. */
+  /** A control op, `snapshot`, or one the fleet's codec declares. */
   op: string;
   args?: Record<string, unknown>;
   /** How long to wait for the row to resolve. */

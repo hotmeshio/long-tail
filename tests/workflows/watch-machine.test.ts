@@ -16,7 +16,7 @@ import { MachineGateway } from '../../services/machines/gateway/gateway';
 import { silentLog } from '../../services/machines/gateway/log';
 import { ensureLineBots } from '../../services/machines/identities';
 import { CallbackEventAdapter } from '../../lib/events/callback';
-import { DEFAULT_LINE } from '../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 import { LEVEL, lineFilter } from '../../lib/machines/protocol';
 import { CallbackEscalationFeed, MemoryMachineBus } from '../../lib/machines/transport';
 import { ApiLineEscalations } from '../../services/machines/gateway/api-escalations';
@@ -32,7 +32,7 @@ async function eventually(check: () => Promise<boolean>, ms: number): Promise<vo
   }
 }
 const TASK_QUEUE = 'test-watch-machine';
-const LINE = { ...structuredClone(DEFAULT_LINE), lineId: `line-${Date.now().toString(36)}` };
+const LINE = { ...structuredClone(DEMO_FLEET), lineId: `line-${Date.now().toString(36)}` };
 
 // A workflow parks a watch through the real orchestrator; the gateway hears
 // the mock press, adds the items the watch takes, and resolves it as the

@@ -3,9 +3,9 @@ import { describe, it, expect } from 'vitest';
 import { DECISION, ROW_TYPE, readySignalKey } from '../../../services/machines/contracts';
 import { isReady, planReady, readyAccepted, readyCreated, readyUnspent, restoreReady, spendReady } from '../../../services/machines/gateway/ready';
 import { DISPATCH_STATE, GatewayState } from '../../../services/machines/gateway/state';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
-const parsed = (machineId = 'press-01') => ({ kind: 'ready', ident: { siteId: DEFAULT_LINE.siteId, lineId: DEFAULT_LINE.lineId, machineId } }) as any;
+const parsed = (machineId = 'press-01') => ({ kind: 'ready', ident: { siteId: DEMO_FLEET.siteId, lineId: DEMO_FLEET.lineId, machineId } }) as any;
 const env = { id: 'msg-1', at: '2026-11-19T00:00:00Z', body: {} } as any;
 
 function paced(): GatewayState {
@@ -20,7 +20,7 @@ describe('planReady', () => {
     const [action] = planReady(state, parsed(), env, undefined) as any[];
     expect(action).toMatchObject({
       kind: 'createReadyRow', machineId: 'press-01',
-      row: { type: ROW_TYPE.MACHINE_READY, role: 'press', signal_key: readySignalKey(DEFAULT_LINE.siteId, DEFAULT_LINE.lineId, 'press-01', 'msg-1') },
+      row: { type: ROW_TYPE.MACHINE_READY, role: 'press', signal_key: readySignalKey(DEMO_FLEET.siteId, DEMO_FLEET.lineId, 'press-01', 'msg-1') },
     });
     expect(planReady(state, parsed(), env, true)).toEqual([]);
   });
@@ -72,11 +72,11 @@ describe('a ready\'s life', () => {
 
 describe('restoreReady', () => {
   const lt = (open: any[], ended: any[]) => ({ listOpen: async () => open, listEnded: async () => ended }) as any;
-  const md = { siteId: DEFAULT_LINE.siteId, lineId: DEFAULT_LINE.lineId, machineId: 'press-01' };
+  const md = { siteId: DEMO_FLEET.siteId, lineId: DEMO_FLEET.lineId, machineId: 'press-01' };
 
   it('reads open ready rows of this line back', async () => {
     const state = paced();
-    expect(await restoreReady(state, lt([{ id: 'r-1', metadata: md }, { id: 'r-x', metadata: { ...md, lineId: 'other' } }], []), DEFAULT_LINE)).toBe(1);
+    expect(await restoreReady(state, lt([{ id: 'r-1', metadata: md }, { id: 'r-x', metadata: { ...md, lineId: 'other' } }], []), DEMO_FLEET)).toBe(1);
     expect([...state.readyRows]).toEqual([['r-1', 'press-01']]);
   });
 
@@ -84,11 +84,11 @@ describe('restoreReady', () => {
     const ended = [{ id: 'r-1', metadata: md, resolver_payload: JSON.stringify({ decision: DECISION.DISPATCHED, rowId: 'h-1' }) }];
     const waiting = paced();
     waiting.index({ id: 'h-1', dispatch: DISPATCH_STATE.WAITING, toMachine: 'press-01', units: [] } as any);
-    expect(await restoreReady(waiting, lt([], ended), DEFAULT_LINE)).toBe(1);
+    expect(await restoreReady(waiting, lt([], ended), DEMO_FLEET)).toBe(1);
     expect(isReady(waiting, 'press-01')).toBe(true);
     const accepted = paced();
     accepted.index({ id: 'h-1', dispatch: DISPATCH_STATE.ACCEPTED, toMachine: 'press-01', units: [] } as any);
-    expect(await restoreReady(accepted, lt([], ended), DEFAULT_LINE)).toBe(0);
+    expect(await restoreReady(accepted, lt([], ended), DEMO_FLEET)).toBe(0);
     expect(isReady(accepted, 'press-01')).toBe(false);
   });
 });

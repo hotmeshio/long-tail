@@ -22,7 +22,7 @@ const valid = (seen: Inspection[]) => expect(seen.flatMap((s) => s.violations)).
 
 describe('bambu codec: decode', () => {
   it('reads the bridge state as presence, from the station the serial names', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     const up = codec.decode(`${prefix}/bridge`, '1');
     expect(up[0].parsed).toMatchObject({ kind: MESSAGE_KIND.PRESENCE, ident });
     expect(up[0].body?.body).toEqual({ online: true });
@@ -32,19 +32,19 @@ describe('bambu codec: decode', () => {
 
   it('reads the same from a fleet', () => {
     const { lineId, ...rest } = LINE;
-    const codec = bambuCodec({ root: ROOT, line: { ...rest, fleetId: lineId } });
+    const codec = bambuCodec({ root: ROOT, fleet: { ...rest, fleetId: lineId } });
     expect(codec.decode(`${prefix}/bridge`, '1')[0].parsed).toMatchObject({ kind: MESSAGE_KIND.PRESENCE, ident });
   });
 
   it('ignores its own requests, other lines, and printers not on the line', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     expect(codec.decode(`${prefix}/request`, '{}')).toEqual([]);
     expect(codec.decode(`${ROOT}/site-1/other/${SERIAL}/report`, JSON.stringify(fullReport()))).toEqual([]);
     expect(codec.decode(`${ROOT}/site-1/print-1/01P00A999999999/report`, JSON.stringify(fullReport()))).toEqual([]);
   });
 
   it('reads a full report of its print as started, progress and a snapshot naming the job', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     const seen = report(codec, fullReport());
     valid(seen);
     expect(kinds(seen)).toEqual(['job:started', 'job:progress', MESSAGE_KIND.SNAPSHOT]);
@@ -54,14 +54,14 @@ describe('bambu codec: decode', () => {
   });
 
   it('reads a print started elsewhere as a snapshot with no job', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     const seen = report(codec, fullReport({ subtask_name: 'someone-elses-print', gcode_state: 'IDLE' }));
     expect(kinds(seen)).toEqual([MESSAGE_KIND.SNAPSHOT]);
     expect(bodies(seen)[0].jobs).toEqual([]);
   });
 
   it('follows partial reports: progress when the percent moves, nothing for temperatures, the finish as arrival and finished', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     report(codec, fullReport());
     expect(report(codec, partial({ nozzle_temper: 249.8, wifi_signal: '-45dBm' }))).toEqual([]);
     const moved = report(codec, partial({ mc_percent: 60, mc_remaining_time: 26 }));
@@ -75,7 +75,7 @@ describe('bambu codec: decode', () => {
   });
 
   it('reads a failed print as the job withdrawn', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     report(codec, fullReport());
     const failed = report(codec, partial({ gcode_state: 'FAILED' }));
     expect(kinds(failed)).toEqual(['job:withdrawn']);
@@ -83,7 +83,7 @@ describe('bambu codec: decode', () => {
   });
 
   it('raises a print error as a critical alarm with its meaning, and clears it under the same raise', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     report(codec, fullReport());
     const raised = report(codec, partial({ gcode_state: 'PAUSE', print_error: 134184977 }));
     valid(raised);
@@ -95,7 +95,7 @@ describe('bambu codec: decode', () => {
   });
 
   it('reads acknowledgements as replies under the request\'s id, refused with the printer\'s code', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     const ok = report(codec, accepted('project_file', 'row-1:dispatch'));
     expect(ok[0].parsed?.kind).toBe(MESSAGE_KIND.REPLY);
     expect(bodies(ok)[0]).toEqual({ cmdId: 'row-1:dispatch', status: REPLY_STATUS.ACCEPTED, reason: '' });
@@ -104,7 +104,7 @@ describe('bambu codec: decode', () => {
   });
 
   it('answers a replayed message with the same messages, and only once changes state', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     report(codec, fullReport());
     const msg = partial({ gcode_state: 'FINISH' });
     const first = report(codec, msg);
@@ -118,7 +118,7 @@ describe('bambu codec: encode', () => {
   const unit = { unitId: 'U-0001', carrierId: null, artifact: { url: 'http://files.local/part.gcode.3mf', sha256: 'ab' } };
 
   it('sends a dispatch as project_file on the printer\'s request topic, named for the job and unit', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     const [wire] = codec.encode(ident, dispatch({ jobId: 'lt-print-0001-p1s-01', units: [unit] }));
     expect(wire.topic).toBe(`${prefix}/request`);
     expect(JSON.parse(wire.payload).print).toMatchObject({
@@ -128,14 +128,14 @@ describe('bambu codec: encode', () => {
   });
 
   it('sends nothing for a dispatch without a file, or a command the printer has no request for', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     expect(codec.encode(ident, dispatch({ jobId: 'J', units: [{ unitId: 'U' }] }))).toEqual([]);
     expect(codec.encode(ident, { cmdId: 'c', op: OP.CHANGEOVER, args: {} })).toEqual([]);
     expect(codec.encode(ident, { cmdId: 'c', op: OP.STOP, args: {} })).toEqual([]);
   });
 
   it('pauses and resumes, and cancels only the print the printer is running', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     report(codec, fullReport());
     expect(JSON.parse(codec.encode(ident, { cmdId: 'c1', op: OP.PAUSE, args: {} })[0].payload).print).toMatchObject({ command: 'pause', sequence_id: 'c1' });
     expect(JSON.parse(codec.encode(ident, { cmdId: 'c2', op: OP.RESUME, args: {} })[0].payload).print).toMatchObject({ command: 'resume' });
@@ -144,7 +144,7 @@ describe('bambu codec: encode', () => {
   });
 
   it('asks for a snapshot with pushall, and the next full report answers it', () => {
-    const codec = bambuCodec({ root: ROOT, line: LINE });
+    const codec = bambuCodec({ root: ROOT, fleet: LINE });
     expect(codec.snapshotOnStart).toBe(true);
     const [ask] = codec.encode(ident, { cmdId: 'p1s-01:takeover:1', op: OP.SNAPSHOT, args: {} });
     expect(JSON.parse(ask.payload)).toEqual({ pushing: { sequence_id: 'p1s-01:takeover:1', command: 'pushall' } });

@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { CHANNEL, DISPATCH_ON, OP, REPLY_STATUS, buildEnvelope, genericCodec, machineTopic } from '../../../lib/machines/protocol';
 import { identOf } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { HANDOFF_ERROR, dispatchCommandId } from '../../../services/machines/contracts';
 import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
@@ -16,12 +16,12 @@ const onArrival = (perDispatch: number | null = null) => ({ codec: genericCodec(
 
 /** The machine's own reply to a dispatch command, as one that prepares its jobs sends it. */
 function reply(cmdId: string, status: string, reason: string, extra: Record<string, unknown> = {}): void {
-  const ident = identOf(DEFAULT_LINE, 'press-01');
+  const ident = identOf(DEMO_FLEET, 'press-01');
   rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.REPLY), JSON.stringify(buildEnvelope(ident, { cmdId, status, reason, ...extra })));
 }
 
 function scanIn(unitId: string, jobId = `${unitId}-press-01`): void {
-  const ident = identOf(DEFAULT_LINE, 'press-01');
+  const ident = identOf(DEMO_FLEET, 'press-01');
   const body = { event: 'arrived', jobId, unitId, orderRef: 'ORD-1', recipe: null, carrierId: `CR-${unitId}`, visitId: `visit-${unitId}` };
   rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.JOB), JSON.stringify(buildEnvelope(ident, body)));
 }
@@ -30,7 +30,7 @@ const dispatches = () => rig.recorder.commands('press-01', OP.DISPATCH);
 
 /** A machine whose replies the gateway hears only from these tests. */
 async function silentMock(log?: RecordingLog, perDispatch: number | null = null): Promise<void> {
-  rig = await startRig({ autoArriveAtEntry: false }, { replyTimeoutMs: 500 }, DEFAULT_LINE, { ...onArrival(perDispatch), ...(log ? { log } : {}) });
+  rig = await startRig({ autoArriveAtEntry: false }, { replyTimeoutMs: 500 }, DEMO_FLEET, { ...onArrival(perDispatch), ...(log ? { log } : {}) });
   rig.line.config('press-01', { replyMode: 'drop' });
 }
 

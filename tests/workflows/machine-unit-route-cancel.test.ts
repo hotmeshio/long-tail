@@ -3,7 +3,7 @@ import { Durable } from '@hotmeshio/hotmesh';
 
 import * as escalationApi from '../../api/escalations';
 import * as escalationService from '../../services/escalation';
-import { lineSteps } from '../../examples/workflows/machine-line/workflows/route';
+import { fleetSteps } from '../../examples/workflows/machine-line/workflows/route';
 import { DECISION, HANDOFF_ERROR, signalKeys } from '../../services/machines/contracts';
 import { machineRole, machineById } from '../../lib/machines/line';
 import { OP } from '../../lib/machines/protocol';
@@ -23,7 +23,7 @@ describe('machine unit route: a cancelled handoff', () => {
   it('stops the sender\'s job through a command row on its role, then asks the operator', async () => {
     rig.harness.line.config('press-01', { cycleSec: 5_000 });
     const routeKey = `R${Durable.guid().slice(0, 8)}`;
-    const handle = await rig.start(routeKey, ['C1'], { steps: lineSteps(rig.line) });
+    const handle = await rig.start(routeKey, ['C1'], { steps: fleetSteps(rig.line) });
     const senderJob = `${routeKey}-press-01`;
     const intoCut = await rig.rowBySignal(signalKeys.handoff(routeKey, 1, 1), 30_000);
     await eventually(async () => rig.harness.line.machine('press-01').cell.jobs.get(senderJob)?.status === 'running');

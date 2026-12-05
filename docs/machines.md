@@ -226,10 +226,16 @@ The gateway sends the job to `toMachine` when the escalation is parked, and clai
 { received: true, receiver: 'cut-01', units: ['U1', 'U2'] }
 ```
 
-To keep the job's progress on the same escalation, give it `metadata.watch`. The gateway reads the machine's events for that job and adds the ones the watch takes:
+To keep the job's progress on the same escalation, give it `metadata.watch`. The gateway reads the machine's events for that job and adds the ones the watch takes. `Machines.lifecycleTake(step)` takes the job's start, each progress step, each named stage, and every alarm raised and cleared while it runs:
 
 ```typescript
-metadata: { ...facets, watch: { take: { progress: { key: 'progress:{step}', step: 10 }, alarm: { key: 'alarm:{alarmId}:{state}' } }, aggregate: { peakBedC: { from: 'progress.detail.bedC', reduce: 'max' } } } }
+metadata: {
+  ...facets,
+  watch: {
+    take: Machines.lifecycleTake(25),   // started:U1, progress:U1:25, stage:U1:heating, alarm:A-7:raised:<at>, alarm:A-7:cleared:<at>
+    aggregate: { percent: { from: 'progress.percent', reduce: 'latest' }, peakBedC: { from: 'progress.detail.bedC', reduce: 'max' } },
+  },
+}
 ```
 
 The job still ends when its units arrive, so this watch has no `until` or `max`. A watch the fleet cannot serve adds one `watch-refused` item with the reason, and the job carries on.
@@ -481,7 +487,6 @@ These settings apply to every fleet and come from the environment:
 | `MACHINE_OFFLINE_DEBOUNCE_MS` | `15000` | Offline this long before a `machine-offline` escalation |
 | `MACHINE_QUIET_MS` | `90000` | Silent this long before a `machine-quiet` escalation; `0` turns it off |
 | `MACHINE_RECEIPT_DELAY_MS` | `250` | How long confirmed message ids gather before a receipt goes out |
-| `MACHINE_LIFECYCLE` | `off` | `on` adds each job's start, progress steps, pauses and resumes as items on the job escalation that holds it, for jobs that carry no `metadata.watch` |
 | `MACHINE_PROGRESS_STEP` | `25` | How far progress moves between kept items when a watch sets no `step` |
 | `MACHINE_WIRE_TELEMETRY` | `off` | `on` adds telemetry to the wire record |
 | `MACHINE_WIRE_WINDOW` | `500` | How many wire events a fleet's leader keeps for `GET .../wire` |

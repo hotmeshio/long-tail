@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { CHANNEL, buildEnvelope, genericCodec, machineTopic, type LineCodec } from '../../../lib/machines/protocol';
 import { identOf } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { ROOT, until } from '../../helpers/machine-line-fixtures';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 
@@ -29,7 +29,7 @@ function watchReceipts(r: LineRig): string[] {
 
 describe('gateway receipts', () => {
   it('confirms each job event once the gateway has acted on it', async () => {
-    rig = await startRig({}, { receiptDelayMs: 5 }, DEFAULT_LINE, { codec: receiptCodec() });
+    rig = await startRig({}, { receiptDelayMs: 5 }, DEMO_FLEET, { codec: receiptCodec() });
     const confirmed = watchReceipts(rig);
     await rig.handoff('U1', null, 'press-01');
     const arrivalId = rig.recorder.of('press-01', 'job').find((e) => e.body.event === 'arrived')!.id;
@@ -37,9 +37,9 @@ describe('gateway receipts', () => {
   });
 
   it('confirms an event only after it lands, never while it waits for its row', async () => {
-    rig = await startRig({}, { receiptDelayMs: 5 }, DEFAULT_LINE, { codec: receiptCodec() });
+    rig = await startRig({}, { receiptDelayMs: 5 }, DEMO_FLEET, { codec: receiptCodec() });
     const confirmed = watchReceipts(rig);
-    const ident = identOf(DEFAULT_LINE, 'press-01');
+    const ident = identOf(DEMO_FLEET, 'press-01');
     const early = buildEnvelope(ident, { event: 'arrived', jobId: 'U7-press-01', unitId: 'U7', orderRef: 'ORD-1', recipe: null, carrierId: 'CR-U7' });
     rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.JOB), JSON.stringify(early));
     await new Promise((r) => setTimeout(r, 150));

@@ -1,6 +1,6 @@
 /**
- * Machine line roles for the examples: the shipped role declarations
- * (services/machines/roles.ts) for the demo line or every line named by
+ * Machine roles for the examples: the shipped role declarations
+ * (services/machines/roles.ts) for the demo fleet or every fleet named by
  * MACHINE_FLEET_CONFIG, and the roles people work in the route manifests,
  * applied insert-if-absent so an admin's tuning survives restarts.
  */
@@ -10,15 +10,15 @@ import { loggerRegistry } from '../lib/logger';
 import { machineRoleConfigs } from '../services/machines/roles';
 import { fleetConfigPaths } from '../services/machines/config';
 import type { LTRoleConfig } from '../types/startup';
-import { loadLines } from './workflows/machine-line/line';
+import { readFleets } from './workflows/machine-line/fleet';
 import { loadManifests, personRoleConfigs } from './workflows/machine-line/manifests';
 
-export function machineLineRoleData(lineConfigPaths = fleetConfigPaths()): LTRoleConfig[] {
+export function machineLineRoleData(fleetPaths = fleetConfigPaths()): LTRoleConfig[] {
   const manifests = loadManifests();
   const seen = new Set<string>();
   const out: LTRoleConfig[] = [];
-  for (const line of loadLines(lineConfigPaths)) {
-    for (const role of [...machineRoleConfigs(line), ...personRoleConfigs(line, manifests)]) {
+  for (const fleet of readFleets(fleetPaths)) {
+    for (const role of [...machineRoleConfigs(fleet), ...personRoleConfigs(fleet, manifests)]) {
       if (seen.has(role.role)) continue;
       seen.add(role.role);
       out.push(role);
@@ -53,8 +53,8 @@ export async function seedMachineLineRoles(): Promise<void> {
         enforce_schema: d.enforce_schema,
       });
     } catch (err: any) {
-      loggerRegistry.warn(`[examples] failed to update machine line role ${d.role}: ${err.message}`);
+      loggerRegistry.warn(`[examples] failed to update machine role ${d.role}: ${err.message}`);
     }
   }
-  loggerRegistry.info(`[examples] machine line roles verified (${data.map((d) => d.role).join(', ')})`);
+  loggerRegistry.info(`[examples] machine roles verified (${data.map((d) => d.role).join(', ')})`);
 }

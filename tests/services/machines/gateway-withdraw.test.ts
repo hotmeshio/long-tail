@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { CHANNEL, DISPATCH_ON, OP, buildEnvelope, genericCodec, machineTopic } from '../../../lib/machines/protocol';
 import { identOf } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 
@@ -13,7 +13,7 @@ const cancels = (machineId: string) => rig.recorder.commands(machineId, OP.CANCE
 
 /** The scan a receiver reports at its infeed, as the line protocol carries it. */
 function scanIn(unitId: string, jobId = `${unitId}-press-01`): void {
-  const ident = identOf(DEFAULT_LINE, 'press-01');
+  const ident = identOf(DEMO_FLEET, 'press-01');
   const body = { event: 'arrived', jobId, unitId, orderRef: 'ORD-1', recipe: null, carrierId: `CR-${unitId}`, visitId: `visit-${unitId}` };
   rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.JOB), JSON.stringify(buildEnvelope(ident, body)));
 }
@@ -30,7 +30,7 @@ describe('a handoff that ends before its units move', () => {
   });
 
   it('leaves alone a receiver whose job waits for the units to arrive', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, { codec: genericCodec({ root: ROOT, dispatchOn: DISPATCH_ON.ARRIVAL }) });
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, { codec: genericCodec({ root: ROOT, dispatchOn: DISPATCH_ON.ARRIVAL }) });
     const entry = rig.park('U1', null, 'press-01');
     scanIn('U1');
     await rig.lt.ended(entry.id);

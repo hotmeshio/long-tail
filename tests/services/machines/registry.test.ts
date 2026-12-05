@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { migrate } from '../../../lib/db/migrate';
 import { getPool } from '../../../lib/db';
 import * as escalationService from '../../../services/escalation';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import {
   LineVersionConflict, applyCodeLine, applyDeclaredLines, declareApiLine, deleteLine, getLine,
   listEnabledLines, listLines, listSites, searchTextOf,
@@ -14,7 +14,7 @@ import type { LineDef } from '../../../lib/machines/line';
 // rules at boot, versions on every change, and the index's search.
 
 const SITE = `reg-${Date.now().toString(36)}`;
-const line = (lineId: string, patch: Partial<LineDef> = {}): LineDef => ({ ...DEFAULT_LINE, siteId: SITE, lineId, ...patch });
+const line = (lineId: string, patch: Partial<LineDef> = {}): LineDef => ({ ...DEMO_FLEET, siteId: SITE, lineId, ...patch });
 
 describe('line registry', () => {
   beforeAll(async () => {
@@ -26,14 +26,14 @@ describe('line registry', () => {
   });
 
   it('indexes the line by site, line, machine ids, processes, roles and addresses', () => {
-    const text = searchTextOf(line('l-1', { machines: [{ ...DEFAULT_LINE.machines[0], address: 'ADDR-9' }] }));
+    const text = searchTextOf(line('l-1', { machines: [{ ...DEMO_FLEET.machines[0], address: 'ADDR-9' }] }));
     expect(text).toBe(`${SITE} l-1 press-01 bond line-bond addr-9`);
   });
 
   it('an API declaration inserts at version 1, replaces at version 2, and refuses a stale version', async () => {
     const first = await declareApiLine(line('api-1'));
     expect(first).toMatchObject({ siteId: SITE, lineId: 'api-1', source: 'api', version: 1, enabled: true });
-    const second = await declareApiLine(line('api-1', { machines: DEFAULT_LINE.machines.slice(0, 2) }), 1);
+    const second = await declareApiLine(line('api-1', { machines: DEMO_FLEET.machines.slice(0, 2) }), 1);
     expect(second.version).toBe(2);
     expect(second.definition.machines).toHaveLength(2);
     await expect(declareApiLine(line('api-1'), 1)).rejects.toBeInstanceOf(LineVersionConflict);
@@ -46,20 +46,20 @@ describe('line registry', () => {
 
   it('a db-owned code line is inserted once and never overwritten; a code-owned one follows the code', async () => {
     expect(await applyCodeLine(line('code-1'), false)).toBe('applied');
-    expect(await applyCodeLine(line('code-1', { machines: DEFAULT_LINE.machines.slice(0, 1) }), false)).toBe('db-owned');
+    expect(await applyCodeLine(line('code-1', { machines: DEMO_FLEET.machines.slice(0, 1) }), false)).toBe('db-owned');
     expect((await getLine(SITE, 'code-1'))!.definition.machines).toHaveLength(3);
 
-    expect(await applyCodeLine(line('code-1', { machines: DEFAULT_LINE.machines.slice(0, 1) }), true)).toBe('applied');
+    expect(await applyCodeLine(line('code-1', { machines: DEMO_FLEET.machines.slice(0, 1) }), true)).toBe('applied');
     const changed = await getLine(SITE, 'code-1');
     expect(changed!.version).toBe(2);
     expect(changed!.definition.machines).toHaveLength(1);
-    expect(await applyCodeLine(line('code-1', { machines: DEFAULT_LINE.machines.slice(0, 1) }), true)).toBe('unchanged');
+    expect(await applyCodeLine(line('code-1', { machines: DEMO_FLEET.machines.slice(0, 1) }), true)).toBe('unchanged');
     expect((await getLine(SITE, 'code-1'))!.version).toBe(2);
   });
 
   it('boot reports what it applied and names code lines it no longer declares, leaving them in place', async () => {
     await applyCodeLine(line('code-old'), true);
-    const report = await applyDeclaredLines([line('code-1', { machines: DEFAULT_LINE.machines.slice(0, 1) }), line('code-2')], true);
+    const report = await applyDeclaredLines([line('code-1', { machines: DEMO_FLEET.machines.slice(0, 1) }), line('code-2')], true);
     expect(report.applied).toEqual([`${SITE}/code-2`]);
     expect(report.unchanged).toEqual([`${SITE}/code-1`]);
     expect(report.orphans).toContain(`${SITE}/code-old`);

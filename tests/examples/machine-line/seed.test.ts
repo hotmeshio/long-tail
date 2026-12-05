@@ -4,26 +4,26 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { machineLineRoleData } from '../../../examples/seed-machine-line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 describe('example machine line role seed', () => {
   it('reads the line from MACHINE_FLEET_CONFIG and gives machines sharing a process one role', () => {
-    const line = structuredClone(DEFAULT_LINE);
+    const line = structuredClone(DEMO_FLEET);
     line.machines.push({ ...line.machines[1], machineId: 'cut-02' });
     const dir = mkdtempSync(join(tmpdir(), 'line-'));
-    const path = join(dir, 'line.json');
+    const path = join(dir, 'fleet.json');
     writeFileSync(path, JSON.stringify(line));
     expect(machineLineRoleData(path).filter((r) => r.role === 'line-trim')).toHaveLength(1);
   });
 
   it('reads every line in a comma-separated MACHINE_FLEET_CONFIG, each role once', () => {
-    const south = structuredClone(DEFAULT_LINE);
+    const south = structuredClone(DEMO_FLEET);
     south.siteId = 'site-9';
     south.machines = [{ ...south.machines[0], machineId: 'print-91' }, { ...south.machines[1], machineId: 'cut-91' }];
     const dir = mkdtempSync(join(tmpdir(), 'lines-'));
     const north = join(dir, 'north.json');
     const southPath = join(dir, 'south.json');
-    writeFileSync(north, JSON.stringify(DEFAULT_LINE));
+    writeFileSync(north, JSON.stringify(DEMO_FLEET));
     writeFileSync(southPath, JSON.stringify(south));
     const roles = machineLineRoleData(`${north},${southPath}`).map((r) => r.role);
     expect(new Set(roles).size).toBe(roles.length);

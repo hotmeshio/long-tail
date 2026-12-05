@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { CHANNEL, DISPATCH_ON, JOB_EVENT, TRANSFER_FAILURE, buildEnvelope, genericCodec, machineTopic } from '../../../lib/machines/protocol';
 import { identOf, operatorRole } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { HANDOFF_ERROR, ROW_TYPE } from '../../../services/machines/contracts';
 import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
@@ -16,7 +16,7 @@ const onArrival = { codec: genericCodec({ root: ROOT, dispatchOn: DISPATCH_ON.AR
 const strict = { codec: { ...genericCodec({ root: ROOT, dispatchOn: DISPATCH_ON.ARRIVAL }), strict: true } };
 
 function scan(body: Record<string, unknown>): void {
-  const ident = identOf(DEFAULT_LINE, 'press-01');
+  const ident = identOf(DEMO_FLEET, 'press-01');
   rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.JOB), JSON.stringify(buildEnvelope(ident, { orderRef: 'ORD-1', recipe: null, ...body })));
 }
 
@@ -24,17 +24,17 @@ const unmatchedRows = () => rig.lt.ofType(ROW_TYPE.HANDOFF_ERROR).filter((r) => 
 
 describe('an arrival no handoff expects', () => {
   it('is shown to the operator role once every delivery has passed, with the raw arrival', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, onArrival);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, onArrival);
     scan({ event: JOB_EVENT.TRANSFER_FAILED, reason: TRANSFER_FAILURE.UNREADABLE_ID });
     await until(() => unmatchedRows().length === 1);
     const [row] = unmatchedRows();
-    expect(row).toMatchObject({ role: operatorRole(DEFAULT_LINE), status: 'pending' });
+    expect(row).toMatchObject({ role: operatorRole(DEMO_FLEET), status: 'pending' });
     expect(row.metadata).toMatchObject({ machineId: 'press-01', carrierId: null, event: JOB_EVENT.TRANSFER_FAILED, siteId: 'site-1', lineId: 'line-1' });
     expect(row.metadata.arrival).toMatchObject({ reason: TRANSFER_FAILURE.UNREADABLE_ID });
   });
 
   it('is raised once per machine and carrier, and again once a person has resolved it', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, onArrival);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, onArrival);
     scan({ event: JOB_EVENT.ARRIVED, carrierId: 'CR-9' });
     await until(() => unmatchedRows().length === 1);
     scan({ event: JOB_EVENT.ARRIVED, carrierId: 'CR-9' });
@@ -47,7 +47,7 @@ describe('an arrival no handoff expects', () => {
   });
 
   it('is not raised for a carrier an open handoff into the machine names', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, onArrival);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, onArrival);
     const row = rig.park('U1', null, 'press-01');
     scan({ event: JOB_EVENT.ARRIVED, carrierId: 'CR-U1' });
     await rig.lt.ended(row.id);
@@ -61,7 +61,7 @@ describe('an arrival that read no id at all', () => {
 
   it('goes to a person on its first delivery, under a strict codec too, with no violation held', async () => {
     const log = new RecordingLog();
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, { ...strict, log });
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, { ...strict, log });
     scan(unreadable);
     await until(() => unmatchedRows().length === 1);
     expect(unmatchedRows()[0].metadata).toMatchObject({ machineId: 'press-01', carrierId: null, unitId: null, event: JOB_EVENT.TRANSFER_FAILED });
@@ -71,7 +71,7 @@ describe('an arrival that read no id at all', () => {
   });
 
   it('is shown once per machine until a person resolves it', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, strict);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, strict);
     scan(unreadable);
     scan(unreadable);
     await until(() => unmatchedRows().length === 1);
@@ -86,7 +86,7 @@ describe('an arrival that read no id at all', () => {
 describe('a message no row claims after every delivery', () => {
   it('is logged with what it was and the row it waited for, and the wire says why on each delivery', async () => {
     const log = new RecordingLog();
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, { log });
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, { log });
     scan({ event: JOB_EVENT.FINISHED, unitId: 'U9', jobId: 'U9-press-01', result: 'ok' });
     await until(() => log.of(GATEWAY_LOG.UNMATCHED).length, 5_000);
     expect(log.of(GATEWAY_LOG.UNMATCHED)[0]).toMatchObject({

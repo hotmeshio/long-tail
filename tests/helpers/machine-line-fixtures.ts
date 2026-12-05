@@ -8,8 +8,8 @@ import { sleep, until } from '../../services/machines/testing/wait';
 import { randomUUID } from 'crypto';
 
 import { identOf, machineById, type LineDef } from '../../lib/machines/line';
-import { DEFAULT_LINE } from '../../examples/workflows/machine-line/line';
-import { DEFAULT_MOCK_SETTINGS, MockLine, type MockSettings } from '../../examples/workflows/machine-line/mock';
+import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
+import { DEFAULT_MOCK_SETTINGS, MockFleet, type MockSettings } from '../../examples/workflows/machine-line/mock';
 import {
   CHANNEL, buildEnvelope, inspectMessage, lineFilter, machineTopic, type Envelope, type Inspection,
 } from '../../lib/machines/protocol';
@@ -37,7 +37,7 @@ export interface Seen extends Inspection {
 export class Recorder {
   readonly seen: Seen[] = [];
 
-  constructor(readonly broker: MemoryBroker, readonly line: LineDef = DEFAULT_LINE) {}
+  constructor(readonly broker: MemoryBroker, readonly line: LineDef = DEMO_FLEET) {}
 
   async start(): Promise<void> {
     this.broker.connect('recorder');
@@ -71,7 +71,7 @@ export class Recorder {
 
 export interface Harness {
   broker: MemoryBroker;
-  line: MockLine;
+  line: MockFleet;
   recorder: Recorder;
   command(machineId: string, op: string, args?: Record<string, any>, cmdId?: string): Promise<Record<string, any> | null>;
   stop(): Promise<void>;
@@ -81,11 +81,11 @@ export interface Harness {
 export const REAL_ORCHESTRATOR_BROKER: MemoryBrokerOptions = { redeliverMs: 200 };
 
 /** A line on the memory broker. A redelivery of 5ms suits a fake Long Tail; the real orchestrator needs a longer one. */
-export async function startHarness(settings: Partial<MockSettings> = {}, lineDef: LineDef = DEFAULT_LINE, brokerOpts: MemoryBrokerOptions = { redeliverMs: 5 }): Promise<Harness> {
+export async function startHarness(settings: Partial<MockSettings> = {}, lineDef: LineDef = DEMO_FLEET, brokerOpts: MemoryBrokerOptions = { redeliverMs: 5 }): Promise<Harness> {
   const broker = new MemoryBroker(brokerOpts);
   const recorder = new Recorder(broker, lineDef);
   await recorder.start();
-  const line = new MockLine(lineDef, { ...FAST, ...settings }, () => new MemoryMachineLink(broker));
+  const line = new MockFleet(lineDef, { ...FAST, ...settings }, () => new MemoryMachineLink(broker));
   await line.start();
   await sleep(1);
 
@@ -107,7 +107,7 @@ export async function startHarness(settings: Partial<MockSettings> = {}, lineDef
 /** Dispatch arguments for one or more units at `machineId` on the default line; the job is named after the first. */
 export function dispatchArgs(machineId: string, units: string | string[], extra: Record<string, any> = {}): Record<string, any> {
   const ids = Array.isArray(units) ? units : [units];
-  const def = machineById(DEFAULT_LINE, machineId);
+  const def = machineById(DEMO_FLEET, machineId);
   const [id, versions] = Object.entries(def.recipes)[0];
   return {
     jobId: `${ids[0]}-${machineId}`, orderRef: 'ORD-1', recipe: { id, version: versions[versions.length - 1] },

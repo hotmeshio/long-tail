@@ -10,7 +10,7 @@ import { CONTROLLER } from '../../../services/machines/gateway/actions';
 import { ApiLineEscalations } from '../../../services/machines/gateway/api-escalations';
 import { ensureLineBots } from '../../../services/machines/identities';
 import { deleteUser } from '../../../services/user/crud';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { commandRow, commandTarget } from '../../../services/machines/workflow-contracts';
 import { FakeDurableProvider } from '../../helpers/fake-durable-provider';
 
@@ -23,7 +23,7 @@ vi.mock('../../../lib/events/publish', async (importOriginal) => ({
 
 const PROVIDER = 'gateway-provider-test';
 const RUN = `gw-${Date.now()}`;
-const LINE = { ...structuredClone(DEFAULT_LINE), lineId: `line-${Date.now().toString(36)}` };
+const LINE = { ...structuredClone(DEMO_FLEET), lineId: `line-${Date.now().toString(36)}` };
 
 describe('the machine gateway on provider waits', () => {
   const provider = new FakeDurableProvider(PROVIDER);
