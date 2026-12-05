@@ -131,7 +131,7 @@ const lt = await start({
   logging: { pino: { level: 'info' } },
   maintenance: true,
   retention: { minimumRetentionDays: { jobs: 60, engine_streams: 60, worker_streams: 60, escalations: 90 } },  // guided retention keeps rows newer than this
-  machines: { fleets: [Machines.loadFleet('/etc/fleet.json')] },  // machines resolve rows over MQTT, one gateway per fleet
+  machines: { fleets: [Machines.loadFleet('/etc/fleet.json')] },  // one gateway per fleet bridges its MQTT machines to escalations
 });
 ```
 
@@ -210,7 +210,7 @@ All modes share PostgreSQL and scale independently. See [Cloud Deployment](https
 | [Schema Enforcement](https://github.com/hotmeshio/long-tail/blob/main/docs/schema-enforcement.md) | form_schema as an enforced API contract on every resolve surface |
 | [Code-Owned Configuration](https://github.com/hotmeshio/long-tail/blob/main/docs/code-owned-configuration.md) | `configSource` — declared config compared and applied at every boot |
 | [Faceted Routing](https://github.com/hotmeshio/long-tail/blob/main/docs/faceted-routing.md) | Query and atomically claim the queue by facets; dispatcher pattern |
-| [Machines](https://github.com/hotmeshio/long-tail/blob/main/docs/machines.md) | `start({ machines })`: machines resolve escalation rows over MQTT, as people do with forms; the Lines view, the line registry API and the machines MCP server |
+| [Machines](https://github.com/hotmeshio/long-tail/blob/main/docs/machines.md) | `start({ machines })` declares a gateway per fleet that bridges MQTT machines to escalations; workflows park watches, commands and jobs on a machine's role and wake when it resolves. Starts from [What is MQTT](https://github.com/hotmeshio/long-tail/blob/main/docs/mqtt.md) |
 | [SDK](https://github.com/hotmeshio/long-tail/blob/main/docs/sdk.md) | Embedded usage, `createClient`, event subscriptions |
 | [Architecture](https://github.com/hotmeshio/long-tail/blob/main/docs/architecture.md) | Project structure, conventions, discovery |
 | [Cloud](https://github.com/hotmeshio/long-tail/blob/main/docs/cloud.md) | AWS ECS, GCP Cloud Run, Docker |

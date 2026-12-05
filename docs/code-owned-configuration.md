@@ -66,7 +66,7 @@ The domain dictionary's override lives beside its declaration:
 | Scan schemes | `scanSchemes[]` | whole scheme + its rules + its label templates (one ownership unit; `enabled` is declarative here) | the label ledger |
 | Domain dictionary | `mcp.domainDictionary` (inline) or `mcp.domainDictionaryPath` | whole document (version bumps once per change) | — |
 | Graph workflows | `graphWorkflows[]` | always compare-and-apply: description/schema sync, redeploy on YAML version bump | run history |
-| Machine lines | `machines.lines[]` | the whole line definition (`lt_machine_lines`; version bumps once per change) | lines declared through the API, their bot accounts, their rows |
+| Machine fleets | `machines.fleets[]` | the whole fleet definition (`lt_machine_lines`; version bumps once per change) | machines added from the dashboard, bot accounts, escalations |
 
 `certified` on a workflow profile is explicit-only under code ownership: an
 omitted flag registers the workflow as **not** certified. (The db-owned seed
@@ -134,9 +134,9 @@ declaration are reported as `version/category` orphans. The pass runs whether
 or not the dashboard scan affordances (`features.scanCodes`) are enabled —
 declaring schemes states intent.
 
-## Machine lines
+## Machine fleets
 
-Fleets ([machines](machines.md#the-fleet-registry)) follow the dial too. Each row of `lt_machine_lines` keeps the fleet's definition, who declared it (`source`: `code` from `start({ machines })`, `api` from `PUT /api/machines/lines/:siteId/:fleetId`), and a `version` that advances once per change. Db-owned, a code fleet is inserted when absent and left as it is afterwards, with a drift warning when the declaration differs. Code-owned, a code fleet is written whenever its declaration differs, advancing the version once, and dashboard or API edits to it are replaced at the next deploy. Boot then runs every enabled fleet the registry holds, code and API fleets alike, and never deletes one: a fleet declared in code before and not now is reported and left standing, and a fleet leaves the registry only through `DELETE /api/machines/lines/:siteId/:fleetId`.
+The start config seeds each fleet ([machines](machines.md#the-fleet-keeps-running)) into `lt_machine_lines`, which keeps its definition and a `version` that advances once per change. A fleet declared with `reset: false` is written once, and machines then join and change from the dashboard while the site runs. With `reset: true`, every boot writes the start config's fleet whenever it differs, advancing the version once. Without `reset`, the fleet follows the dial: db-owned, written once; code-owned, written whenever it differs. Boot then runs every enabled fleet the registry holds and never deletes one: a fleet the start config no longer declares is reported and left standing, and leaves the registry only through `DELETE /api/machines/lines/:siteId/:fleetId`.
 
 ## The boot report
 

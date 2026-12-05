@@ -209,9 +209,9 @@ The matching MCP tools are not registered. Triage never resolves an escalation a
 
 A Temporal activity or DBOS step calls an MCP tool with `POST /api/mcp/servers/:id/tools/:toolName/call`, where `:id` is the server's id or its name.
 
-### Machine lines
+### Machines
 
-Line workflows on Temporal or DBOS import the contracts from `@hotmeshio/long-tail/machines/contracts`: row types, facets, decisions, form schemas, `commandRow`, `commandTarget` and the line roles. Nothing behind that path loads Node built-ins, the database or HotMesh, so it fits a Temporal workflow bundle. The machine gateway resolves command rows and adds hop items by escalation id, so it works on the rows these workflows wait on.
+Workflows on Temporal or DBOS that wait on machines import the contracts from `@hotmeshio/long-tail/machines/contracts`: escalation types, facets, decisions, form schemas, `commandRow`, `commandTarget` and the fleet roles. Nothing behind that path loads Node built-ins, the database or HotMesh, so it fits a Temporal workflow bundle. The gateway resolves escalations and adds their items by escalation id, so it serves the escalations these workflows wait on.
 
 `GET /api/settings` reports the engine, and the dashboard uses it to show or hide its pages:
 
