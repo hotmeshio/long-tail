@@ -5,7 +5,7 @@ import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
 import { CHANNEL, OP, alarmTopic, buildEnvelope, machineTopic } from '../../../lib/machines/protocol';
 import { identOf } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
 
@@ -52,7 +52,7 @@ describe('recovery: a gateway restart keeps its own rows', () => {
 
   it('an alarm id the machine reuses with a new raise time is a new alarm; ending the old row acknowledges nothing', async () => {
     rig = await startRig();
-    const ident = identOf(DEFAULT_LINE, 'press-01');
+    const ident = identOf(DEMO_FLEET, 'press-01');
     const raise = (raisedAt: string) => rig.broker.publish(alarmTopic(ROOT, ident, 'A-7'), JSON.stringify(buildEnvelope(ident, {
       alarmId: 'A-7', code: 'F-101', level: 'critical', text: 'Platen over temperature', active: true, raisedAt,
       clearedAt: null, clearedBy: null, ackedBy: null, ackedAt: null, zone: null, autoClears: false, action: null, jobId: null,
@@ -121,11 +121,11 @@ describe('recovery: Long Tail and the contract', () => {
 
   it('a message that breaks the contract is still acted on, and logged once across redeliveries', async () => {
     const log = new RecordingLog();
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, { log });
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, { log });
     const row = rig.park('U1', null, 'press-01');
     await until(() => rig.lt.calls.some((c) => c.verb === 'claim' && c.id === row.id));
     rig.lt.failNext('accumulate', 1);
-    const ident = identOf(DEFAULT_LINE, 'press-01');
+    const ident = identOf(DEMO_FLEET, 'press-01');
     const arrival = buildEnvelope(ident, { event: 'arrived', jobId: 'U1-press-01', unitId: 'U1', orderRef: 'ORD-1', recipe: null, carrierId: 'CR-U1', peer: 7 });
     rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.JOB), JSON.stringify(arrival));
     expect((await rig.lt.ended(row.id)).resolver_payload).toMatchObject({ received: true });

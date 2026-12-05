@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { CHANNEL, DISPATCH_ON, OP, buildEnvelope, genericCodec, machineTopic } from '../../../lib/machines/protocol';
 import { identOf } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { dispatchCommandId, itemKeys } from '../../../services/machines/contracts';
 import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
@@ -16,13 +16,13 @@ const onArrival = { codec: genericCodec({ root: ROOT, dispatchOn: DISPATCH_ON.AR
 
 /** A second reply to a row's dispatch, as a machine that prepares its jobs sends it. */
 function laterReply(rowId: string, status: string, reason: string): void {
-  const ident = identOf(DEFAULT_LINE, 'press-01');
+  const ident = identOf(DEMO_FLEET, 'press-01');
   rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.REPLY), JSON.stringify(buildEnvelope(ident, { cmdId: dispatchCommandId(rowId), status, reason })));
 }
 
 /** The receiver scans a unit in, reporting its own visit id for it. */
 function scanIn(unitId: string, visitId: string, jobId = `${unitId}-press-01`): void {
-  const ident = identOf(DEFAULT_LINE, 'press-01');
+  const ident = identOf(DEMO_FLEET, 'press-01');
   const body = { event: 'arrived', jobId, unitId, orderRef: 'ORD-1', recipe: null, carrierId: `CR-${unitId}`, visitId };
   rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.JOB), JSON.stringify(buildEnvelope(ident, body)));
 }
@@ -31,13 +31,13 @@ const dispatches = () => rig.recorder.commands('press-01', OP.DISPATCH);
 
 /** The receiver reads only the carrier: no unit id, no job id. */
 function scanCarrier(body: Record<string, unknown>): void {
-  const ident = identOf(DEFAULT_LINE, 'press-01');
+  const ident = identOf(DEMO_FLEET, 'press-01');
   rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.JOB), JSON.stringify(buildEnvelope(ident, { orderRef: 'ORD-1', recipe: null, ...body })));
 }
 
 describe('dispatch on arrival', () => {
   it('sends the job once the unit is scanned in, with the scan, and the acceptance completes the handoff', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, onArrival);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, onArrival);
     const row = rig.park('U1', null, 'press-01');
     await sleep(40);
     expect(dispatches()).toEqual([]);
@@ -50,7 +50,7 @@ describe('dispatch on arrival', () => {
   });
 
   it('waits for every unit of the row before sending one job for them', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, onArrival);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, onArrival);
     const row = rig.park(['U1', 'U2'], null, 'press-01');
     scanIn('U1', 'visit-1');
     await sleep(40);
@@ -62,7 +62,7 @@ describe('dispatch on arrival', () => {
   });
 
   it('a machine that refuses the job after the scan ends the handoff as dispatch-refused', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, onArrival);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, onArrival);
     await rig.line.maintenanceStart('press-01');
     const row = rig.park('U1', null, 'press-01');
     scanIn('U1', 'visit-1');
@@ -71,7 +71,7 @@ describe('dispatch on arrival', () => {
   });
 
   it('a scan delivered again after the job went out sends nothing more', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, onArrival);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, onArrival);
     const row = rig.park('U1', null, 'press-01');
     scanIn('U1', 'visit-1');
     await rig.lt.ended(row.id);
@@ -82,7 +82,7 @@ describe('dispatch on arrival', () => {
   });
 
   it('after a restart, sends the job for units that arrived while no gateway listened', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, onArrival);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, onArrival);
     await rig.gateway.stop();
     const row = rig.park('U1', null, 'press-01');
     await rig.lt.accumulate('press-01', row.id, itemKeys.arrived('U1'), { unitId: 'U1', carrierId: 'CR-U1', arrival: { unitId: 'U1', visitId: 'visit-9' } });
@@ -94,7 +94,7 @@ describe('dispatch on arrival', () => {
   });
 
   it('gives a job sent on arrival its full validity period, however long the row waited', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, { dispatchTtlMs: 200 }, DEFAULT_LINE, onArrival);
+    rig = await startRig({ autoArriveAtEntry: false }, { dispatchTtlMs: 200 }, DEMO_FLEET, onArrival);
     const row = rig.park('U1', null, 'press-01');
     await sleep(300);
     const scannedAt = Date.now();
@@ -106,7 +106,7 @@ describe('dispatch on arrival', () => {
   });
 
   it('after a restart, counts the job\'s validity from the recorded arrival', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, { dispatchTtlMs: 200 }, DEFAULT_LINE, onArrival);
+    rig = await startRig({ autoArriveAtEntry: false }, { dispatchTtlMs: 200 }, DEMO_FLEET, onArrival);
     await rig.gateway.stop();
     const row = rig.park('U1', null, 'press-01');
     await sleep(300);
@@ -119,7 +119,7 @@ describe('dispatch on arrival', () => {
   });
 
   it('a failure to prepare after the handoff in has ended ends the handoff out of the machine', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, onArrival);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, onArrival);
     const into = rig.park('U1', null, 'press-01');
     scanIn('U1', 'visit-1');
     await rig.lt.ended(into.id);
@@ -133,7 +133,7 @@ describe('dispatch on arrival', () => {
 
   it('a failure to prepare with no handoff out of the machine yet is logged against the ended one', async () => {
     const log = new RecordingLog();
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, { ...onArrival, log });
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, { ...onArrival, log });
     const into = rig.park('U1', null, 'press-01');
     scanIn('U1', 'visit-1');
     await rig.lt.ended(into.id);
@@ -143,7 +143,7 @@ describe('dispatch on arrival', () => {
   });
 
   it('a scan that reads only the carrier finds the unit the handoff carries on it', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, onArrival);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, onArrival);
     const row = rig.park('U1', null, 'press-01');
     scanCarrier({ event: 'arrived', carrierId: 'CR-U1', visitId: 'visit-3' });
     const ended = await rig.lt.ended(row.id);
@@ -152,7 +152,7 @@ describe('dispatch on arrival', () => {
   });
 
   it('a carrier the receiver could not read the unit on ends the handoff as unreadable-id', async () => {
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, onArrival);
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, onArrival);
     const row = rig.park('U1', null, 'press-01');
     scanCarrier({ event: 'transfer-failed', carrierId: 'CR-U1', failure: 'unreadable-id' });
     const ended = await rig.lt.ended(row.id);

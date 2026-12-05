@@ -11,14 +11,14 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 
 import { UNIT_ROUTE_WORKFLOW, type RouteStep } from '../../examples/workflows/machine-line/workflows/route';
-import { loadLine } from '../../examples/workflows/machine-line/line';
-import { FACTORY_LINE_PATH, loadManifests, manifestSteps } from '../../examples/workflows/machine-line/manifests';
+import { readFleet } from '../../examples/workflows/machine-line/fleet';
+import { FACTORY_FLEET_PATH, loadManifests, manifestSteps } from '../../examples/workflows/machine-line/manifests';
 import { exitRole, machineById } from '../../lib/machines/line';
 import { MACHINE_COMMAND_WORKFLOW } from '../../examples/workflows/machine-line';
 import { commandTarget, type CommandTarget } from '../../services/machines/commands';
 
 const BASE_URL = process.env.LT_BASE_URL || 'http://localhost:3000';
-const LINE = loadLine(FACTORY_LINE_PATH);
+const LINE = readFleet(FACTORY_FLEET_PATH);
 const MANIFESTS = loadManifests();
 const AUTOMATED = manifestSteps(LINE, MANIFESTS.automated);
 const MANUAL = manifestSteps(LINE, MANIFESTS.manual);

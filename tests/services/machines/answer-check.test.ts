@@ -2,14 +2,14 @@ import { describe, it, expect, vi } from 'vitest';
 
 import { answerRefusal, type AnswerLine } from '../../../services/machines/answer-check';
 import { commandOpsOf } from '../../../lib/machines/protocol';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { ACK_OP, requestCodec } from '../../helpers/machine-request-codec';
 
 const row = (over: Record<string, any> = {}) => ({
   id: 'req-1',
-  metadata: { siteId: DEFAULT_LINE.siteId, lineId: DEFAULT_LINE.lineId, machineId: 'press-01', op: ACK_OP, ref: 'm-81f3', ...over },
+  metadata: { siteId: DEMO_FLEET.siteId, lineId: DEMO_FLEET.lineId, machineId: 'press-01', op: ACK_OP, ref: 'm-81f3', ...over },
 });
-const lineWith = (codec = requestCodec()): AnswerLine => ({ line: DEFAULT_LINE, codec, ops: commandOpsOf(codec) });
+const lineWith = (codec = requestCodec()): AnswerLine => ({ line: DEMO_FLEET, codec, ops: commandOpsOf(codec) });
 const runs = (run: AnswerLine | undefined) => () => run;
 
 describe('answerRefusal', () => {

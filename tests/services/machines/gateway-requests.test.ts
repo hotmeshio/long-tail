@@ -5,7 +5,7 @@ import { CONTROLLER } from '../../../services/machines/gateway/actions';
 import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
 import { machineRole, machineById } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { sleep, until } from '../../helpers/machine-line-fixtures';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ACK_OP, reportReceived, requestCodec, watchReceipts, type RequestCodecOptions } from '../../helpers/machine-request-codec';
@@ -13,7 +13,7 @@ import { ACK_OP, reportReceived, requestCodec, watchReceipts, type RequestCodecO
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
-const start = (opts: RequestCodecOptions = {}, log?: RecordingLog) => startRig({}, { receiptDelayMs: 5 }, DEFAULT_LINE, { codec: requestCodec(opts), ...(log ? { log } : {}) });
+const start = (opts: RequestCodecOptions = {}, log?: RecordingLog) => startRig({}, { receiptDelayMs: 5 }, DEMO_FLEET, { codec: requestCodec(opts), ...(log ? { log } : {}) });
 const requests = () => rig.lt.ofType(ROW_TYPE.MACHINE_REQUEST);
 const parked = () => until(() => requests()[0], 2_000);
 
@@ -26,9 +26,9 @@ describe('machine requests', () => {
     reportReceived(rig, 'press-01', id);
     await sleep(80);
     expect(requests()).toHaveLength(1);
-    expect(row.role).toBe(machineRole(machineById(DEFAULT_LINE, 'press-01')));
+    expect(row.role).toBe(machineRole(machineById(DEMO_FLEET, 'press-01')));
     expect(row.subtype).toBe(ACK_OP);
-    expect(row.metadata).toMatchObject({ siteId: DEFAULT_LINE.siteId, lineId: DEFAULT_LINE.lineId, machineId: 'press-01', op: ACK_OP, ref: id });
+    expect(row.metadata).toMatchObject({ siteId: DEMO_FLEET.siteId, lineId: DEMO_FLEET.lineId, machineId: 'press-01', op: ACK_OP, ref: id });
     expect(row.metadata.event).toMatchObject({ message_name: 'material-received', tag: 'EPC-1' });
   });
 

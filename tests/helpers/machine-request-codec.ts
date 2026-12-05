@@ -1,6 +1,6 @@
 import { CHANNEL, buildEnvelope, genericCodec, machineTopic, type AnswerRequest, type LineCodec, type NoticeRequest, type RowOp } from '../../lib/machines/protocol';
 import { identOf, type LineDef } from '../../lib/machines/line';
-import { DEFAULT_LINE } from '../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 import { ROOT } from './machine-line-fixtures';
 import type { LineRig } from './machine-line-gateway-harness';
 
@@ -33,7 +33,7 @@ export function requestCodec(opts: RequestCodecOptions = {}): LineCodec {
 }
 
 /** A machine reports a material it was handed; returns the message id. Send the same envelope again with `again`. */
-export function reportReceived(rig: LineRig, machineId = 'press-01', again?: string, line: LineDef = DEFAULT_LINE): string {
+export function reportReceived(rig: LineRig, machineId = 'press-01', again?: string, line: LineDef = DEMO_FLEET): string {
   const ident = identOf(line, machineId);
   const env = buildEnvelope(ident, { message_name: RECEIVED, tag: 'EPC-1' }, again ? { id: again } : {});
   rig.broker.publish(machineTopic(ROOT, ident, `${CHANNEL.REPORT}/${RECEIVED}`), JSON.stringify(env));

@@ -5,7 +5,7 @@ import { getPool } from '../../lib/db';
 import { registerMachineSurface } from '../../modules/machines';
 import { summarizeLine, type LineSurface, type WireProbe } from '../../services/machines/surface';
 import { commandOpsOf, rowOpArgs } from '../../lib/machines/protocol';
-import { DEFAULT_LINE } from '../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 import type { LineDef } from '../../lib/machines/line';
 import type { InspectResult, LineView, WireEvent } from '../../types/machines-view';
 
@@ -14,7 +14,7 @@ const ctx = setupRouteTest(4653);
 // /api/machines, the Lines view's server side. The surface is registered
 // in process, as start({ machines }) registers it; the routes read it.
 
-const { siteId, lineId } = DEFAULT_LINE;
+const { siteId, lineId } = DEMO_FLEET;
 const LINE_PATH = `/machines/lines/${siteId}/${lineId}`;
 const COMMAND_ROLE = 'line-bond';
 
@@ -27,11 +27,11 @@ function surface(leading: boolean): LineSurface {
   });
   const declared = (s: string, l: string) => s === siteId && l === lineId;
   return {
-    describeLines: () => [summarizeLine(DEFAULT_LINE, { rowOps: ['probe'] })],
+    describeLines: () => [summarizeLine(DEMO_FLEET, { rowOps: ['probe'] })],
     describeLine: (s, l) => (leading && declared(s, l) ? view : null),
     inspect: (s, l, probe) => (leading && declared(s, l) ? planned(probe) : null),
     wire: (s, l, query = {}) => (leading && declared(s, l) ? WIRE.filter((e) => !query.machine || e.machineId === query.machine).slice(0, query.limit ?? WIRE.length) : null),
-    findLine: (s, l) => (declared(s, l) ? DEFAULT_LINE : undefined),
+    findLine: (s, l) => (declared(s, l) ? DEMO_FLEET : undefined),
     commandOps: () => commandOpsOf(CODEC),
     commandArgs: () => rowOpArgs(CODEC),
     declare: async (line: LineDef) => { runs.push(`declare ${line.siteId}/${line.lineId}`); return 'started'; },
@@ -49,7 +49,7 @@ const wireEvent = (machineId: string, event: string, at: string): WireEvent => (
 /** The leader's window, newest first. */
 const WIRE: WireEvent[] = [wireEvent('cut-01', 'started', '2026-03-01T08:00:02.000Z'), wireEvent('press-01', 'arrived', '2026-03-01T08:00:01.000Z')];
 const OTHER_SITE = 'site-9';
-const otherLine = (lineId: string, machines = DEFAULT_LINE.machines): LineDef => ({ ...DEFAULT_LINE, siteId: OTHER_SITE, lineId, machines });
+const otherLine = (lineId: string, machines = DEMO_FLEET.machines): LineDef => ({ ...DEMO_FLEET, siteId: OTHER_SITE, lineId, machines });
 
 const put = (ctxBase: string, token: string, s: string, l: string, body: Record<string, unknown>) =>
   fetch(`${ctxBase}/machines/lines/${s}/${l}`, { method: 'PUT', headers: authHeaders(token), body: JSON.stringify(body) });
@@ -78,29 +78,29 @@ describe('machines routes', () => {
 
   it('declaring a line takes an administrator, needs a definition for that line, and runs it here', async () => {
     registerMachineSurface(surface(true));
-    expect((await put(ctx.BASE, ctx.memberToken, siteId, lineId, { definition: DEFAULT_LINE })).status).toBe(403);
+    expect((await put(ctx.BASE, ctx.memberToken, siteId, lineId, { definition: DEMO_FLEET })).status).toBe(403);
     expect((await put(ctx.BASE, ctx.builderToken, siteId, lineId, {})).status).toBe(400);
-    expect((await put(ctx.BASE, ctx.builderToken, siteId, 'elsewhere', { definition: DEFAULT_LINE })).status).toBe(400);
-    const empty = await put(ctx.BASE, ctx.builderToken, siteId, lineId, { definition: { ...DEFAULT_LINE, machines: [] } });
+    expect((await put(ctx.BASE, ctx.builderToken, siteId, 'elsewhere', { definition: DEMO_FLEET })).status).toBe(400);
+    const empty = await put(ctx.BASE, ctx.builderToken, siteId, lineId, { definition: { ...DEMO_FLEET, machines: [] } });
     expect(empty.status).toBe(400);
     expect((await empty.json()).error).toMatch(/no machines/);
 
-    const made = await put(ctx.BASE, ctx.builderToken, siteId, lineId, { definition: DEFAULT_LINE });
+    const made = await put(ctx.BASE, ctx.builderToken, siteId, lineId, { definition: DEMO_FLEET });
     expect(made.status).toBe(200);
     const { line } = await made.json();
     expect(line).toMatchObject({ siteId, lineId, source: 'api', version: 1, leading: true, health: { machines: 3, attention: false } });
     expect(line.machines[0]).toMatchObject({ machineId: 'press-01', role: COMMAND_ROLE, rowOps: ['probe'] });
     expect(runs).toContain(`declare ${siteId}/${lineId}`);
 
-    const stale = await put(ctx.BASE, ctx.builderToken, siteId, lineId, { definition: DEFAULT_LINE, version: 7 });
+    const stale = await put(ctx.BASE, ctx.builderToken, siteId, lineId, { definition: DEMO_FLEET, version: 7 });
     expect(stale.status).toBe(409);
-    expect((await put(ctx.BASE, ctx.builderToken, siteId, lineId, { definition: DEFAULT_LINE, version: 0 })).status).toBe(400);
+    expect((await put(ctx.BASE, ctx.builderToken, siteId, lineId, { definition: DEMO_FLEET, version: 0 })).status).toBe(400);
   });
 
   it('lists the registry with each line\'s codec ops and health, searched and paged in SQL, in the settings too', async () => {
     registerMachineSurface(surface(true));
     expect((await put(ctx.BASE, ctx.builderToken, OTHER_SITE, 'a', { definition: otherLine('a') })).status).toBe(200);
-    expect((await put(ctx.BASE, ctx.builderToken, OTHER_SITE, 'b', { definition: otherLine('b', DEFAULT_LINE.machines.slice(0, 1)) })).status).toBe(200);
+    expect((await put(ctx.BASE, ctx.builderToken, OTHER_SITE, 'b', { definition: otherLine('b', DEMO_FLEET.machines.slice(0, 1)) })).status).toBe(200);
 
     const res = await fetch(`${ctx.BASE}/machines/lines?sort=site`, { headers: authHeaders(ctx.builderToken) });
     expect(res.status).toBe(200);

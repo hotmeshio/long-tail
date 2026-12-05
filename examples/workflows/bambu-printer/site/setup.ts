@@ -1,9 +1,9 @@
 /**
  * Prepare the site for the printers in .env: the machine-line site (CA,
- * certificates, site.conf, the broker's configuration and ACL) for a line of
+ * certificates, site.conf, the broker's configuration and ACL) for a fleet of
  * the enabled printers, one bridge per printer appended to mosquitto.conf,
- * each printer's CA read from the printer itself, and line.json, the line as
- * Long Tail knows it.
+ * each printer's CA read from the printer itself, and fleet.json, the fleet
+ * file the start config loads.
  *
  *   MACHINE_SITE_DIR=deploy/bambu-site npx ts-node examples/workflows/bambu-printer/site/setup.ts
  */
@@ -14,7 +14,7 @@ import { connect, type DetailedPeerCertificate } from 'tls';
 
 import { prepareSite } from '../../machine-line/site/setup';
 import { bambuCodec } from '../codec';
-import { PRINTER_ACCESS, bambuLine, printersFromEnv, type BambuPrinter } from '../env';
+import { PRINTER_ACCESS, bambuFleet, printersFromEnv, type BambuPrinter } from '../env';
 import { printerCaFile, renderPrinterBridges } from './bridge';
 
 const CERT_MOUNT = '/certs';
@@ -35,26 +35,25 @@ function readPrinterCa(printer: BambuPrinter): Promise<string> {
 }
 
 async function main(): Promise<void> {
-  // 1. The line of enabled printers
+  // 1. The fleet of enabled printers
   const printers = printersFromEnv();
-  const line = bambuLine(printers);
+  const fleet = bambuFleet(printers);
   const root = process.env.MACHINE_TOPIC_ROOT || 'line/v1';
   const dir = process.env.MACHINE_SITE_DIR ?? 'deploy/bambu-site';
 
   // 2. The machine-line site, with a bridge to each printer
-  const { certDir } = prepareSite(line, {
-    dir, root, codec: bambuCodec({ root, line }),
-    brokerExtra: renderPrinterBridges(line, printers, { root, certDir: CERT_MOUNT }),
+  const { certDir } = prepareSite(fleet, {
+    dir, root, codec: bambuCodec({ root, fleet }),
+    brokerExtra: renderPrinterBridges(fleet, printers, { root, certDir: CERT_MOUNT }),
   });
 
   // 3. Each bridged printer's CA, read once from the printer
-  const bridged = printers.filter((p) => line.machines.some((m) => m.machineId === p.station));
+  const bridged = printers.filter((p) => fleet.machines.some((m) => m.machineId === p.station));
   for (const printer of bridged) {
     const file = join(certDir, printerCaFile('.', printer.serial));
     if (!existsSync(file)) writeFileSync(file, await readPrinterCa(printer));
   }
-  const { lineId, ...fleet } = line;
-  writeFileSync(join(dir, 'line.json'), `${JSON.stringify({ ...fleet, fleetId: lineId }, null, 2)}\n`);
+  writeFileSync(join(dir, 'fleet.json'), `${JSON.stringify(fleet, null, 2)}\n`);
   console.log(JSON.stringify({ level: 'info', event: 'bambu_site.ready', dir, printers: bridged.map((p) => p.station) }));
 }
 

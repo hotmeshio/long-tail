@@ -4,15 +4,15 @@ import { CHANNEL, DISPATCH_ON, OP, buildEnvelope, genericCodec, machineTopic } f
 import { PACE_BY, identOf, validateLine, type LineDef } from '../../../lib/machines/line';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
 const byReady: LineDef = {
-  ...DEFAULT_LINE, machines: DEFAULT_LINE.machines.map((m) => (m.machineId === 'press-01' ? { ...m, paceBy: PACE_BY.READY } : m)),
+  ...DEMO_FLEET, machines: DEMO_FLEET.machines.map((m) => (m.machineId === 'press-01' ? { ...m, paceBy: PACE_BY.READY } : m)),
 };
-const ident = () => identOf(DEFAULT_LINE, 'press-01');
+const ident = () => identOf(DEMO_FLEET, 'press-01');
 const publish = (channel: string, body: Record<string, unknown>) =>
   rig.broker.publish(machineTopic(ROOT, ident(), channel), JSON.stringify(buildEnvelope(ident(), body)));
 const dispatchedTo = (machineId: string) => rig.recorder.commands(machineId, OP.DISPATCH).map((c) => c.args.jobId);
@@ -66,7 +66,7 @@ describe('a machine paced by ready', () => {
 describe('paceBy in a line definition', () => {
   it('is ready or unset', () => {
     expect(validateLine(byReady)).toBe(byReady);
-    const bad = { ...DEFAULT_LINE, machines: [{ ...DEFAULT_LINE.machines[0], paceBy: 'slow' as any }] };
+    const bad = { ...DEMO_FLEET, machines: [{ ...DEMO_FLEET.machines[0], paceBy: 'slow' as any }] };
     expect(() => validateLine(bad)).toThrow(/paceBy must be one of ready/);
   });
 

@@ -1,5 +1,5 @@
 /**
- * The whole simulated line: one MockMachine per machine in the line config,
+ * The whole simulated fleet: one MockMachine per machine in the fleet file,
  * the shared floor and the payload store for job artifacts, plus the drill
  * operations the HTTP surface exposes.
  */
@@ -15,7 +15,7 @@ import { MockMachine } from './machine';
 import { PayloadStore } from './payloads';
 import type { MockSettings } from './settings';
 
-export class MockLine {
+export class MockFleet {
   readonly machines = new Map<string, MockMachine>();
   readonly floor: Floor;
   readonly payloads: PayloadStore;

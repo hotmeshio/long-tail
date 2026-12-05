@@ -6,13 +6,13 @@ import { HANDOFF_ERROR, HANDOFF_EXIT, LINE_ROLE, itemKeys } from '../../../servi
 import { readHandoffFacets } from '../../../services/machines/rows';
 import { facetsFor, startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep } from '../../helpers/machine-line-fixtures';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
 const job = (machineId: string, body: Record<string, unknown>) => {
-  const ident = identOf(DEFAULT_LINE, machineId);
+  const ident = identOf(DEMO_FLEET, machineId);
   rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.JOB), JSON.stringify(buildEnvelope(ident, { orderRef: 'ORD-1', recipe: null, ...body })));
 };
 /** Units of one job finish under the job's id, named for its first unit. */

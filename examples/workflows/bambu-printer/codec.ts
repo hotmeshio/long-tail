@@ -1,16 +1,16 @@
 /**
- * Bambu printers on the line protocol. Each printer hosts its own MQTT
- * broker; the site broker bridges its `device/<serial>/report` in and
- * `device/<serial>/request` out under `{root}/{site}/{line}/{serial}/`, and
+ * Bambu printers, read into the gateway's events. Each printer hosts its own
+ * MQTT broker; the site broker bridges its `device/<serial>/report` in and
+ * `device/<serial>/request` out under `{root}/{site}/{fleet}/{serial}/`, and
  * publishes the bridge's state on `.../bridge`. This codec reads those topics
- * as line-protocol events and writes the gateway's commands as printer
- * requests. Workflows and rows never see any of it.
+ * as job, alarm and presence events, and writes the gateway's commands as
+ * printer requests. Workflows see only escalations.
  *
- * A print runs under `<jobId>~<unitId>`, so every report names its row. The
- * print row is accepted when the printer acknowledges `project_file`, and it
- * resolves when the print finishes: FINISH is both the unit's arrival and
- * the job's finished record. Start, progress, and errors in between become
- * the lifecycle events the gateway notes on that row.
+ * A print runs under `<jobId>~<unitId>`, so every report names its job
+ * escalation. The job is accepted when the printer acknowledges
+ * `project_file`, and it resolves when the print finishes: FINISH is both the
+ * unit's arrival and the job's finished record. Start, progress, and errors
+ * in between are the events a job's watch keeps.
  */
 
 import { createHash } from 'crypto';
@@ -59,7 +59,7 @@ interface PrinterState {
 export interface BambuCodecOptions {
   root: string;
   /** The printers' fleet. */
-  line: FleetDef | LineDef;
+  fleet: FleetDef | LineDef;
 }
 
 /** Why a print ended without finishing: cancelled when the printer said so, else its error, else failed. */
@@ -76,7 +76,7 @@ function stableId(...parts: string[]): string {
 
 export function bambuCodec(opts: BambuCodecOptions): LineCodec {
   const { root } = opts;
-  const line = fleetLine(opts.line);
+  const line = fleetLine(opts.fleet);
   const rootLevels = root.split('/').length;
   const stations = new Map(line.machines.map((m) => [m.address ?? m.machineId, m.machineId]));
   const printers = new Map<string, PrinterState>();
@@ -88,7 +88,7 @@ export function bambuCodec(opts: BambuCodecOptions): LineCodec {
     return s;
   };
 
-  /** A line-protocol message from `ident` on `channel`, validated as the generic contract would. */
+  /** A generic-protocol message from `ident` on `channel`, validated as the generic contract would. */
   const message = (ident: MachineIdent, channel: string, body: Record<string, unknown>, ...idParts: string[]): Inspection => {
     const env = buildEnvelope(ident, body, { id: stableId(ident.machineId, channel, ...idParts) });
     const inspected = inspectMessage(root, machineTopic(root, ident, channel), JSON.stringify(env));
@@ -272,7 +272,7 @@ export function bambuCodec(opts: BambuCodecOptions): LineCodec {
   };
 }
 
-/** For MACHINE_CODEC_MODULE: the codec for a line of Bambu printers. */
-export function createCodec(line: FleetDef | LineDef): LineCodec {
-  return bambuCodec({ root: process.env.MACHINE_TOPIC_ROOT || DEFAULT_TOPIC_ROOT, line });
+/** The codec for a fleet of Bambu printers, as a function of the fleet; the development server's start config calls it (MACHINE_CODEC_MODULE). */
+export function createCodec(fleet: FleetDef | LineDef): LineCodec {
+  return bambuCodec({ root: process.env.MACHINE_TOPIC_ROOT || DEFAULT_TOPIC_ROOT, fleet });
 }

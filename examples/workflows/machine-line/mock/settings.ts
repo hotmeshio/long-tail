@@ -1,6 +1,6 @@
 /**
- * Mock line settings. Cycle times and cadences are in seconds; `msPerSec`
- * scales every one of them, so tests run a full line in well under a second
+ * Mock fleet settings. Cycle times and cadences are in seconds; `msPerSec`
+ * scales every one of them, so tests run a full fleet in well under a second
  * and a demo runs at floor pace.
  */
 

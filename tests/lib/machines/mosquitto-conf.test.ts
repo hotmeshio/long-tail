@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { renderMosquittoAcl, renderMosquittoConf } from '../../../lib/machines/site/mosquitto-conf';
 import { genericCodec } from '../../../lib/machines/protocol/codec';
 
-const conf = renderMosquittoConf(DEFAULT_LINE, { root: 'line/v1', certDir: '/certs', siteNats: 'site-nats:8883', aclFile: '/mosquitto/config/acl' });
-const acl = renderMosquittoAcl(DEFAULT_LINE, genericCodec({ root: 'line/v1' }));
+const conf = renderMosquittoConf(DEMO_FLEET, { root: 'line/v1', certDir: '/certs', siteNats: 'site-nats:8883', aclFile: '/mosquitto/config/acl' });
+const acl = renderMosquittoAcl(DEMO_FLEET, genericCodec({ root: 'line/v1' }));
 
 describe('machine broker config', () => {
   it('requires a client certificate and takes its CN as the username', () => {
@@ -40,7 +40,7 @@ describe('machine broker ACL', () => {
   });
 
   it('takes its topics from the codec, so another protocol gets its own ACL', () => {
-    const other = renderMosquittoAcl(DEFAULT_LINE, {
+    const other = renderMosquittoAcl(DEMO_FLEET, {
       root: 'cell/v2', channels: { events: ['state', 'unit/+'], telemetry: ['readings/#'], commands: ['control'] },
     });
     const press = other.split('\n\n').find((b) => b.includes('user site-1-line-1-press-01'))!;
@@ -54,7 +54,7 @@ describe('machine broker ACL', () => {
   });
 
   it('follows the codec\'s layout and each machine\'s wire address', () => {
-    const line = { ...DEFAULT_LINE, machines: DEFAULT_LINE.machines.map((m, i) => (i === 0 ? { ...m, address: '8f77e321' } : m)) };
+    const line = { ...DEMO_FLEET, machines: DEMO_FLEET.machines.map((m, i) => (i === 0 ? { ...m, address: '8f77e321' } : m)) };
     const acl = renderMosquittoAcl(line, {
       root: 'acme/v1',
       channels: { events: ['events'], telemetry: ['telemetry'], commands: ['commands'] },
@@ -70,7 +70,7 @@ describe('machine broker ACL', () => {
 });
 
 describe('machine broker ACL, a line that learns addresses', () => {
-  const learned = renderMosquittoAcl({ ...DEFAULT_LINE, addressing: 'learned' }, genericCodec({ root: 'line/v1' }));
+  const learned = renderMosquittoAcl({ ...DEMO_FLEET, addressing: 'learned' }, genericCodec({ root: 'line/v1' }));
 
   it('gives every certificate its own channels by common name, before any user block, and no user per station', () => {
     expect(learned.indexOf('pattern write line/v1/site-1/line-1/%u/job')).toBeGreaterThan(-1);
@@ -81,15 +81,15 @@ describe('machine broker ACL, a line that learns addresses', () => {
   });
 
   it('a station whose address is declared keeps its own user block', () => {
-    const [press, ...rest] = DEFAULT_LINE.machines;
-    const mixed = renderMosquittoAcl({ ...DEFAULT_LINE, addressing: 'learned', machines: [{ ...press, address: '8f77e321' }, ...rest] }, genericCodec({ root: 'line/v1' }));
+    const [press, ...rest] = DEMO_FLEET.machines;
+    const mixed = renderMosquittoAcl({ ...DEMO_FLEET, addressing: 'learned', machines: [{ ...press, address: '8f77e321' }, ...rest] }, genericCodec({ root: 'line/v1' }));
     expect(mixed).toContain('user site-1-line-1-8f77e321');
     expect(mixed).toContain('pattern write line/v1/site-1/line-1/%u/job');
   });
 
   it('denies a declared station\'s channels to a certificate named for its address', () => {
-    const [press, ...rest] = DEFAULT_LINE.machines;
-    const mixed = renderMosquittoAcl({ ...DEFAULT_LINE, addressing: 'learned', machines: [{ ...press, address: '8f77e321' }, ...rest] }, genericCodec({ root: 'line/v1' }));
+    const [press, ...rest] = DEMO_FLEET.machines;
+    const mixed = renderMosquittoAcl({ ...DEMO_FLEET, addressing: 'learned', machines: [{ ...press, address: '8f77e321' }, ...rest] }, genericCodec({ root: 'line/v1' }));
     const shadow = mixed.split('\n\n').find((b) => b.startsWith('user 8f77e321\n'))!;
     expect(shadow).toContain('topic deny line/v1/site-1/line-1/8f77e321/job');
     expect(shadow).toContain('topic deny line/v1/site-1/line-1/8f77e321/cmd');
@@ -98,19 +98,19 @@ describe('machine broker ACL, a line that learns addresses', () => {
   });
 
   it('refuses a declared address that is also a broker user name', () => {
-    const [press, ...rest] = DEFAULT_LINE.machines;
-    const line = { ...DEFAULT_LINE, addressing: 'learned' as const, machines: [{ ...press, address: 'line-controller-site-1-line-1' }, ...rest] };
+    const [press, ...rest] = DEMO_FLEET.machines;
+    const line = { ...DEMO_FLEET, addressing: 'learned' as const, machines: [{ ...press, address: 'line-controller-site-1-line-1' }, ...rest] };
     expect(() => renderMosquittoAcl(line, genericCodec({ root: 'line/v1' }))).toThrow(/broker user name/);
   });
 });
 
 describe('lines on different codecs', () => {
-  const second = { ...DEFAULT_LINE, lineId: 'line-2' };
+  const second = { ...DEMO_FLEET, lineId: 'line-2' };
   const other = { root: 'cell/v2', channels: { events: ['state'], telemetry: ['readings/#'], commands: ['control'] } };
   const codecOf = (line: { lineId: string }) => (line.lineId === 'line-2' ? other : genericCodec({ root: 'line/v1' }));
 
   it('renders each line\'s ACL from its own codec', () => {
-    const acl = renderMosquittoAcl([DEFAULT_LINE, second], codecOf);
+    const acl = renderMosquittoAcl([DEMO_FLEET, second], codecOf);
     const press1 = acl.split('\n\n').find((b) => b.includes('user site-1-line-1-press-01'))!;
     const press2 = acl.split('\n\n').find((b) => b.includes('user site-1-line-2-press-01'))!;
     expect(press1).toContain('topic write line/v1/site-1/line-1/press-01/job');
@@ -120,7 +120,7 @@ describe('lines on different codecs', () => {
   });
 
   it('bridges each line under its own root', () => {
-    const conf = renderMosquittoConf([DEFAULT_LINE, second], {
+    const conf = renderMosquittoConf([DEMO_FLEET, second], {
       root: (line) => codecOf(line).root, certDir: '/certs', siteNats: 'site-nats:8883', aclFile: '/acl',
     });
     expect(conf).toContain('topic line/v1/site-1/line-1/# out 1');

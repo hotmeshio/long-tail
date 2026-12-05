@@ -6,7 +6,8 @@
  * a named stage it has not reached before, so a row carries a handful of items
  * while the stream keeps every report.
  *
- * Off unless the line turns it on (MACHINE_LIFECYCLE=on). A row parked with a
+ * Deprecated: a handoff's `metadata.watch` with `lifecycleTake()` keeps the
+ * same items. Off unless MACHINE_LIFECYCLE=on. A row parked with a
  * limit on its items gets no notes, so they never use a slot its units need. A
  * row that names its own items (`metadata.watch`) gets those instead.
  */

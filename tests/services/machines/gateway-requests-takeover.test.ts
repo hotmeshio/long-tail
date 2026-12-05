@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { DECISION, ROW_TYPE } from '../../../services/machines/contracts';
 import { operatorRole } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { sleep, until } from '../../helpers/machine-line-fixtures';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ACK_OP, reportReceived, requestCodec } from '../../helpers/machine-request-codec';
@@ -11,7 +11,7 @@ let rig: LineRig;
 afterEach(async () => rig?.stop());
 
 const WITHIN_MS = 60;
-const start = (withinMs?: number) => startRig({}, {}, DEFAULT_LINE, { codec: requestCodec(withinMs ? { answer: { withinMs } } : {}) });
+const start = (withinMs?: number) => startRig({}, {}, DEMO_FLEET, { codec: requestCodec(withinMs ? { answer: { withinMs } } : {}) });
 const of = (type: string) => rig.lt.ofType(type);
 const parked = () => until(() => of(ROW_TYPE.MACHINE_REQUEST)[0], 2_000);
 const overdue = () => until(() => of(ROW_TYPE.REQUEST_OVERDUE)[0], 2_000);
@@ -22,7 +22,7 @@ describe('machine requests: windows and takeover', () => {
     const id = reportReceived(rig);
     const request = await parked();
     const late = await overdue();
-    expect(late.role).toBe(operatorRole(DEFAULT_LINE));
+    expect(late.role).toBe(operatorRole(DEMO_FLEET));
     expect(late.metadata).toMatchObject({ requestId: request.id, machineId: 'press-01', ref: id, op: ACK_OP });
     await sleep(WITHIN_MS * 2);
     expect(of(ROW_TYPE.REQUEST_OVERDUE)).toHaveLength(1);

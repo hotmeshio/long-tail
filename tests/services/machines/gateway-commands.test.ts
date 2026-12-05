@@ -8,7 +8,7 @@ import { RecordingLog } from '../../../services/machines/testing/recording-log';
 import { MachineGateway } from '../../../services/machines/gateway/gateway';
 import { GATEWAY_SETTINGS, startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { REFUSAL_CODE } from '../../../examples/workflows/machine-line/mock/cell';
 
 let rig: LineRig;
@@ -16,7 +16,7 @@ afterEach(async () => rig?.stop());
 
 const press = () => rig.line.machine('press-01');
 const ask = (op: string, args: Record<string, unknown> = {}, machineId = 'press-01') =>
-  rig.lt.parkRow(commandRow({ ...commandTarget(DEFAULT_LINE, 'press-01'), machineId }, op as any, args));
+  rig.lt.parkRow(commandRow({ ...commandTarget(DEMO_FLEET, 'press-01'), machineId }, op as any, args));
 
 describe('machine-command rows', () => {
   it('pause and resume: the machine resolves each row with its reply', async () => {
@@ -104,7 +104,7 @@ describe('ops a row may ask for', () => {
 
   it('an op the codec declares is sent and resolved with the reply; one it does not declare is unsupported', async () => {
     const codec = { ...genericCodec({ root: ROOT }), rowOps: ['purge'] };
-    rig = await startRig({}, {}, DEFAULT_LINE, { codec });
+    rig = await startRig({}, {}, DEMO_FLEET, { codec });
     const purged = await rig.lt.ended(ask('purge').id);
     expect(rig.recorder.commands('press-01', 'purge')).toHaveLength(1);
     expect(purged.resolved_by).toBe('press-01');
@@ -118,13 +118,13 @@ describe('ops a row may ask for', () => {
 
   it('a codec whose row ops are not non-empty strings is refused before the line starts', () => {
     const codec = { ...genericCodec({ root: ROOT }), rowOps: ['purge', ''] };
-    expect(() => new MachineGateway({ bus: {} as any, feed: {} as any, lt: {} as any, line: DEFAULT_LINE, settings: GATEWAY_SETTINGS, codec })).toThrow(/rowOps/);
+    expect(() => new MachineGateway({ bus: {} as any, feed: {} as any, lt: {} as any, line: DEMO_FLEET, settings: GATEWAY_SETTINGS, codec })).toThrow(/rowOps/);
   });
 });
 
 describe('commands the codec has no message for', () => {
   it('a command row resolves unsupported at once, by the controller, and nothing is sent', async () => {
-    rig = await startRig({}, { replyTimeoutMs: 5_000 }, DEFAULT_LINE, { codec: codecWithout(OP.PAUSE) });
+    rig = await startRig({}, { replyTimeoutMs: 5_000 }, DEMO_FLEET, { codec: codecWithout(OP.PAUSE) });
     const started = Date.now();
     const ended = await rig.lt.ended(ask(OP.PAUSE).id);
     expect(Date.now() - started).toBeLessThan(1_000);
@@ -136,7 +136,7 @@ describe('commands the codec has no message for', () => {
 
   it('a cancel the codec cannot send is logged as unsupported, never as unanswered', async () => {
     const log = new RecordingLog();
-    rig = await startRig({}, { replyTimeoutMs: 20 }, DEFAULT_LINE, { codec: codecWithout(OP.CANCEL), log });
+    rig = await startRig({}, { replyTimeoutMs: 20 }, DEMO_FLEET, { codec: codecWithout(OP.CANCEL), log });
     await rig.line.network('press-01', { mode: 'drop' });
     expect((await rig.handoff('U1', null, 'press-01')).resolver_payload).toMatchObject({ errorCode: 'no-reply' });
     await until(() => log.of(GATEWAY_LOG.COMMAND_UNSUPPORTED).length, 2_000);

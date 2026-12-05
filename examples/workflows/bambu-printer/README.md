@@ -1,36 +1,34 @@
-# Bambu printer: a real machine on the line
+# Bambu printer: a real machine in a fleet
 
-A Bambu 3D printer resolves an escalation row the way a person would. The unit route parks a print row on the printer's role. The gateway sends the file to the printer over MQTT and claims the row as the printer's bot. It notes the print's lifecycle on the row as the print runs, and resolves the row when the print finishes. A person then unloads the part. The workflow is the shipped `machineUnitRoute`, unchanged: it has no idea a printer is involved.
+A Bambu 3D printer works a job escalation the way a person would. The start config declares the printers as a fleet, with the Bambu codec as a function of the fleet. The fleet's gateway is the bridge: it hears every report the printer sends and sends its print requests. The unit route parks a print job on the printer's role, with a watch that names what to keep while it prints. The gateway sends the file to the printer, claims the job as the printer's bot, adds what the watch takes as the print runs, and resolves the job when the print finishes. A person then unloads the part. The workflow is the shipped `machineUnitRoute`. [docs/mqtt.md](../../../docs/mqtt.md) covers the MQTT the printer speaks.
 
 ```
 P1S (its own MQTT broker, :8883, user bblp + LAN access code)
-  ⇅ Mosquitto bridge: report in, request out, under line/v1/<site>/<line>/<serial>/
+  ⇅ Mosquitto bridge: report in, request out, under line/v1/<site>/<fleet>/<serial>/
 machine broker (Mosquitto) ──bridge──▶ site NATS: JetStream keeps every report
                                             │
 Long Tail: the gateway reads the stream, sends requests through the broker,
-           and resolves rows as the printer's bot
+           and resolves escalations as the printer's bot
 ```
 
-The compose files here run a site NATS of its own. The same streams can live in Long Tail's messaging instead, with the bridge logging in to the line's edge account ([topology](../../../docs/machines.md#topology-and-identity)).
+## What a print keeps on its escalation
 
-## What a print leaves on the row
-
-The printer reports about once a second. JetStream keeps all of it, and the print row gets only the milestones (the compose override turns lifecycle notes on, `MACHINE_LIFECYCLE=on`):
+The printer reports about once a second. JetStream keeps all of it, and the print job keeps what its watch takes. The driver passes `printWatch()` from `env.ts` as the route's `watch`: `Machines.lifecycleTake(25)` for the items, and the latest percent and time left as running values.
 
 | Item | When |
 |---|---|
 | `started:<unit>` | The printer starts laying down material |
-| `progress:<unit>:25`, `:50`, `:75` | The print crosses each step; the row's `progress` facet holds the latest percent, minutes left and layer |
-| `paused:print-error:<at>` / `resumed:print-error:<at>` | The printer stops on an error (filament ran out, say), and later resumes |
-| `arrived:<unit>` | The print finished; this resolves the row |
+| `progress:<unit>:25`, `:50`, `:75` | The print crosses each step; the job's `metadata.aggregate` holds the latest `percent` and `remainingSec` |
+| `alarm:print-error:raised:<at>` / `alarm:print-error:cleared:<at>` | The printer stops on an error (filament ran out, say), and later resumes |
+| `arrived:<unit>` | The print finished; this resolves the job |
 
-When the printer stops on an error, a `line-alarm` row also goes to `print-servicing`. It names the code and what to do, for example "The external spool ran out of filament". When someone fixes the printer and resumes, the printer clears the error and that row resolves itself. The print row stays parked throughout and resolves at the finish.
+When the printer stops on an error, a `line-alarm` escalation also goes to `print-servicing`. It names the code and what to do, for example "The external spool ran out of filament". When someone fixes the printer and resumes, the printer clears the error and that escalation resolves itself. The print job stays open throughout and resolves at the finish.
 
-The printer is held until its part is unloaded. A second print waits unclaimed in the printer's queue, and goes out once the `print-unload` row is resolved.
+The printer is held until its part is unloaded. A second print waits unclaimed in the printer's queue, and goes out once the `print-unload` escalation is resolved.
 
-A print that stops without finishing ends the print row as withdrawn, and a `handoff-error` row asks `print-servicing`, the line's operator role, to retry, take it manual, or scrap. The reason is `cancelled`, the printer's error code, or `did-not-print` (back to idle before printing, after a failed bed leveling, say). A print the printer refuses (busy with another job, or Developer Mode off) asks the same way, as `dispatch-refused`. The driver passes the line's roles to the route as `exitRole` and `operatorRole`.
+A print that stops without finishing ends the print job as withdrawn, and a `handoff-error` escalation asks `print-servicing`, the fleet's operator role, to retry, take it manual, or scrap. The reason is `cancelled`, the printer's error code, or `did-not-print` (back to idle before printing, after a failed bed leveling, say). A print the printer refuses (busy with another job, or Developer Mode off) asks the same way, as `dispatch-refused`. The driver passes the fleet's roles to the route as `exitRole` and `operatorRole`.
 
-If the printer drops off the network, a `machine-offline` row goes to `print-servicing`. The print row stays open. When the bridge reconnects, the gateway asks for the printer's full report, and a print that finished meanwhile resolves its row.
+If the printer drops off the network, a `machine-offline` escalation goes to `print-servicing`. The print job stays open. When the bridge reconnects, the gateway asks for the printer's full report, and a print that finished meanwhile resolves its job.
 
 ## Set up the printer
 
@@ -38,11 +36,11 @@ On the printer: **Settings → Network**, turn on **LAN Only**, then **Developer
 
 In Developer Mode a printer may not pause on its own filament runout sensor, and can print on with no filament. Watch prints in this mode, and turn Developer Mode and LAN Only off when you are done.
 
-In `.env`, name the site and line and describe each printer; only enabled ones are bridged. `.env.example` lists the keys:
+In `.env`, name the site and fleet and describe each printer; only enabled ones are bridged. `.env.example` lists the keys:
 
 ```
 BAMBU_SITE_ID=site-1
-BAMBU_LINE_ID=print-1
+BAMBU_FLEET_ID=print-1
 BAMBU_PRINTERS=p1s-01
 BAMBU_P1S_01_SERIAL=<serial>
 BAMBU_P1S_01_HOST=<printer IP>
@@ -58,10 +56,10 @@ docker compose -f docker-compose.yml -f docker-compose.nats.yml -f docker-compos
 docker compose exec long-tail npm run bambu:print
 ```
 
-- **Setup:** `machine-site` renders the site into `deploy/bambu-site/`. That includes a bridge per printer, with the printer's CA read from the printer itself, and `line.json`.
-- **The driver:** copies the file to the printer's storage over FTPS (`files.ts`), starts the route with that file as the unit's artifact, and prints the rows as they change. A printer on the LAN prints only files on its own storage. It runs in the Long Tail container, which reaches the printer.
+- **Setup:** `machine-site` renders the site into `deploy/bambu-site/`. That includes a bridge per printer, with the printer's CA read from the printer itself, and `fleet.json`, the fleet file the development server's start config loads with the Bambu codec.
+- **The driver:** copies the file to the printer's storage over FTPS (`files.ts`), starts the route with that file as the unit's artifact and `printWatch()` as its watch, and prints the escalations as they change. A printer on the LAN prints only files on its own storage. It runs in the Long Tail container, which reaches the printer.
 - **The part:** clear the bed first. Without a file the driver prints the boat: a half-size #3DBenchy in `boat/p1s-0.8-tpu.gcode.3mf`, sliced for a P1S with a 0.8 nozzle and TPU, about 11 minutes and 60 layers. Any other part is a file sliced for that printer, its nozzle and the filament loaded: `npm run bambu:print -- path/to/part.gcode.3mf`. Keep your own parts in `files/`, which is never checked in.
-- **Unload:** when the print finishes, resolve the `print-unload` row on the dashboard.
+- **Unload:** when the print finishes, resolve the `print-unload` escalation on the dashboard.
 
 ## The boat
 
@@ -83,7 +81,7 @@ docker compose exec long-tail npm run bambu:print -- examples/workflows/bambu-pr
 
 ```
 BAMBU_SITE_ID=site-1
-BAMBU_LINE_ID=print-1
+BAMBU_FLEET_ID=print-1
 BAMBU_PRINTERS=p1s-01
 BAMBU_P1S_01_SERIAL=01P00A000000001
 BAMBU_P1S_01_HOST=bambu-sim
@@ -99,14 +97,14 @@ docker compose -f docker-compose.yml -f docker-compose.nats.yml -f docker-compos
 docker compose exec long-tail npm run bambu:print
 ```
 
-`machine-site` reads the simulated printer's CA from 8883 and renders its bridge, exactly as for a printer. The driver copies the boat over FTPS, and the print row gains `started`, `progress` at 25, 50 and 75, and `arrived`. Resolve the `print-unload` row on the dashboard and the route ends `complete`.
+`machine-site` reads the simulated printer's CA from 8883 and renders its bridge, exactly as for a printer. The driver copies the boat over FTPS, and the print job gains `started`, `progress` at 25, 50 and 75, and `arrived`. Resolve the `print-unload` escalation on the dashboard and the route ends `complete`.
 
 Drills on `:8092` play what someone at the printer would do:
 
 ```bash
 curl localhost:8092/                    # the printer's state and the files on its storage
-curl -X POST localhost:8092/runout      # the spool runs out: a print-servicing alarm (07FF-8011), the print row pauses
-curl -X POST localhost:8092/resume      # filament loaded and resumed: the alarm resolves, the print row resumes
+curl -X POST localhost:8092/runout      # the spool runs out: a print-servicing alarm (07FF-8011), the print job keeps alarm:print-error:raised
+curl -X POST localhost:8092/resume      # filament loaded and resumed: the alarm resolves, the print job keeps alarm:print-error:cleared
 curl -X POST localhost:8092/occupy      # a print started elsewhere: the next print is refused, a print-servicing decision
 curl -X POST localhost:8092/vacate      # the printer is idle again
 ```
@@ -119,10 +117,10 @@ The simulated printer's certificates live in `deploy/bambu-sim/`, and the CA the
 |---|---|
 | `codec.ts` | The Bambu protocol behind the `LineCodec` seam: reports to job, alarm, reply and presence events; dispatch, pause, resume, cancel and snapshot to printer requests |
 | `report.ts` | The printer's report: the merged state, the print's phase, the job named in `subtask_name` |
-| `catalog.ts` | What an error code means, for the alarm row |
+| `catalog.ts` | What an error code means, for the alarm escalation |
 | `files.ts` | Copies a print file to a printer's storage over FTPS |
 | `boat/` | The boat, the example's first print, and the presets it was sliced with |
-| `env.ts` | The printers from `.env`, and the line they form |
+| `env.ts` | The printers from `.env`, the fleet they form, and the print watch |
 | `site/` | The printer bridges, and the site setup that renders them |
 | `sim/` | A simulated printer: its broker's files, its FTPS storage, the printer, and the drills |
 

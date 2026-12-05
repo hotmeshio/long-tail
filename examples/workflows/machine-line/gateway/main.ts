@@ -1,11 +1,11 @@
 /**
  * The gateway as a process: log in to Long Tail, make sure every machine has
- * its bot account, then join each line's bus and Long Tail's escalation feed.
- * MACHINE_FLEET_CONFIG names one line or several; one gateway runs per line.
+ * its bot account, then join each fleet's bus and Long Tail's escalation feed.
+ * MACHINE_FLEET_CONFIG names one fleet file or several; one gateway runs per fleet.
  */
 
 import { loadMachineLineConfig } from '../../../../services/machines/config';
-import { loadLines } from '../line';
+import { readFleets } from '../fleet';
 import { createEscalationFeed, createMachineBus } from '../../../../services/machines/select';
 import type { Actor } from '../../../../services/machines/gateway/actions';
 import { MachineGateway } from '../../../../services/machines/gateway/gateway';
@@ -28,7 +28,7 @@ async function loginWhenReady(http: LtHttp): Promise<string> {
   }
 }
 
-async function startLine(http: LtHttp, admin: string, config: ReturnType<typeof loadMachineLineConfig>, line: LineDef): Promise<MachineGateway> {
+async function startFleet(http: LtHttp, admin: string, config: ReturnType<typeof loadMachineLineConfig>, line: LineDef): Promise<MachineGateway> {
   // 1. Identities: one bot per machine plus the controller
   const tokens = await provisionIdentities(http, admin, line);
   const tokenFor = (as: Actor) => {
@@ -60,13 +60,13 @@ async function startLine(http: LtHttp, admin: string, config: ReturnType<typeof 
 }
 
 async function main(): Promise<void> {
-  // 1. Config and lines, 2. one gateway per line
+  // 1. Config and fleets, 2. one gateway per fleet
   const config = loadMachineLineConfig();
-  const lines = loadLines(config.lineConfigPath);
+  const fleets = readFleets(config.lineConfigPath);
   const http = new LtHttp(config.ltBaseUrl);
   const admin = await loginWhenReady(http);
   const gateways: MachineGateway[] = [];
-  for (const line of lines) gateways.push(await startLine(http, admin, config, line));
+  for (const fleet of fleets) gateways.push(await startFleet(http, admin, config, fleet));
 
   const stop = async () => {
     for (const gateway of gateways) await gateway.stop();

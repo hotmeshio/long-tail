@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import { DISPATCH_STATE, GatewayState } from '../../../services/machines/gateway/state';
 import { facetsFor } from '../../helpers/machine-line-gateway-harness';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 const TAKEN = Date.parse('2026-03-01T08:00:00.000Z');
 
@@ -24,7 +24,7 @@ function populated(): GatewayState {
 
 describe('projecting the line', () => {
   it('builds each machine from its link, held units, rows and alarms', () => {
-    const view = populated().project(DEFAULT_LINE);
+    const view = populated().project(DEMO_FLEET);
     expect(view).toMatchObject({ siteId: 'site-1', lineId: 'line-1', leading: true, takenAt: '2026-03-01T08:00:00.000Z' });
     expect(view.machines.map((m) => m.machineId)).toEqual(['press-01', 'cut-01', 'inspect-01']);
     const [press, cut, inspect] = view.machines;
@@ -46,15 +46,15 @@ describe('projecting the line', () => {
   it('a held unit whose handoff closed keeps the row it came in on; a learned address is null until bound', () => {
     const state = populated();
     state.close('h-1');
-    expect(state.project(DEFAULT_LINE).machines[0].heldUnits).toEqual([{ unitId: 'U1', carrierId: 'CR-U1', rowId: 'h-1' }]);
-    const learned = { ...DEFAULT_LINE, addressing: 'learned' as const };
+    expect(state.project(DEMO_FLEET).machines[0].heldUnits).toEqual([{ unitId: 'U1', carrierId: 'CR-U1', rowId: 'h-1' }]);
+    const learned = { ...DEMO_FLEET, addressing: 'learned' as const };
     expect(state.project(learned).machines[0].address).toBeNull();
     state.bindAddress('press-01', '8f77e321');
     expect(state.project(learned).machines[0].address).toBe('8f77e321');
   });
 
   it('takenAt is null before the line is taken', () => {
-    expect(new GatewayState().project(DEFAULT_LINE).takenAt).toBeNull();
+    expect(new GatewayState().project(DEMO_FLEET).takenAt).toBeNull();
   });
 });
 
@@ -76,7 +76,7 @@ describe('cloning the state', () => {
     expect(state.get('h-2')).toBeDefined();
     expect(state.learnedAddress('cut-01')).toBeUndefined();
     expect(state.openCommandsFor('press-01')).toBe(1);
-    expect(copy.project(DEFAULT_LINE).machines[0].rows.command).toBe(2);
+    expect(copy.project(DEMO_FLEET).machines[0].rows.command).toBe(2);
   });
 
   it('a clone carries the settings and the learned addresses', () => {

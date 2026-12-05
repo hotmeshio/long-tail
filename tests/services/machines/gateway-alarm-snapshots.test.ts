@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { ROW_TYPE } from '../../../services/machines/contracts';
 import { CHANNEL, alarmTopic, buildEnvelope, genericCodec, machineTopic } from '../../../lib/machines/protocol';
 import { identOf } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
 
@@ -12,7 +12,7 @@ afterEach(async () => rig?.stop());
 
 // Machines whose alarms are not retained on the broker: their snapshot lists the active ones.
 const unretained = { codec: { ...genericCodec({ root: ROOT }), retainedAlarms: false } };
-const ident = identOf(DEFAULT_LINE, 'press-01');
+const ident = identOf(DEMO_FLEET, 'press-01');
 const alarmRows = () => rig.lt.ofType(ROW_TYPE.ALARM);
 
 function raise(alarmId: string): void {
@@ -30,7 +30,7 @@ function snapshot(alarms?: string[]): void {
 
 describe('alarms a machine does not retain', () => {
   it('stay open across a gateway restart, which finds none of them retained', async () => {
-    rig = await startRig({}, {}, DEFAULT_LINE, unretained);
+    rig = await startRig({}, {}, DEMO_FLEET, unretained);
     raise('A-1');
     const row = await until(() => alarmRows()[0]);
     await rig.gateway.stop();
@@ -41,7 +41,7 @@ describe('alarms a machine does not retain', () => {
   });
 
   it('clear when the machine\'s snapshot no longer lists them, and stay open while it does', async () => {
-    rig = await startRig({}, {}, DEFAULT_LINE, unretained);
+    rig = await startRig({}, {}, DEMO_FLEET, unretained);
     raise('A-1');
     const row = await until(() => alarmRows()[0]);
     snapshot(['A-1']);
@@ -55,7 +55,7 @@ describe('alarms a machine does not retain', () => {
   });
 
   it('stay open after a takeover through a snapshot with no alarms field, and clear on their own clear', async () => {
-    rig = await startRig({}, {}, DEFAULT_LINE, unretained);
+    rig = await startRig({}, {}, DEMO_FLEET, unretained);
     raise('A-1');
     const row = await until(() => alarmRows()[0]);
     await rig.gateway.stop();

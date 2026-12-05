@@ -8,7 +8,7 @@ import { MachineGateway, type GatewayDeps, type GatewaySettings } from '../../se
 import { silentLog } from '../../services/machines/gateway/log';
 import { LINE_ROLE, type HandoffFacets } from '../../services/machines/contracts';
 import { machineById, stationRole, type LineDef } from '../../lib/machines/line';
-import { DEFAULT_LINE } from '../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 import { lineFilter } from '../../lib/machines/protocol';
 import { MemoryEscalationFeed, MemoryMachineBus } from '../../lib/machines/transport';
 import { FakeLongTail, type FakeRow } from '../../services/machines/testing/fake-long-tail';
@@ -36,10 +36,10 @@ export interface LineRig extends Harness {
 /** Handoff facets for units moving `from` → `to`; jobs are named `${firstUnit}-${machine}`, as `dispatchArgs` names them. */
 export function facetsFor(units: string | string[], from: string | null, to: string | null, attempt = 1): HandoffFacets {
   const ids = Array.isArray(units) ? units : [units];
-  const def = to ? machineById(DEFAULT_LINE, to) : null;
+  const def = to ? machineById(DEMO_FLEET, to) : null;
   const [recipeId, versions] = def ? Object.entries(def.recipes)[0] : [null, []];
   return {
-    siteId: DEFAULT_LINE.siteId, lineId: DEFAULT_LINE.lineId,
+    siteId: DEMO_FLEET.siteId, lineId: DEMO_FLEET.lineId,
     units: ids.map((unitId) => ({ unitId, carrierId: `CR-${unitId}` })),
     jobId: `${ids[0]}-${to ?? 'exit'}`, senderJobId: from ? `${ids[0]}-${from}` : null, orderRef: 'ORD-1',
     fromMachine: from, toMachine: to, recipeId, recipeVersion: versions[versions.length - 1] ?? null,
@@ -51,7 +51,7 @@ export function facetsFor(units: string | string[], from: string | null, to: str
 export type RigSeams = Pick<GatewayDeps, 'rows' | 'codec' | 'log' | 'addresses' | 'wire' | 'workflows'> & { gatewayLine?: LineDef };
 
 export async function startRig(
-  mock: Partial<MockSettings> = {}, gw: Partial<GatewaySettings> = {}, line: LineDef = DEFAULT_LINE, seams: RigSeams = {},
+  mock: Partial<MockSettings> = {}, gw: Partial<GatewaySettings> = {}, line: LineDef = DEMO_FLEET, seams: RigSeams = {},
 ): Promise<LineRig> {
   const { gatewayLine = line, ...deps } = seams;
   const base = await startHarness(mock, line);
@@ -69,7 +69,7 @@ export async function startRig(
   };
 
   const park = (units: string | string[], from: string | null, to: string | null, attempt = 1) => {
-    const role = to ? stationRole(machineById(DEFAULT_LINE, to).process) : LINE_ROLE.EXIT;
+    const role = to ? stationRole(machineById(DEMO_FLEET, to).process) : LINE_ROLE.EXIT;
     return lt.park(role, facetsFor(units, from, to, attempt));
   };
 

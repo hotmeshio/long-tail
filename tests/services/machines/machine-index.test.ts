@@ -5,13 +5,13 @@ import { getPool } from '../../../lib/db';
 import { declareApiLine } from '../../../services/machines/registry';
 import { listMachines } from '../../../services/machines/machine-index';
 import * as escalationService from '../../../services/escalation';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 // The machine index: every machine in every enabled fleet, with its twin
 // state and condition counted from its open escalations.
 
 const SITE = `mi-${Date.now().toString(36)}`;
-const [press, cut, inspect] = DEFAULT_LINE.machines;
+const [press, cut, inspect] = DEMO_FLEET.machines;
 
 const pending = (type: string, metadata: Record<string, unknown>, subtype?: string) => escalationService.createEscalation({
   type, subtype, role: 'line-bond', envelope: '{}', description: type, metadata: { siteId: SITE, ...metadata },
@@ -20,8 +20,8 @@ const pending = (type: string, metadata: Record<string, unknown>, subtype?: stri
 describe('machine index', () => {
   beforeAll(async () => {
     await migrate();
-    await declareApiLine({ ...DEFAULT_LINE, siteId: SITE, lineId: 'cell', machines: [{ ...press, attributes: { model: 'bond-x' } }, cut, { ...inspect, enabled: false }] });
-    await declareApiLine({ ...DEFAULT_LINE, siteId: SITE, lineId: 'other', machines: [{ ...press, machineId: 'press-02' }] });
+    await declareApiLine({ ...DEMO_FLEET, siteId: SITE, lineId: 'cell', machines: [{ ...press, attributes: { model: 'bond-x' } }, cut, { ...inspect, enabled: false }] });
+    await declareApiLine({ ...DEMO_FLEET, siteId: SITE, lineId: 'other', machines: [{ ...press, machineId: 'press-02' }] });
     await pending('machine-watch', { fleetId: 'cell', machineId: press.machineId }, 'idling');
     await pending('machine-watch', { fleetId: 'cell', machineId: press.machineId }, 'printing');
     await pending('handoff', { lineId: 'cell', toMachine: press.machineId, orderRef: 'ORD-7', jobId: 'J7', units: [{ unitId: 'U7' }] });

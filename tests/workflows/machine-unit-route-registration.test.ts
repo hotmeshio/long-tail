@@ -4,7 +4,7 @@ import { Durable } from '@hotmeshio/hotmesh';
 import * as escalationApi from '../../api/escalations';
 import * as userService from '../../services/user';
 import { CHANNEL } from '../../lib/machines/protocol';
-import { lineSteps } from '../../examples/workflows/machine-line/workflows/route';
+import { fleetSteps } from '../../examples/workflows/machine-line/workflows/route';
 import { DECISION, ROW_TYPE, signalKeys } from '../../services/machines/contracts';
 import { ADDRESS_PROPERTY } from '../../services/machines/identities';
 import { sendAsMachine } from '../helpers/machine-line-directional';
@@ -28,8 +28,8 @@ describe('machine unit route: a line that learns its addresses', () => {
   it('each station learns its machine\'s address, keeps it on its bot account, and the route runs end to end', async () => {
     for (const m of rig.line.machines) await eventually(async () => (await propertyOf(m.machineId)) === addressOf(m.machineId));
     const routeKey = `R${Durable.guid().slice(0, 8)}`;
-    const handle = await rig.start(routeKey, ['L1'], { steps: lineSteps(rig.line) });
-    const exit = await rig.rowBySignal(signalKeys.handoff(routeKey, lineSteps(rig.line).length, 1), 30_000);
+    const handle = await rig.start(routeKey, ['L1'], { steps: fleetSteps(rig.line) });
+    const exit = await rig.rowBySignal(signalKeys.handoff(routeKey, fleetSteps(rig.line).length, 1), 30_000);
     await eventually(() => rig.harness.line.unload('inspect-01', { unitId: 'L1' }));
     expect((await escalationApi.resolveEscalation({ id: exit.id, resolverPayload: { received: true, receiver: 'person' } }, { userId: rig.personId })).status).toBe(200);
     expect((await handle.result() as { data: { status: string } }).data.status).toBe('complete');

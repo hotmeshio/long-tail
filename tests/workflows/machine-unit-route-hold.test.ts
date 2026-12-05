@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Durable } from '@hotmeshio/hotmesh';
 
 import * as escalationApi from '../../api/escalations';
-import { lineSteps } from '../../examples/workflows/machine-line/workflows/route';
+import { fleetSteps } from '../../examples/workflows/machine-line/workflows/route';
 import { DECISION, HANDOFF_ERROR, ROW_TYPE, signalKeys } from '../../services/machines/contracts';
 import { eventually, startWorkflowRig, type WorkflowRig } from '../helpers/machine-line-workflow-rig';
 
@@ -33,7 +33,7 @@ describe('machine unit route: units finished on hold', () => {
   it('released units continue from the holding machine', async () => {
     rig.harness.line.arm('press-01', { result: 'hold', reason: 'edge out of range' });
     const routeKey = `H${Durable.guid().slice(0, 8)}`;
-    const handle = await rig.start(routeKey, ['H1'], { steps: lineSteps(rig.line) });
+    const handle = await rig.start(routeKey, ['H1'], { steps: fleetSteps(rig.line) });
     const row = await holdRow(routeKey, 1, 1);
     expect((await escalationApi.resolveEscalation({ id: row.id, resolverPayload: { decision: DECISION.RELEASE, note: 'within tolerance' } }, { userId: rig.personId })).status).toBe(200);
     await eventually(() => rig.harness.line.dispose('press-01', { unitId: 'H1', decision: 'release' }));
@@ -46,7 +46,7 @@ describe('machine unit route: units finished on hold', () => {
   it('scrapped units end the route at the holding machine', async () => {
     rig.harness.line.arm('press-01', { result: 'hold', reason: 'delaminated' });
     const routeKey = `S${Durable.guid().slice(0, 8)}`;
-    const handle = await rig.start(routeKey, ['S1'], { steps: lineSteps(rig.line) });
+    const handle = await rig.start(routeKey, ['S1'], { steps: fleetSteps(rig.line) });
     const row = await holdRow(routeKey, 1, 1);
     expect((await escalationApi.resolveEscalation({ id: row.id, resolverPayload: { decision: DECISION.SCRAP, note: 'delaminated' } }, { userId: rig.personId })).status).toBe(200);
     expect((await handle.result() as { data: Record<string, any> }).data).toMatchObject({ status: 'scrapped', at: 'press-01', note: 'delaminated' });

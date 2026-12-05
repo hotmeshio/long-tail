@@ -12,13 +12,13 @@ import { describe, it, expect, beforeAll } from 'vitest';
 
 import { UNIT_ROUTE_WORKFLOW } from '../../examples/workflows/machine-line/workflows/route';
 import { WATCH_MACHINE_WORKFLOW } from '../../examples/workflows/machine-line';
-import { loadLine } from '../../examples/workflows/machine-line/line';
-import { FACTORY_LINE_PATH, loadManifests, manifestSteps } from '../../examples/workflows/machine-line/manifests';
+import { readFleet } from '../../examples/workflows/machine-line/fleet';
+import { FACTORY_FLEET_PATH, loadManifests, manifestSteps } from '../../examples/workflows/machine-line/manifests';
 import { exitRole } from '../../lib/machines/line';
 import { commandTarget } from '../../services/machines/commands';
 
 const BASE_URL = process.env.LT_BASE_URL || 'http://localhost:3000';
-const LINE = loadLine(FACTORY_LINE_PATH);
+const LINE = readFleet(FACTORY_FLEET_PATH);
 const AUTOMATED = manifestSteps(LINE, loadManifests().automated);
 const SIM_URL = process.env.MACHINE_SIM_URL;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

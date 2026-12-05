@@ -5,7 +5,7 @@ import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { WorkflowStartRefused } from '../../../services/machines/gateway/workflows';
 import { FakeLineWorkflows } from '../../../services/machines/testing/fake-workflows';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { sleep, until } from '../../helpers/machine-line-fixtures';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ACK_OP, reportReceived, requestCodec, watchReceipts, type RequestCodecOptions } from '../../helpers/machine-request-codec';
@@ -16,7 +16,7 @@ afterEach(async () => rig?.stop());
 const DESK = 'materialDesk';
 const of = (type: string) => rig.lt.ofType(type);
 const start = (workflows: FakeLineWorkflows, opts: RequestCodecOptions = { answer: { workflow: { type: DESK } } }, log?: RecordingLog) =>
-  startRig({}, { receiptDelayMs: 5 }, DEFAULT_LINE, { codec: requestCodec(opts), workflows, ...(log ? { log } : {}) });
+  startRig({}, { receiptDelayMs: 5 }, DEMO_FLEET, { codec: requestCodec(opts), workflows, ...(log ? { log } : {}) });
 
 describe('a workflow started for a parked row', () => {
   it('starts once the request row exists, under the row\'s id, with the request as its data', async () => {
@@ -27,7 +27,7 @@ describe('a workflow started for a parked row', () => {
     await until(() => workflows.started[0], 2_000);
     expect(workflows.started).toEqual([{
       type: DESK, workflowId: `machine-request-${row.id}`,
-      data: { rowId: row.id, type: ROW_TYPE.MACHINE_REQUEST, siteId: DEFAULT_LINE.siteId, lineId: DEFAULT_LINE.lineId, machineId: 'press-01', op: ACK_OP, ref: id, event: expect.objectContaining({ tag: 'EPC-1' }) },
+      data: { rowId: row.id, type: ROW_TYPE.MACHINE_REQUEST, siteId: DEMO_FLEET.siteId, lineId: DEMO_FLEET.lineId, machineId: 'press-01', op: ACK_OP, ref: id, event: expect.objectContaining({ tag: 'EPC-1' }) },
     }]);
   });
 

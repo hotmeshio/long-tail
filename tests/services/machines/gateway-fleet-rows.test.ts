@@ -7,7 +7,7 @@ import { ROW_TYPE } from '../../../services/machines/contracts';
 import { FakeLongTail } from '../../../services/machines/testing/fake-long-tail';
 import { MemoryBroker, MemoryEscalationFeed } from '../../../lib/machines/transport';
 import { until } from '../../../services/machines/testing/wait';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { facetsFor } from '../../helpers/machine-line-gateway-harness';
 import { PRESS, PRESS_ROLE, startWatchRig, type WatchRig } from '../../helpers/machine-watch-rig';
 
@@ -48,6 +48,6 @@ describe('a takeover reading received handoffs back', () => {
     received(facetsFor('U1', null, PRESS), '2026-12-04T10:00:00.000Z');
     received(byFleet('U2', PRESS), '2026-12-04T10:01:00.000Z');
     received({ ...byFleet('U3', PRESS), fleetId: 'printers' }, '2026-12-04T10:02:00.000Z');
-    expect(await restoreSentJobs(new GatewayState(), lt, DEFAULT_LINE, standardRows)).toBe(2);
+    expect(await restoreSentJobs(new GatewayState(), lt, DEMO_FLEET, standardRows)).toBe(2);
   });
 });

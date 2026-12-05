@@ -1,13 +1,13 @@
 /**
- * machine-line: drive the machine line example end to end.
+ * machine-line: drive the machine-line example end to end.
  *
- * Starts unit routes on the factory line and plays the people: at every
+ * Starts unit routes on the factory fleet and plays the people: at every
  * station people work (and at the inspector, where every route ends) a
  * person takes the units off the station before and receives them; a
  * technician clears alarms; an operator decides each failed handoff. The
  * machines and the gateway do the rest over MQTT. MIX sets the share of
  * routes minted from the automated manifest; the rest run the manual one,
- * through the same workflow. Rows are watched on Long Tail's NATS.
+ * through the same workflow. Escalations are watched on Long Tail's NATS.
  *
  * Usage (after `docker compose -f docker-compose.yml -f docker-compose.nats.yml -f docker-compose.machines.yml up -d --build`):
  *   npm run machine:line
@@ -18,11 +18,11 @@
  *
  * Env vars:
  *   BASE_URL      Long Tail API (default http://localhost:3000)
- *   SIM_URL       mock line drill server (default http://localhost:8090)
+ *   SIM_URL       mock fleet drill server (default http://localhost:8090)
  *   NATS_URL      Long Tail NATS (default nats://localhost:4222), NATS_TOKEN (default dev_api_secret)
  *   UNITS         units to run (default 6); BATCH units per route (default 2)
  *   MIX           percent of routes on the automated manifest (default 100); the rest run manual
- *   MACHINE_FLEET_CONFIG, MACHINE_MANIFESTS   line and manifests (default the factory line and route-manifests.json)
+ *   MACHINE_FLEET_CONFIG, MACHINE_MANIFESTS   fleet file and manifests (default the factory fleet and route-manifests.json)
  *   FAULT         jam | incomplete | carrier_mismatch | unreadable | stall | reject | hold | estop | offline
  *   FAULT_AT      machine the fault happens at (default the first machine)
  *   DECIDE        operator decision on a failed handoff: retry | manual | scrap (default retry;
@@ -37,8 +37,8 @@ import { connect, StringCodec } from 'nats';
 
 import { DECISION, ROW_TYPE } from '../services/machines/contracts';
 import { exitRole, operatorRole, qualityRole, stationRoles } from '../lib/machines/line';
-import { FACTORY_LINE_PATH, automatedAt, loadManifests, manifestSteps } from '../examples/workflows/machine-line/manifests';
-import { loadLine } from '../examples/workflows/machine-line/line';
+import { FACTORY_FLEET_PATH, automatedAt, loadManifests, manifestSteps } from '../examples/workflows/machine-line/manifests';
+import { readFleet } from '../examples/workflows/machine-line/fleet';
 import { MODE } from '../lib/machines/protocol';
 import { fleetConfigPaths } from '../services/machines/config';
 import { UNIT_ROUTE_WORKFLOW, type UnitRouteInput } from '../examples/workflows/machine-line/workflows/route';
@@ -62,10 +62,10 @@ const TRANSFER_FAULTS = ['jam', 'incomplete', 'carrier_mismatch', 'unreadable', 
 const RESULT_FAULTS = ['reject', 'hold'];
 const STOPPED = new Set<string>([MODE.FAULTED, MODE.EMERGENCY_STOP]);
 
-const line = loadLine(fleetConfigPaths(env) || FACTORY_LINE_PATH);
+const fleet = readFleet(fleetConfigPaths(env) || FACTORY_FLEET_PATH);
 const manifests = loadManifests(env.MACHINE_MANIFESTS || undefined);
 const MANIFEST = { AUTOMATED: 'automated', MANUAL: 'manual' } as const;
-const machineRoles = new Set(stationRoles(line));
+const machineRoles = new Set(stationRoles(fleet));
 const firstMachine = manifests[MANIFEST.AUTOMATED].steps.find((s) => typeof s === 'string') as string;
 const FAULT_AT = env.FAULT_AT || firstMachine;
 const manifestOf = new Map<string, string>();
@@ -166,7 +166,7 @@ let offLine = false;
 /** Operator: make the machines healthy, then decide the failed handoff; retry falls back to manual where the row does not offer it. */
 async function decideFailure(row: Record<string, any>): Promise<void> {
   const md = row.metadata ?? {};
-  for (const m of line.machines) await fixMachine(m.machineId);
+  for (const m of fleet.machines) await fixMachine(m.machineId);
   const allowed: string[] = md.decisions ?? [DECIDE];
   const decision = allowed.includes(DECIDE) ? DECIDE : allowed[0];
   if (decision !== DECISION.RETRY) offLine = true;
@@ -180,7 +180,7 @@ async function decideFailure(row: Record<string, any>): Promise<void> {
 
 async function onRow(row: Record<string, any>): Promise<void> {
   const md = row.metadata ?? {};
-  if (md.siteId !== line.siteId || md.lineId !== line.lineId) return;
+  if (md.siteId !== fleet.siteId || md.lineId !== fleet.lineId) return;
   counts[row.type] = (counts[row.type] ?? 0) + 1;
   if (row.type === ROW_TYPE.HANDOFF && !machineRoles.has(row.role) && String(md.jobId ?? '').startsWith(RUN)) {
     // Each person works their own station; a slow one does not hold up the rest.
@@ -208,8 +208,8 @@ async function startRoutes(artifact: { url: string; sha256: string }): Promise<s
     n += units.length;
     const name = automatedAt(i, MIX) ? MANIFEST.AUTOMATED : MANIFEST.MANUAL;
     const data: UnitRouteInput = {
-      siteId: line.siteId, lineId: line.lineId, routeKey, orderRef: `ORD-${RUN}`, units,
-      steps: manifestSteps(line, manifests[name]), exitRole: exitRole(line), operatorRole: operatorRole(line), qualityRole: qualityRole(line),
+      siteId: fleet.siteId, lineId: fleet.lineId, routeKey, orderRef: `ORD-${RUN}`, units,
+      steps: manifestSteps(fleet, manifests[name]), exitRole: exitRole(fleet), operatorRole: operatorRole(fleet), qualityRole: qualityRole(fleet),
       artifact, handoffTimeout: HANDOFF_TIMEOUT,
     };
     const workflowId = `mur-${routeKey}`;
@@ -252,18 +252,18 @@ function report(ids: string[], results: Map<string, any>): boolean {
   }
   console.log('');
   for (const [name, t] of Object.entries(byManifest)) {
-    console.log(`${name.padEnd(10)} ${t.complete}/${t.routes} complete, ${t.atInspector} received at ${exitRole(line)}`);
+    console.log(`${name.padEnd(10)} ${t.complete}/${t.routes} complete, ${t.atInspector} received at ${exitRole(fleet)}`);
   }
   console.log(`\nrows seen: ${Object.entries(counts).map(([k, v]) => `${k}=${v}`).join('  ') || 'none'}`);
   return ok;
 }
 
 async function main(): Promise<void> {
-  // 1. Log in, check the mock line is this line
+  // 1. Log in, check the mock fleet is this fleet
   token = (await call(BASE_URL, 'POST', '/api/auth/login', { username: 'superadmin', password: 'l0ngt@1l' }, false)).token;
   const state = await sim('GET', '/sim/state');
-  if (state.siteId !== line.siteId || state.lineId !== line.lineId) throw new Error(`mock runs ${state.siteId}/${state.lineId}, driver expects ${line.siteId}/${line.lineId}`);
-  for (const m of line.machines) {
+  if (state.siteId !== fleet.siteId || state.lineId !== fleet.lineId) throw new Error(`mock runs ${state.siteId}/${state.lineId}, driver expects ${fleet.siteId}/${fleet.lineId}`);
+  for (const m of fleet.machines) {
     await sim('POST', `/sim/${m.machineId}/disarm`);
     await fixMachine(m.machineId);
   }

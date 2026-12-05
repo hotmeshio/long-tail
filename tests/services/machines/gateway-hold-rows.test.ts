@@ -5,17 +5,17 @@ import { commandTarget, holdRow } from '../../../services/machines/commands';
 import { ROW_TYPE } from '../../../services/machines/contracts';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { sleep, until } from '../../helpers/machine-line-fixtures';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
 const dispatchedTo = (machineId: string) => rig.recorder.commands(machineId, OP.DISPATCH).map((c) => c.args.jobId);
-const hold = (machineId = 'press-01') => rig.lt.parkRow(holdRow(commandTarget(DEFAULT_LINE, machineId), 'fresh plate') as any);
+const hold = (machineId = 'press-01') => rig.lt.parkRow(holdRow(commandTarget(DEMO_FLEET, machineId), 'fresh plate') as any);
 
 describe('a machine-hold row', () => {
   it('names its machine, line and reason', () => {
-    expect(holdRow(commandTarget(DEFAULT_LINE, 'press-01'), 'fresh plate')).toMatchObject({
+    expect(holdRow(commandTarget(DEMO_FLEET, 'press-01'), 'fresh plate')).toMatchObject({
       type: ROW_TYPE.MACHINE_HOLD, role: 'line-bond', description: 'press-01 held: fresh plate',
       metadata: { siteId: 'site-1', lineId: 'line-1', machineId: 'press-01', reason: 'fresh plate' },
     });

@@ -1,15 +1,15 @@
 /**
  * Prepare the site: a development CA; server certificates for the machine
  * broker and the site NATS; client certificates for each machine, the
- * gateway and the bridge of every line; and site.conf, mosquitto.conf and
- * the broker ACL rendered from the lines (MACHINE_FLEET_CONFIG, one path or
+ * gateway and the bridge of every fleet; and site.conf, mosquitto.conf and
+ * the broker ACL rendered from the fleets (MACHINE_FLEET_CONFIG, one fleet file or
  * several). Certificates already on disk are kept; the configuration is
  * rendered again on every run.
  *
- * With MACHINE_LINE_ADDRESSES (station → permanent address) the line learns
+ * With MACHINE_FLEET_ADDRESSES (station → permanent address) the fleet learns
  * its addresses: each machine's certificate names its address as its CN, the
- * ACL gives every certificate its own channels by that name, and line.json,
- * the line as Long Tail knows it (stations only), is written beside site.conf.
+ * ACL gives every certificate its own channels by that name, and fleet.json,
+ * the fleet file the start config loads (stations only), is written beside site.conf.
  *
  *   MACHINE_SITE_DIR=deploy/machine-site npx ts-node examples/workflows/machine-line/site/setup.ts
  */
@@ -21,8 +21,9 @@ import { join } from 'path';
 import { loadMachineLineConfig } from '../../../../services/machines/config';
 import { clientIds, controllerId, identOf, type LineDef } from '../../../../lib/machines/line';
 import { clientIdOf } from '../../../../lib/machines/protocol/envelope';
-import { learnedLine, loadLines, readAddresses, withAddresses } from '../line';
+import { learnedFleet, readFleets, readAddresses, withAddresses } from '../fleet';
 import { bridgeId, linesOf, renderSiteConf, type Lines } from '../../../../lib/machines/site/site-conf';
+import { asFleet } from '../../../../lib/machines/fleet';
 import { renderMosquittoAcl, renderMosquittoConf, type AclCodecs } from '../../../../lib/machines/site/mosquitto-conf';
 import { genericCodec } from '../../../../lib/machines/protocol/codec';
 
@@ -47,15 +48,15 @@ export interface SiteOptions {
   /** Where the site's certificates and configuration are written. */
   dir: string;
   root: string;
-  /** Decides the ACL's topics; the generic line protocol when absent. */
+  /** Decides the ACL's topics; the generic protocol when absent. */
   codec?: AclCodecs;
   /** Appended to mosquitto.conf, e.g. bridges to brokers the machines host themselves. */
   brokerExtra?: string;
 }
 
-/** The development CA, server and client certificates, site.conf, and the broker's mosquitto.conf and ACL for `lines`. */
-export function prepareSite(lines: Lines, opts: SiteOptions): { certDir: string } {
-  const list = linesOf(lines);
+/** The development CA, server and client certificates, site.conf, and the broker's mosquitto.conf and ACL for `fleets`. */
+export function prepareSite(fleets: Lines, opts: SiteOptions): { certDir: string } {
+  const list = linesOf(fleets);
   // 1. Output directories
   const certDir = join(opts.dir, 'certs');
   const brokerDir = join(opts.dir, 'mosquitto');
@@ -68,8 +69,8 @@ export function prepareSite(lines: Lines, opts: SiteOptions): { certDir: string 
   }
   issue(certDir, 'server', NATS_NAMES[0], `subjectAltName=${sansOf(NATS_NAMES)}\nextendedKeyUsage=serverAuth\n`);
   issue(certDir, 'broker', BROKER_NAMES[0], `subjectAltName=${sansOf(BROKER_NAMES)}\nextendedKeyUsage=serverAuth\n`);
-  for (const line of list) {
-    for (const id of [...clientIds(line), controllerId(line), bridgeId(line)]) issue(certDir, id, id, 'extendedKeyUsage=clientAuth\n');
+  for (const fleet of list) {
+    for (const id of [...clientIds(fleet), controllerId(fleet), bridgeId(fleet)]) issue(certDir, id, id, 'extendedKeyUsage=clientAuth\n');
   }
 
   // 3. site.conf for the site NATS, mosquitto.conf and acl for the machine broker
@@ -90,22 +91,22 @@ export function prepareSite(lines: Lines, opts: SiteOptions): { certDir: string 
 
 function main(): void {
   const config = loadMachineLineConfig({ ...process.env, MACHINE_TRANSPORT: 'memory', MACHINE_ESCALATION_FEED: 'memory' });
-  const addresses = readAddresses(process.env.MACHINE_LINE_ADDRESSES);
-  const machines = loadLines(config.lineConfigPath).map((line) => withAddresses(line, addresses));
-  const lines = addresses ? machines.map(learnedLine) : machines;
+  const addresses = readAddresses(process.env.MACHINE_FLEET_ADDRESSES);
+  const machines = readFleets(config.lineConfigPath).map((fleet) => withAddresses(fleet, addresses));
+  const fleets = addresses ? machines.map(learnedFleet) : machines;
   const dir = process.env.MACHINE_SITE_DIR ?? 'deploy/machine-site';
-  const { certDir } = prepareSite(lines, { dir, root: config.topicRoot });
-  // A machine whose address the line learns is known to the broker by its address alone.
+  const { certDir } = prepareSite(fleets, { dir, root: config.topicRoot });
+  // A machine whose address the fleet learns is known to the broker by its address alone.
   if (addresses) {
-    for (const line of machines) {
-      for (const m of line.machines) issue(certDir, clientIdOf(identOf(line, m.machineId)), m.address!, 'extendedKeyUsage=clientAuth\n');
+    for (const fleet of machines) {
+      for (const m of fleet.machines) issue(certDir, clientIdOf(identOf(fleet, m.machineId)), m.address!, 'extendedKeyUsage=clientAuth\n');
     }
-    // The lines as Long Tail knows them: line.json for one line, one file per line otherwise.
-    if (lines.length === 1) writeFileSync(join(dir, 'line.json'), `${JSON.stringify(lines[0], null, 2)}\n`);
-    else for (const line of lines) writeFileSync(join(dir, `${line.siteId}-${line.lineId}.json`), `${JSON.stringify(line, null, 2)}\n`);
+    // The fleet files the start config loads: fleet.json for one fleet, one file per fleet otherwise.
+    if (fleets.length === 1) writeFileSync(join(dir, 'fleet.json'), `${JSON.stringify(asFleet(fleets[0]), null, 2)}\n`);
+    else for (const fleet of fleets) writeFileSync(join(dir, `${fleet.siteId}-${fleet.lineId}.json`), `${JSON.stringify(asFleet(fleet), null, 2)}\n`);
   }
-  const identities = lines.reduce((n, line, i) => n + (addresses ? machines[i].machines.length : clientIds(line).length) + 2, 0);
-  console.log(JSON.stringify({ level: 'info', event: 'machine_site.ready', dir, lines: lines.map((l) => `${l.siteId}/${l.lineId}`), identities, addressing: lines[0].addressing ?? 'declared' }));
+  const identities = fleets.reduce((n, fleet, i) => n + (addresses ? machines[i].machines.length : clientIds(fleet).length) + 2, 0);
+  console.log(JSON.stringify({ level: 'info', event: 'machine_site.ready', dir, fleets: fleets.map((f) => `${f.siteId}/${f.lineId}`), identities, addressing: fleets[0].addressing ?? 'declared' }));
 }
 
 if (require.main === module) main();

@@ -5,7 +5,7 @@ import { identOf } from '../../../lib/machines/line';
 import { commandRow, commandTarget } from '../../../services/machines/commands';
 import { controlCommandId } from '../../../services/machines/contracts';
 import { CONTROLLER } from '../../../services/machines/gateway/actions';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
 
@@ -21,20 +21,20 @@ const declared = {
   },
 };
 
-const ident = () => identOf(DEFAULT_LINE, 'press-01');
-const ask = (op: string, args: Record<string, unknown> = {}) => rig.lt.parkRow(commandRow(commandTarget(DEFAULT_LINE, 'press-01'), op, args));
+const ident = () => identOf(DEMO_FLEET, 'press-01');
+const ask = (op: string, args: Record<string, unknown> = {}) => rig.lt.parkRow(commandRow(commandTarget(DEMO_FLEET, 'press-01'), op, args));
 const reply = (cmdId: string, status: string, extra: Record<string, unknown> = {}) =>
   rig.broker.publish(machineTopic(ROOT, ident(), CHANNEL.REPLY), JSON.stringify(buildEnvelope(ident(), { cmdId, status, reason: status, ...extra })));
 
 /** A machine whose replies come only from the test. */
 async function quietPress(): Promise<void> {
-  rig = await startRig({}, { replyTimeoutMs: 400, dispatchAttempts: 1 }, DEFAULT_LINE, declared);
+  rig = await startRig({}, { replyTimeoutMs: 400, dispatchAttempts: 1 }, DEMO_FLEET, declared);
   rig.line.config('press-01', { replyMode: 'drop' });
 }
 
 describe('a codec that declares its control ops', () => {
   it('refuses a control op it leaves out, sending nothing', async () => {
-    rig = await startRig({}, {}, DEFAULT_LINE, declared);
+    rig = await startRig({}, {}, DEMO_FLEET, declared);
     const ended = await rig.lt.ended(ask(OP.PAUSE).id);
     expect(ended.resolved_by).toBe(CONTROLLER);
     expect(ended.resolver_payload).toMatchObject({ accepted: false, status: 'unsupported' });
@@ -45,7 +45,7 @@ describe('a codec that declares its control ops', () => {
 
 describe('a row op that declares its args', () => {
   it('refuses args that fail the schema, sending nothing', async () => {
-    rig = await startRig({}, {}, DEFAULT_LINE, declared);
+    rig = await startRig({}, {}, DEMO_FLEET, declared);
     const ended = await rig.lt.ended(ask('setpoint', { name: 'platen-temp' }).id);
     expect(ended.resolver_payload).toMatchObject({ accepted: false, status: 'unsupported' });
     expect(ended.resolver_payload!.reason).toMatch(/^setpoint args: value/);
@@ -88,7 +88,7 @@ describe('a command reply', () => {
   });
 
   it('marked preparing, then a takeover: the final reply read before the resend\'s reply still resolves the row with its data', async () => {
-    rig = await startRig({}, { replyTimeoutMs: 2_000, dispatchAttempts: 1 }, DEFAULT_LINE, declared);
+    rig = await startRig({}, { replyTimeoutMs: 2_000, dispatchAttempts: 1 }, DEMO_FLEET, declared);
     rig.line.config('press-01', { replyMode: 'drop' });
     const row = ask('setpoint', { name: 'platen-temp', value: 9 });
     await until(() => rig.recorder.commands('press-01', 'setpoint').length);

@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { ROW_TYPE } from '../../../services/machines/contracts';
 import { CHANNEL, JOB_EVENT, OP, buildEnvelope, machineTopic } from '../../../lib/machines/protocol';
 import { identOf } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { OFFLINE_REASON } from '../../../examples/workflows/machine-line/mock/machine';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
@@ -45,7 +45,7 @@ describe('gateway: alarms and liveness are rows for people', () => {
   it('a new session while online is asked for a snapshot, with no offline row between', async () => {
     rig = await startRig();
     expect(rig.recorder.commands('cut-01', OP.SNAPSHOT)).toEqual([]);
-    const ident = identOf(DEFAULT_LINE, 'cut-01');
+    const ident = identOf(DEMO_FLEET, 'cut-01');
     rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.PRESENCE), JSON.stringify(buildEnvelope(ident, { online: true, software: '1.0.0', sessionId: 'session-2' })), true);
     await until(() => rig.recorder.commands('cut-01', OP.SNAPSHOT)[0]);
     await sleep(30);

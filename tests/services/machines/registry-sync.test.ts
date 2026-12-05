@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { migrate } from '../../../lib/db/migrate';
 import { getPool } from '../../../lib/db';
 import { CallbackEventAdapter } from '../../../lib/events/callback';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import type { LineDef } from '../../../lib/machines/line';
 import { declareApiLine, deleteLine, getLine } from '../../../services/machines/registry';
 import { declareLine, retireLine, syncDeclaredLines, watchLineRegistry } from '../../../services/machines/registry-sync';
@@ -14,7 +14,7 @@ import { until } from '../../../services/machines/testing';
 // others read back from the table, so every replica runs the same lines.
 
 const SITE = `sync-${Date.now().toString(36)}`;
-const line = (lineId: string, machines = DEFAULT_LINE.machines): LineDef => ({ ...DEFAULT_LINE, siteId: SITE, lineId, machines });
+const line = (lineId: string, machines = DEMO_FLEET.machines): LineDef => ({ ...DEMO_FLEET, siteId: SITE, lineId, machines });
 
 function fakeSurface(calls: string[]): LineSurface {
   const running = new Map<string, LineDef>();
@@ -84,7 +84,7 @@ describe('registry sync', () => {
     await until(() => calls.length === 2);
     expect(calls[1]).toBe(`unchanged ${SITE}/b`);
 
-    await declareApiLine(line('b', DEFAULT_LINE.machines.slice(0, 1)));
+    await declareApiLine(line('b', DEMO_FLEET.machines.slice(0, 1)));
     await event('declared', 'b');
     await until(() => calls.length === 3);
     expect(calls[2]).toBe(`replaced ${SITE}/b`);

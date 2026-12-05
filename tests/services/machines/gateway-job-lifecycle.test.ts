@@ -8,12 +8,12 @@ import { CHANNEL, JOB_EVENT, LEVEL, REPLY_STATUS, alarmTopic, buildEnvelope, lin
 import { MemoryBroker, MemoryEscalationFeed, MemoryMachineBus } from '../../../lib/machines/transport';
 import { FakeLongTail } from '../../../services/machines/testing/fake-long-tail';
 import { sleep, until } from '../../../services/machines/testing/wait';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { GATEWAY_SETTINGS, facetsFor } from '../../helpers/machine-line-gateway-harness';
 import { ROOT } from '../../helpers/machine-line-fixtures';
 
 const PRESS = 'press-01';
-const ident = identOf(DEFAULT_LINE, PRESS);
+const ident = identOf(DEMO_FLEET, PRESS);
 const JOB = 'U1-press-01';
 
 interface Rig { broker: MemoryBroker; lt: FakeLongTail; gateway: MachineGateway }
@@ -35,8 +35,8 @@ async function startRig(settings: Partial<GatewaySettings> = {}): Promise<Rig> {
     broker.publish(machineTopic(ROOT, ident, CHANNEL.REPLY), JSON.stringify(buildEnvelope(ident, { cmdId: cmd.cmdId, status: REPLY_STATUS.ACCEPTED, reason: '' })));
   });
   const gateway = new MachineGateway({
-    bus: new MemoryMachineBus(broker, lineFilter(ROOT, DEFAULT_LINE.siteId, DEFAULT_LINE.lineId)),
-    feed, lt, line: DEFAULT_LINE, settings: { ...GATEWAY_SETTINGS, lifecycle: true, ...settings }, log: silentLog,
+    bus: new MemoryMachineBus(broker, lineFilter(ROOT, DEMO_FLEET.siteId, DEMO_FLEET.lineId)),
+    feed, lt, line: DEMO_FLEET, settings: { ...GATEWAY_SETTINGS, lifecycle: true, ...settings }, log: silentLog,
   });
   await gateway.start();
   return { broker, lt, gateway };
@@ -56,7 +56,7 @@ const alarm = (r: Rig, active: boolean) =>
 
 /** The dispatch into the press, accepted and claimed, its units not yet arrived. */
 async function running(r: Rig, extra: Record<string, unknown> = {}) {
-  const row = r.lt.park(stationRole(machineById(DEFAULT_LINE, PRESS).process), { ...facetsFor('U1', null, PRESS), ...extra } as ReturnType<typeof facetsFor>);
+  const row = r.lt.park(stationRole(machineById(DEMO_FLEET, PRESS).process), { ...facetsFor('U1', null, PRESS), ...extra } as ReturnType<typeof facetsFor>);
   await until(() => r.lt.rows.get(row.id)?.assigned_to === PRESS);
   return row;
 }

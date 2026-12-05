@@ -5,9 +5,9 @@ import { getBotRoles, removeBotRole } from '../../../services/iam';
 import { createUser, deleteUser, getUser } from '../../../services/user';
 import { ADDRESS_PROPERTY, BotAddressBook, ensureLineBots } from '../../../services/machines/identities';
 import { lineIdentities } from '../../../services/machines/gateway/provision';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
-const LINE = { ...DEFAULT_LINE, lineId: `id-${Date.now().toString(36)}` };
+const LINE = { ...DEMO_FLEET, lineId: `id-${Date.now().toString(36)}` };
 let ids: Map<string, string>;
 
 describe('machine identities in process', () => {
@@ -35,7 +35,7 @@ describe('machine identities in process', () => {
   });
 
   it('refuses to act as a person whose account carries a bot\'s name', async () => {
-    const line = { ...DEFAULT_LINE, lineId: `id-person-${Date.now().toString(36)}` };
+    const line = { ...DEMO_FLEET, lineId: `id-person-${Date.now().toString(36)}` };
     const person = await createUser({ external_id: lineIdentities(line)[0].botName, display_name: 'Someone' });
     try {
       await expect(ensureLineBots(line)).rejects.toThrow(/person's account/);

@@ -3,9 +3,9 @@ import { describe, it, expect } from 'vitest';
 import { machineLoad, planPacing } from '../../../services/machines/gateway/pacing';
 import { DISPATCH_STATE, GatewayState, type DispatchState, type HandoffRow } from '../../../services/machines/gateway/state';
 import { facetsFor } from '../../helpers/machine-line-gateway-harness';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
-const LINE = { ...DEFAULT_LINE, machines: DEFAULT_LINE.machines.map((m) => (m.machineId === 'press-01' ? { ...m, queueDepth: 2 } : m)) };
+const LINE = { ...DEMO_FLEET, machines: DEMO_FLEET.machines.map((m) => (m.machineId === 'press-01' ? { ...m, queueDepth: 2 } : m)) };
 
 function row(id: string, units: string | string[], from: string | null, to: string | null, dispatch: DispatchState): HandoffRow {
   return { ...facetsFor(units, from, to), id, role: 'r', dispatch };

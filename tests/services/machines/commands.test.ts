@@ -3,44 +3,44 @@ import { describe, it, expect } from 'vitest';
 import { OP } from '../../../lib/machines/protocol';
 import { commandRow, commandTarget, readCommandFacets, targetOf } from '../../../services/machines/commands';
 import { ROW_TYPE } from '../../../services/machines/contracts';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 describe('commandTarget', () => {
   it('names the machine and the role its rows land on', () => {
-    expect(commandTarget(DEFAULT_LINE, 'press-01')).toEqual({ siteId: DEFAULT_LINE.siteId, lineId: DEFAULT_LINE.lineId, machineId: 'press-01', role: 'line-bond' });
+    expect(commandTarget(DEMO_FLEET, 'press-01')).toEqual({ siteId: DEMO_FLEET.siteId, lineId: DEMO_FLEET.lineId, machineId: 'press-01', role: 'line-bond' });
   });
 
   it('names a machine in a fleet the same way', () => {
-    const { lineId, ...rest } = DEFAULT_LINE;
-    expect(commandTarget({ ...rest, fleetId: lineId }, 'press-01')).toEqual(commandTarget(DEFAULT_LINE, 'press-01'));
+    const { lineId, ...rest } = DEMO_FLEET;
+    expect(commandTarget({ ...rest, fleetId: lineId }, 'press-01')).toEqual(commandTarget(DEMO_FLEET, 'press-01'));
   });
 
   it('addresses a machine the index lists the same way', () => {
-    const row = { siteId: DEFAULT_LINE.siteId, fleetId: DEFAULT_LINE.lineId, machineId: 'press-01', role: 'line-bond' };
-    expect(targetOf(row)).toEqual(commandTarget(DEFAULT_LINE, 'press-01'));
+    const row = { siteId: DEMO_FLEET.siteId, fleetId: DEMO_FLEET.lineId, machineId: 'press-01', role: 'line-bond' };
+    expect(targetOf(row)).toEqual(commandTarget(DEMO_FLEET, 'press-01'));
   });
 
   it('throws for a machine that is not on the line', () => {
-    expect(() => commandTarget(DEFAULT_LINE, 'mill-99')).toThrow(/not on/);
+    expect(() => commandTarget(DEMO_FLEET, 'mill-99')).toThrow(/not on/);
   });
 });
 
 describe('commandRow', () => {
   it('builds a machine-command row on the machine role', () => {
-    const row = commandRow(commandTarget(DEFAULT_LINE, 'press-01'), OP.PAUSE);
+    const row = commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.PAUSE);
     expect(row).toMatchObject({ role: 'line-bond', type: ROW_TYPE.MACHINE_COMMAND, subtype: 'pause', description: 'pause press-01' });
-    expect(row.metadata).toEqual({ siteId: DEFAULT_LINE.siteId, lineId: DEFAULT_LINE.lineId, machineId: 'press-01', op: 'pause', args: {} });
+    expect(row.metadata).toEqual({ siteId: DEMO_FLEET.siteId, lineId: DEMO_FLEET.lineId, machineId: 'press-01', op: 'pause', args: {} });
   });
 
   it('names the recipe in a changeover description', () => {
-    const row = commandRow(commandTarget(DEFAULT_LINE, 'press-01'), OP.CHANGEOVER, { recipe: { id: 'R1', version: '2' } });
+    const row = commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.CHANGEOVER, { recipe: { id: 'R1', version: '2' } });
     expect(row.description).toBe('changeover press-01 to R1 v2');
   });
 });
 
 describe('readCommandFacets', () => {
   it('reads the facets back', () => {
-    const { metadata } = commandRow(commandTarget(DEFAULT_LINE, 'cut-01'), OP.START);
+    const { metadata } = commandRow(commandTarget(DEMO_FLEET, 'cut-01'), OP.START);
     expect(readCommandFacets(metadata)).toMatchObject({ machineId: 'cut-01', op: 'start', args: {} });
   });
 

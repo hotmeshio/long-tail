@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { MachineSurface, surfaceConfig } from '../../../services/machines/surface';
 
 const SITE = { MACHINE_SITE_NATS_URL: 'nats://site:4222', MACHINE_MQTT_URL: 'mqtts://broker:8883' };
@@ -21,7 +21,7 @@ describe('machine surface configuration', () => {
   });
 
   it('refuses an incomplete transport, and starts empty until the registry fills it', async () => {
-    expect(() => MachineSurface.start({ lines: [DEFAULT_LINE], env: { MACHINE_TRANSPORT: 'mqtt' } })).toThrow(/MACHINE_MQTT_URL/);
+    expect(() => MachineSurface.start({ lines: [DEMO_FLEET], env: { MACHINE_TRANSPORT: 'mqtt' } })).toThrow(/MACHINE_MQTT_URL/);
     const surface = MachineSurface.start({ lines: [], env: { MACHINE_TRANSPORT: 'mqtt', MACHINE_MQTT_URL: 'mqtt://b' } });
     expect(surface.describeLines()).toEqual([]);
     expect(surface.findLine('site-1', 'line-1')).toBeUndefined();

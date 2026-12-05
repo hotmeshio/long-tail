@@ -6,7 +6,7 @@
 import { renderNatsConf } from '../../lib/messaging/nats/render-conf';
 import { jsPermissions } from '../../lib/messaging/nats/permissions';
 import { edgeAccountFor } from '../../lib/machines/site/edge-account';
-import { DEFAULT_LINE } from '../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 
 export const ACCOUNTS = {
   server: { user: 'lt-server', password: 'server-pw' },
@@ -18,7 +18,7 @@ export const ACCOUNTS = {
 } as const;
 
 export function accountsConf(): string {
-  const edge = edgeAccountFor(DEFAULT_LINE, ACCOUNTS.root, ACCOUNTS.bridge.user);
+  const edge = edgeAccountFor(DEMO_FLEET, ACCOUNTS.root, ACCOUNTS.bridge.user);
   edge.users[0].password = ACCOUNTS.bridge.password;
   return renderNatsConf({
     serverName: 'lt-accounts-test',

@@ -649,7 +649,7 @@ const twinBrokerConfig: LTWorkerConfig = {
 
 const machineUnitRouteConfig: LTWorkerConfig = {
   description:
-    'Machine unit route: one set of units through an automated line. Each hop parks a handoff row for the receiving machine, which a machine gateway dispatches, claims and resolves over MQTT as the machine; the last hop is a person receiving the units at line exit. A hop that ends without a receipt asks a line operator to retry it, finish the units by hand, or scrap them.',
+    'Machine unit route: one set of units through a sequence of stations. Each hop parks a handoff escalation on the receiving machine\'s role, which the fleet\'s gateway dispatches, claims and resolves over MQTT as the machine; the last hop is a person receiving the units. A hop that ends without a receipt asks the fleet\'s operator to retry it, finish the units by hand, or scrap them.',
   invocable: true,
   invocationRoles: INVOCATION_ROLES,
   defaultRole: LINE_ROLE.OPERATOR,

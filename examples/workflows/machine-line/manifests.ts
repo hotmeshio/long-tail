@@ -20,19 +20,19 @@ export interface Manifest {
   steps: ManifestStation[];
 }
 
-export const FACTORY_LINE_PATH = join(__dirname, 'factory-line.json');
+export const FACTORY_FLEET_PATH = join(__dirname, 'factory-fleet.json');
 export const MANIFESTS_PATH = join(__dirname, 'route-manifests.json');
 
 export function loadManifests(path = MANIFESTS_PATH): Record<string, Manifest> {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
-/** A manifest's stations as route steps on this line; an unknown machine throws. */
+/** A manifest's stations as route steps in this fleet; an unknown machine throws. */
 export function manifestSteps(line: LineDef, manifest: Manifest): RouteStep[] {
   return manifest.steps.map((s) => (typeof s === 'string' ? machineStep(line, s) : { role: s.role }));
 }
 
-/** Every role a person works in the manifests, except the line's exit role (the line declares it). */
+/** Every role a person works in the manifests, except the fleet's exit role (the fleet declares it). */
 export function personRoleConfigs(line: LineDef, manifests: Record<string, Manifest>): LTRoleConfig[] {
   const roles = new Set<string>();
   for (const m of Object.values(manifests)) for (const s of m.steps) if (typeof s !== 'string') roles.add(s.role);

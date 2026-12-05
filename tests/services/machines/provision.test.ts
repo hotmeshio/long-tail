@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { LtHttp } from '../../../services/machines/gateway/lt-http';
 import { SESSION_KEY_NAME, adminToken, lineIdentities, provisionIdentities } from '../../../services/machines/gateway/provision';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { FakeLtServer } from '../../helpers/machine-line-lt-server';
 
 let server: FakeLtServer;
@@ -45,7 +45,7 @@ function botServer() {
 
 describe('gateway identities', () => {
   it('a bot per machine on its station roles and line exit, plus the controller on the operator role', () => {
-    const ids = lineIdentities(DEFAULT_LINE);
+    const ids = lineIdentities(DEMO_FLEET);
     expect(ids.map((i) => i.botName)).toEqual([
       'line-controller-site-1-line-1', 'machine-site-1-line-1-press-01', 'machine-site-1-line-1-cut-01', 'machine-site-1-line-1-inspect-01',
     ]);
@@ -57,13 +57,13 @@ describe('gateway identities', () => {
     const { s, bots } = botServer();
     server = await s.start();
     const http = new LtHttp(server.baseUrl);
-    const first = await provisionIdentities(http, 'admin', DEFAULT_LINE);
+    const first = await provisionIdentities(http, 'admin', DEMO_FLEET);
     expect([...first.keys()]).toEqual(['controller', 'press-01', 'cut-01', 'inspect-01']);
     expect(bots.size).toBe(4);
 
     const press = [...bots.values()].find((b) => b.external_id.endsWith('press-01'))!;
     press.roles = press.roles.filter((r) => r !== 'line-exit');
-    const second = await provisionIdentities(http, 'admin', DEFAULT_LINE);
+    const second = await provisionIdentities(http, 'admin', DEMO_FLEET);
     expect(bots.size).toBe(4);
     expect(press.roles).toContain('line-exit');
     expect(press.keys.filter((k) => k.name === SESSION_KEY_NAME)).toHaveLength(1);

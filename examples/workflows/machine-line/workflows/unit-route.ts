@@ -1,8 +1,8 @@
 /**
- * machineUnitRoute: one set of units through the line. Each hop parks a
- * handoff row for the receiver; a machine resolves it over MQTT through the
+ * machineUnitRoute: one set of units through a sequence of stations. Each hop
+ * parks a handoff escalation for the receiver; a machine resolves it over MQTT through the
  * gateway, a person resolves the last one on the dashboard. A hop that ends
- * without a receipt parks a row for the line's operator: retry the hop, finish the
+ * without a receipt parks an escalation for the fleet's operator: retry the hop, finish the
  * units by hand, or scrap them. Units the sender finished as not ok are off
  * the line, and units split by a partial arrival are no longer all at the
  * sender, so those rows offer only manual and scrap.
@@ -16,7 +16,7 @@
  * Units a machine finished on hold wait for the quality role: release runs
  * the hop again from the holding machine, rework runs the route again from a
  * station it names (the holding machine by default), scrap ends the route.
- * When the line's codec declares a disposition command, the decision is also
+ * When the fleet's codec declares a disposition command, the decision is also
  * sent to the holding machine as a command row on its role.
  */
 

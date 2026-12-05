@@ -7,8 +7,8 @@ import { renderMosquittoAcl, renderMosquittoConf } from '../../../lib/machines/s
 import { genericCodec } from '../../../lib/machines/protocol/codec';
 
 const EXAMPLE = join(__dirname, '../../../examples/workflows/machine-line');
-const NORTH = join(EXAMPLE, 'factory-line.json');
-const SOUTH = join(EXAMPLE, 'factory-line-south.json');
+const NORTH = join(EXAMPLE, 'factory-fleet.json');
+const SOUTH = join(EXAMPLE, 'factory-fleet-south.json');
 const SITE = { root: 'line/v1', gatewayUser: 'line-gateway', gatewayPassword: 'gwpw', certDir: '/etc/site/certs', storeDir: '/data' };
 const BROKER = { root: 'line/v1', certDir: '/certs', siteNats: 'site-nats:8883', aclFile: '/mosquitto/config/acl' };
 

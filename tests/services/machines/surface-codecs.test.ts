@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { genericCodec, type LineCodec } from '../../../lib/machines/protocol/codec';
 import { MachineSurface, codecFor, surfaceConfig } from '../../../services/machines/surface';
 
@@ -12,7 +12,7 @@ vi.mock('../../../services/machines/leadership', () => ({
 }));
 
 const ENV = { MACHINE_TRANSPORT: 'mqtt', MACHINE_MQTT_URL: 'mqtt://b', MACHINE_TOPIC_ROOT: 'line/v1' };
-const second = { ...DEFAULT_LINE, lineId: 'line-2' };
+const second = { ...DEMO_FLEET, lineId: 'line-2' };
 const own: LineCodec = { ...genericCodec({ root: 'cell/v2' }), rowOps: ['probe'] };
 const shared: LineCodec = { ...genericCodec({ root: 'shared/v1' }), rowOps: ['sweep'] };
 
@@ -21,16 +21,16 @@ describe('the codec a line runs on', () => {
 
   it('is the line\'s own, then the surface\'s, then the generic line protocol', () => {
     expect(codecFor({ codecs: { 'site-1/line-2': own }, codec: shared }, config, second)).toBe(own);
-    expect(codecFor({ codecs: { 'site-1/line-2': own }, codec: shared }, config, DEFAULT_LINE)).toBe(shared);
-    expect(codecFor({ codecs: { 'site-1/line-2': own } }, config, DEFAULT_LINE).root).toBe('line/v1');
+    expect(codecFor({ codecs: { 'site-1/line-2': own }, codec: shared }, config, DEMO_FLEET)).toBe(shared);
+    expect(codecFor({ codecs: { 'site-1/line-2': own } }, config, DEMO_FLEET).root).toBe('line/v1');
   });
 
   it('is resolved per line on the surface, for code and API declared lines alike', async () => {
-    const surface = MachineSurface.start({ lines: [DEFAULT_LINE, second], env: ENV, codecs: { 'site-1/line-2': own } });
+    const surface = MachineSurface.start({ lines: [DEMO_FLEET, second], env: ENV, codecs: { 'site-1/line-2': own } });
     expect(surface.commandOps('site-1', 'line-2')).toContain('probe');
     expect(surface.commandOps('site-1', 'line-1')).not.toContain('probe');
     expect(surface.describeLines().map((l) => l.machines[0].rowOps)).toEqual([undefined, ['probe']]);
-    expect(await surface.declare({ ...DEFAULT_LINE, lineId: 'line-3' })).toBe('started');
+    expect(await surface.declare({ ...DEMO_FLEET, lineId: 'line-3' })).toBe('started');
     expect(surface.commandOps('site-1', 'line-3')).not.toContain('probe');
     await surface.stop();
   });
@@ -60,8 +60,8 @@ describe('the codec a line runs on', () => {
   });
 
   it('knows every codec a site runs, so the site streams keep all their subjects', async () => {
-    const elsewhere = { ...DEFAULT_LINE, siteId: 'site-2', lineId: 'line-1' };
-    const surface = MachineSurface.start({ lines: [DEFAULT_LINE, second, elsewhere], env: ENV, codecs: { 'site-1/line-2': own, 'site-2/line-1': shared } });
+    const elsewhere = { ...DEMO_FLEET, siteId: 'site-2', lineId: 'line-1' };
+    const surface = MachineSurface.start({ lines: [DEMO_FLEET, second, elsewhere], env: ENV, codecs: { 'site-1/line-2': own, 'site-2/line-1': shared } });
     expect(surface.codecsOnSite('site-1').map((c) => c.root)).toEqual(['line/v1', 'cell/v2']);
     expect(surface.codecsOnSite('site-2').map((c) => c.root)).toEqual(['shared/v1']);
     expect(surface.codecsOnSite('site-3')).toEqual([]);

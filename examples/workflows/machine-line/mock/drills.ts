@@ -6,9 +6,9 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http';
 
-import type { MockLine } from './mock-line';
+import type { MockFleet } from './mock-fleet';
 
-type Handler = (line: MockLine, machineId: string, body: any) => Promise<unknown> | unknown;
+type Handler = (fleet: MockFleet, machineId: string, body: any) => Promise<unknown> | unknown;
 
 const ROUTES: Record<string, Handler> = {
   arrive: (l, m, b) => l.arrive(m, b),
@@ -42,7 +42,7 @@ async function readBody(req: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-async function route(line: MockLine, req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function route(line: MockFleet, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const path = new URL(req.url ?? '/', 'http://mock').pathname.replace(/\/+$/, '');
   if (req.method === 'POST' && path === '/payloads') {
     return send(res, 201, line.payloads.put(await readBody(req)));
@@ -66,7 +66,7 @@ async function route(line: MockLine, req: IncomingMessage, res: ServerResponse):
   send(res, 404, { error: `no route ${req.method} ${path}` });
 }
 
-export function startDrillServer(line: MockLine, port: number): Promise<Server> {
+export function startDrillServer(line: MockFleet, port: number): Promise<Server> {
   const server = createServer((req, res) => {
     route(line, req, res).catch((err) => send(res, 400, { error: err.message }));
   });

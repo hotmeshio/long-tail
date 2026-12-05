@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { CHANNEL, DISPATCH_ON, OP, REPLY_STATUS, buildEnvelope, genericCodec, machineTopic } from '../../../lib/machines/protocol';
 import { identOf } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { dispatchCommandId } from '../../../services/machines/contracts';
 import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
@@ -12,7 +12,7 @@ import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harne
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
-const ident = () => identOf(DEFAULT_LINE, 'press-01');
+const ident = () => identOf(DEMO_FLEET, 'press-01');
 const publish = (channel: string, body: Record<string, unknown>) => rig.broker.publish(machineTopic(ROOT, ident(), channel), JSON.stringify(buildEnvelope(ident(), body)));
 const reply = (cmdId: string, status: string, extra: Record<string, unknown> = {}) => publish(CHANNEL.REPLY, { cmdId, status, reason: status, ...extra });
 const scanIn = (unitId: string) => publish(CHANNEL.JOB, { event: 'arrived', jobId: `${unitId}-press-01`, unitId, orderRef: 'ORD-1', recipe: null, carrierId: `CR-${unitId}`, visitId: `visit-${unitId}` });
@@ -21,7 +21,7 @@ const dispatches = () => rig.recorder.commands('press-01', OP.DISPATCH);
 
 /** A machine that prepares its jobs, whose replies come only from the test. */
 async function readyJob(log: RecordingLog): Promise<{ rowId: string; cmdId: string }> {
-  rig = await startRig({ autoArriveAtEntry: false }, { replyTimeoutMs: 500 }, DEFAULT_LINE, { codec: genericCodec({ root: ROOT, dispatchOn: DISPATCH_ON.ARRIVAL }), log });
+  rig = await startRig({ autoArriveAtEntry: false }, { replyTimeoutMs: 500 }, DEMO_FLEET, { codec: genericCodec({ root: ROOT, dispatchOn: DISPATCH_ON.ARRIVAL }), log });
   rig.line.config('press-01', { replyMode: 'drop' });
   snapshot('boot-1', []);
   await sleep(30);

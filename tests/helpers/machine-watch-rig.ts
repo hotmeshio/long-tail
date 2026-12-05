@@ -12,14 +12,14 @@ import { identOf } from '../../lib/machines/line';
 import { CHANNEL, REPLY_STATUS, alarmTopic, buildEnvelope, lineFilter, machineTopic, type LineCodec } from '../../lib/machines/protocol';
 import { MemoryBroker, MemoryEscalationFeed, MemoryMachineBus } from '../../lib/machines/transport';
 import { FakeLongTail, type FakeRow } from '../../services/machines/testing/fake-long-tail';
-import { DEFAULT_LINE } from '../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 import { GATEWAY_SETTINGS, facetsFor } from './machine-line-gateway-harness';
 import { until } from '../../services/machines/testing/wait';
 import { ROOT } from './machine-line-fixtures';
 
 export const PRESS = 'press-01';
 export const PRESS_ROLE = 'line-bond';
-const ident = identOf(DEFAULT_LINE, PRESS);
+const ident = identOf(DEMO_FLEET, PRESS);
 
 export interface WatchRig {
   broker: MemoryBroker;
@@ -50,8 +50,8 @@ export async function startWatchRig(opts: WatchRigOptions = {}): Promise<WatchRi
   }
   rig.start = async () => {
     const gateway = new MachineGateway({
-      bus: new MemoryMachineBus(broker, lineFilter(ROOT, DEFAULT_LINE.siteId, DEFAULT_LINE.lineId)),
-      feed, lt, line: DEFAULT_LINE, settings: { ...GATEWAY_SETTINGS, ...opts.settings }, log: silentLog,
+      bus: new MemoryMachineBus(broker, lineFilter(ROOT, DEMO_FLEET.siteId, DEMO_FLEET.lineId)),
+      feed, lt, line: DEMO_FLEET, settings: { ...GATEWAY_SETTINGS, ...opts.settings }, log: silentLog,
       ...(opts.codec ? { codec: opts.codec } : {}), ...(opts.reducers ? { reducers: opts.reducers } : {}),
     });
     await gateway.start();
@@ -63,12 +63,12 @@ export async function startWatchRig(opts: WatchRigOptions = {}): Promise<WatchRi
 
 /** Park a watch on the press, as a workflow would. */
 export function parkWatch(rig: WatchRig, spec: WatchSpec, machineId = PRESS): FakeRow {
-  return rig.lt.parkRow(machineWatch(commandTarget(DEFAULT_LINE, machineId), spec) as any);
+  return rig.lt.parkRow(machineWatch(commandTarget(DEMO_FLEET, machineId), spec) as any);
 }
 
 /** Park a row with a spec the builder would refuse, as a hand-written row might. */
 export function parkRaw(rig: WatchRig, metadata: Record<string, unknown>, role = PRESS_ROLE): FakeRow {
-  return rig.lt.parkRow({ type: 'machine-watch', role, metadata: { siteId: DEFAULT_LINE.siteId, lineId: DEFAULT_LINE.lineId, machineId: PRESS, ...metadata } });
+  return rig.lt.parkRow({ type: 'machine-watch', role, metadata: { siteId: DEMO_FLEET.siteId, lineId: DEMO_FLEET.lineId, machineId: PRESS, ...metadata } });
 }
 
 export function job(rig: WatchRig, event: string, extra: Record<string, unknown> = {}): void {

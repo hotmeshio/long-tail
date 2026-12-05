@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 
-import { loadLine } from '../../../examples/workflows/machine-line/line';
+import { readFleet } from '../../../examples/workflows/machine-line/fleet';
 import {
-  FACTORY_LINE_PATH, automatedAt, loadManifests, manifestSteps, personRoleConfigs,
+  FACTORY_FLEET_PATH, automatedAt, loadManifests, manifestSteps, personRoleConfigs,
 } from '../../../examples/workflows/machine-line/manifests';
 
-const line = loadLine(FACTORY_LINE_PATH);
+const line = readFleet(FACTORY_FLEET_PATH);
 const manifests = loadManifests();
 
 describe('route manifests', () => {

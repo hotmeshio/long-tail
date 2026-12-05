@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { OP } from '../../../lib/machines/protocol';
 import { stationRole } from '../../../lib/machines/line';
 import { facetsFor, startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -57,7 +57,7 @@ describe('dispatch: parameters and per-unit files', () => {
   });
 
   it('a machine that requires an artifact takes a row whose every unit has its own', async () => {
-    const line = { ...DEFAULT_LINE, machines: DEFAULT_LINE.machines.map((m) => (m.machineId === 'press-01' ? { ...m, requireArtifact: true } : m)) };
+    const line = { ...DEMO_FLEET, machines: DEMO_FLEET.machines.map((m) => (m.machineId === 'press-01' ? { ...m, requireArtifact: true } : m)) };
     rig = await startRig({}, {}, line);
     const file = rig.line.payloads.put(Buffer.from('model R1'));
     const ended = await rig.lt.ended(intoPress([{ unitId: 'R1', artifact: { url: file.url, sha256: file.sha256 } }]).id, 3_000);
@@ -66,7 +66,7 @@ describe('dispatch: parameters and per-unit files', () => {
   });
 
   it('a unit with several files sends them all, each with its id, type and size, and satisfies a machine that requires an artifact', async () => {
-    const line = { ...DEFAULT_LINE, machines: DEFAULT_LINE.machines.map((m) => (m.machineId === 'press-01' ? { ...m, requireArtifact: true } : m)) };
+    const line = { ...DEMO_FLEET, machines: DEMO_FLEET.machines.map((m) => (m.machineId === 'press-01' ? { ...m, requireArtifact: true } : m)) };
     rig = await startRig({}, {}, line);
     const files = [
       { url: 'https://files/S1.step', sha256: 'ab'.repeat(32), id: 'ART-1', contentType: 'model/step', sizeBytes: 2048 },

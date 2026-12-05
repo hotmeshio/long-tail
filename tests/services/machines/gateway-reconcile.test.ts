@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { CHANNEL, OP, buildEnvelope, machineTopic } from '../../../lib/machines/protocol';
 import { toEscalationEvent, type EscalationEvent } from '../../../lib/machines/transport';
 import { identOf } from '../../../lib/machines/line';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { commandRow, commandTarget } from '../../../services/machines/commands';
 import { ROW_TYPE, dispatchCommandId } from '../../../services/machines/contracts';
 import type { FakeRow } from '../../../services/machines/testing/fake-long-tail';
@@ -17,14 +17,14 @@ afterEach(async () => rig?.stop());
 
 /** A second reply to a dispatch, as a machine that prepares its jobs sends it. */
 function laterReply(rowId: string, status: string, reason: string): void {
-  const ident = identOf(DEFAULT_LINE, 'press-01');
+  const ident = identOf(DEMO_FLEET, 'press-01');
   rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.REPLY), JSON.stringify(buildEnvelope(ident, { cmdId: dispatchCommandId(rowId), status, reason })));
 }
 
 describe('dispatch: silence is not a refusal', () => {
   it('a machine that took the job but whose replies were lost is asked what it holds, and keeps the job', async () => {
     const log = new RecordingLog();
-    rig = await startRig({ autoArriveAtEntry: false }, { replyTimeoutMs: 30 }, DEFAULT_LINE, { log });
+    rig = await startRig({ autoArriveAtEntry: false }, { replyTimeoutMs: 30 }, DEMO_FLEET, { log });
     rig.line.config('press-01', { replyMode: 'drop' });
     const row = rig.park('U1', null, 'press-01');
     await until(() => rig.lt.rows.get(row.id)?.assigned_to, 2_000);
@@ -55,7 +55,7 @@ describe('dispatch: accepted, then ready or failed', () => {
 
   it('a ready reply is logged and the handoff carries on', async () => {
     const log = new RecordingLog();
-    rig = await startRig({ autoArriveAtEntry: false }, {}, DEFAULT_LINE, { log });
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, { log });
     const row = rig.park('U1', null, 'press-01');
     await until(() => rig.lt.rows.get(row.id)?.assigned_to, 2_000);
     laterReply(row.id, 'completed', 'artifact verified');
@@ -90,7 +90,7 @@ describe('taking the line', () => {
     let asked: FakeRow | undefined;
     rig.lt.listOpen = async (query) => {
       const open = await listOpen(query);
-      if (query.type === ROW_TYPE.MACHINE_COMMAND) asked ??= rig.lt.parkRow(commandRow(commandTarget(DEFAULT_LINE, 'press-01'), OP.PAUSE, {}));
+      if (query.type === ROW_TYPE.MACHINE_COMMAND) asked ??= rig.lt.parkRow(commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.PAUSE, {}));
       return open;
     };
     rig.gateway = await rig.startGateway();

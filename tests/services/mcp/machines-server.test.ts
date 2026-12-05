@@ -13,7 +13,7 @@ import { registerMachineSurface } from '../../../modules/machines';
 import { summarizeLine, type LineSurface, type WireProbe } from '../../../services/machines/surface';
 import { commandOpsOf, rowOpArgs } from '../../../lib/machines/protocol';
 import { getLine } from '../../../services/machines/registry';
-import { DEFAULT_LINE } from '../../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import type { LineDef } from '../../../lib/machines/line';
 import type { InspectResult, LineView } from '../../../types/machines-view';
 import { createMachinesServer, stopMachinesServer, MACHINE_TOOL } from '../../../system/mcp-servers/machines';
@@ -34,10 +34,10 @@ const TEST_DB = {
   database: 'longtail_test',
 };
 
-const { siteId, lineId } = DEFAULT_LINE;
+const { siteId, lineId } = DEMO_FLEET;
 const SITE = `mcp-${Date.now().toString(36)}`;
 const COMMAND_ROLE = 'line-bond';
-const running = new Map<string, LineDef>([[`${siteId}/${lineId}`, DEFAULT_LINE]]);
+const running = new Map<string, LineDef>([[`${siteId}/${lineId}`, DEMO_FLEET]]);
 
 const CODEC = { rowOps: ['probe', { op: 'setpoint', args: { type: 'object', required: ['name'], properties: { name: { type: 'string' } } } }] };
 
@@ -143,7 +143,7 @@ describe('machines MCP server', () => {
   });
 
   it('declares a line into the registry, runs it, lists it, conflicts on a stale version, and retires it', async () => {
-    const definition = { ...DEFAULT_LINE, siteId: SITE, lineId: 'l-1' };
+    const definition = { ...DEMO_FLEET, siteId: SITE, lineId: 'l-1' };
     const declared = parseMcpResult(await call(MACHINE_TOOL.DECLARE, { definition }));
     expect(declared.line).toMatchObject({ siteId: SITE, lineId: 'l-1', source: 'api', version: 1 });
     expect(running.has(`${SITE}/l-1`)).toBe(true);
@@ -151,7 +151,7 @@ describe('machines MCP server', () => {
 
     const listed = parseMcpResult(await call(MACHINE_TOOL.LIST, { q: SITE }));
     expect(listed.total).toBe(1);
-    expect(listed.lines[0]).toMatchObject({ siteId: SITE, lineId: 'l-1', health: { machines: DEFAULT_LINE.machines.length } });
+    expect(listed.lines[0]).toMatchObject({ siteId: SITE, lineId: 'l-1', health: { machines: DEMO_FLEET.machines.length } });
     expect(listed.sites.some((s: { siteId: string }) => s.siteId === SITE)).toBe(true);
 
     const stale = await call(MACHINE_TOOL.DECLARE, { definition, version: 9 });

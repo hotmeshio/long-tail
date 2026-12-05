@@ -17,7 +17,7 @@ import { eventRegistry } from '../../lib/events';
 import { systemEventsConfig } from '../../lib/events/system-events';
 import { CallbackEventAdapter } from '../../lib/events/callback';
 import { machineUnitRoute } from '../../examples/workflows/machine-line';
-import { DEFAULT_LINE } from '../../examples/workflows/machine-line/line';
+import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 import { MachineGateway } from '../../services/machines/gateway/gateway';
 import { silentLog } from '../../services/machines/gateway/log';
 import { ApiLineEscalations } from '../../services/machines/gateway/api-escalations';
@@ -66,7 +66,7 @@ export async function startWorkflowRig(opts: { taskQueue: string; dispatchOn?: D
   await migrate();
 
   // A line of its own per run, so rows left by another run belong to another line.
-  const machines = addressedLine({ ...structuredClone(DEFAULT_LINE), lineId: `line-${Date.now().toString(36)}` });
+  const machines = addressedLine({ ...structuredClone(DEMO_FLEET), lineId: `line-${Date.now().toString(36)}` });
   const line: LineDef = opts.learned
     ? { ...machines, addressing: 'learned', machines: machines.machines.map(({ address: _address, ...m }) => m) }
     : machines;
