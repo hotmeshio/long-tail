@@ -432,18 +432,18 @@ The Human Queue handles the people side. The Vision server handles the AI side, 
 
 ## Machines Server
 
-The machines server is a built-in MCP server over the [machine surface](machines.md): the lines a deployment runs, their health, the wire, and the registry that declares them. It is listed when `start({ machines })` runs a surface; without one its reads answer `declared: false`.
+The machines server is a built-in MCP server over [machines](machines.md): the fleets a deployment runs, their health, their messages, and the registry that stores them. It is listed when the start config declares `machines`; without it, its reads answer `declared: false`. The tool names keep the word `line` for a fleet.
 
 ### Tools
 
 | Tool | Purpose | Who |
 |------|---------|-----|
-| `list_machine_lines` | The lines index: every line with its health (machines, offline, quiet, alarms, people, work in flight), searched by site, line, machine, process, role or address, narrowed to a site or to lines needing attention, sorted and paged | any caller |
-| `get_machine_line` | One line as its leader sees it (links, held units, open rows, alarms, the last snapshot's jobs, contested claims), or `leading: false` from a replica standing by; always with the line's summary and the command ops its codec allows | any caller |
-| `inspect_machine_message` | A dry run of one wire message on the leader's state: what the codec reads and what the gateway would do, nothing applied | any caller |
-| `send_machine_command` | Parks a `machine-command` row on the machine's role as the caller, so that role's write access decides; the gateway resolves the row with the machine's reply, and reading the row gives the outcome | any caller |
-| `declare_machine_line` | Declares or updates a line in the registry: validated, versioned, its roles applied, run on every replica; a stale `version` is a conflict | administrators |
-| `retire_machine_line` | Removes a line from the registry; every replica stops it, its roles and bot accounts stay | administrators |
+| `list_machine_lines` | The fleet index: every fleet with its health (machines, offline, quiet, alarms, people, work in flight), searched by site, fleet, machine, process, role or address, narrowed to a site or to fleets needing attention, sorted and paged | any caller |
+| `get_machine_line` | One fleet as its leading replica sees it (each machine's presence, held units, open escalations, alarms, the last snapshot's jobs, contested claims), or `leading: false` from a replica standing by; always with the fleet's summary and the commands its codec allows | any caller |
+| `inspect_machine_message` | A dry run of one MQTT message on the leader's state: what the codec reads and what the gateway would do, nothing applied | any caller |
+| `send_machine_command` | Parks a `machine-command` escalation on the machine's role as the caller, so that role's write access decides; the gateway resolves it with the machine's reply | any caller |
+| `declare_machine_line` | Writes a fleet's stored definition: validated, versioned, its roles applied, run on every replica; a stale `version` is a conflict | administrators |
+| `retire_machine_line` | Removes a fleet from the registry; every replica stops it, its roles and bot accounts stay | administrators |
 
 Read-scoped callers (`mcp:read`, or a read-only exposure) see the three reads only. The tools mirror the [routes](machines.md#routes) under `/api/machines`.
 
@@ -851,7 +851,7 @@ Long Tail ships with built-in MCP servers. For descriptions, see the [architectu
 |--------|------|
 | `long-tail-db-query` | database, query, analytics |
 | `long-tail-human-queue` | escalation, human-queue, routing |
-| `long-tail-machines` | machines, lines, mqtt, factory |
+| `long-tail-machines` | machines, fleets, mqtt, factory |
 | `mcp-workflows-longtail` | workflows, compiled, deterministic |
 | `long-tail-workflow-compiler` | compilation, yaml, codegen |
 | `long-tail-translation` | translation, language, text-processing |

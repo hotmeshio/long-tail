@@ -16,7 +16,7 @@ await start({
   events: { nats: { url: 'nats://localhost:4222' } },
 });
 
-// The same NATS as Long Tail's messaging, shared with the machine surface
+// The same NATS as Long Tail's messaging, shared with the machine gateways
 await start({
   database: { connectionString: process.env.DATABASE_URL },
   workers: [ ... ],
@@ -35,7 +35,7 @@ await start({
 
 ## Messaging
 
-Messaging is one connection that Long Tail opens once and shares: events publish over its pub/sub, and the machine surface keeps the line's durable streams in it. NATS is the provider to deploy, and with JetStream enabled on the server it also provides durable streams. `start()` connects it before events and the machine surface, and closes it after both at shutdown. If it cannot connect, startup logs `messaging.provider.connect_failed` and continues, as events always have.
+Messaging is one connection that Long Tail opens once and shares: events publish over its pub/sub, and the machine gateways keep their durable streams in it. NATS is the provider to deploy, and with JetStream enabled on the server it also provides durable streams. `start()` connects it before events and the machine gateways, and closes it after both at shutdown. If it cannot connect, startup logs `messaging.provider.connect_failed` and continues, as events always have.
 
 Configure it in one of these ways, in this order of precedence:
 
@@ -54,7 +54,7 @@ Configure it in one of these ways, in this order of precedence:
 | Account | Who logs in | What it reaches |
 |---|---|---|
 | `LT` | Long Tail; optionally a subscribe-only dashboard user, and a standalone gateway user scoped by `jsPermissions` to its streams and consumer | Everything of Long Tail's, including the durable streams |
-| `EDGE_<site>_<line>` (`Machines.edgeAccountFor(line, root)`) | The machine broker's bridge, over MQTT only | Publishing the line's subjects; nothing else. `LT` imports exactly those subjects |
+| `EDGE_<site>_<fleet>` (`Machines.edgeAccountFor(fleet, root)`) | The machine broker's bridge, over MQTT only | Publishing the fleet's subjects; nothing else. `LT` imports exactly those subjects |
 | `SYS` | Monitoring | The server's own |
 
 The edge's subjects reach Long Tail's streams, and nothing of Long Tail's reaches the edge.
@@ -224,7 +224,7 @@ Events are published to `{subjectPrefix}.{event.type}`. Every built-in type star
 | Retention session | `lt.events.system.maintenance.retention.session.<sessionId>.<verb>` |
 | Retention schedule | `lt.events.system.maintenance.retention.schedule.<scheduleId>.<verb>` |
 
-A role is written as one subject token: each run of characters other than letters, digits, `_` and `-` becomes `-`. Subscribe to `lt.events.system.escalation.<role>.>` for one role's escalations. The machine surface publishes under `lt.events.machine.` ([machine surface events](#machine-surface-events)).
+A role is written as one subject token: each run of characters other than letters, digits, `_` and `-` becomes `-`. Subscribe to `lt.events.system.escalation.<role>.>` for one role's escalations. The machine gateways publish under `lt.events.machine.` ([machine events](#machine-events)).
 
 ### Usage
 
@@ -368,15 +368,15 @@ class WebhookEventAdapter implements LTEventAdapter {
 }
 ```
 
-## Machine surface events
+## Machine events
 
-A deployment that declares lines ([machines](machines.md)) publishes three event families under `machine.`, with the site, line and machine written as subject tokens the way roles are.
+A deployment that declares fleets ([machines](machines.md)) publishes three event families under `machine.`, with the site, fleet and machine written as subject tokens the way roles are.
 
 | Event | Subject | Carries |
 |---|---|---|
-| Wire | `lt.events.machine.wire.<site>.<line>.<machine\|unknown>.<in\|out>` | One record per message a line's gateway reads (`in`) and per command, snapshot request or receipt it sends (`out`) |
-| Log | `lt.events.machine.log.<site>.<line>.<event>` | One per gateway log entry: its level, the event name and its context; `<event>` is the log event without its `machine_gateway.` prefix as one token |
-| Line | `lt.events.machine.line.<site>.<line>.<declared\|retired>` | A change to the line registry: the site, line, `source` (`code` or `api`), `version` and `action` |
+| Wire | `lt.events.machine.wire.<site>.<fleet>.<machine\|unknown>.<in\|out>` | One record per message a fleet's gateway reads (`in`) and per command, snapshot request or receipt it sends (`out`) |
+| Log | `lt.events.machine.log.<site>.<fleet>.<event>` | One per gateway log entry: its level, the event name and its context; `<event>` is the log event without its `machine_gateway.` prefix as one token |
+| Fleet | `lt.events.machine.line.<site>.<fleet>.<declared\|retired>` | A change to the fleet registry: the site, fleet, `source`, `version` and `action` |
 
 The wire record is the event's `data`:
 
@@ -393,13 +393,13 @@ interface WireEvent {
 }
 ```
 
-`actions` is what the gateway did with the message: the verbs it performed on rows with their row ids (`claim`, `accumulate` with its `itemKey`, `resolve`, `create-row`), a verb Long Tail refused (`refuse`), a message held for a person under a strict codec (`hold`), one no row claimed (`unmatched`), one the codec or the planner could not read (`unreadable`), one admitted with nothing to do (`ack`), and `none` with a `detail` for everything else. Telemetry messages are many and join the wire record only with `MACHINE_WIRE_TELEMETRY=on`.
+`actions` is what the gateway did with the message: the verbs it performed on escalations with their ids (`claim`, `accumulate` with its `itemKey`, `resolve`, `create-row`), a verb Long Tail refused (`refuse`), a message held for a person under a strict codec (`hold`), one no escalation claimed (`unmatched`), one the codec or the planner could not read (`unreadable`), one admitted with nothing to do (`ack`), and `none` with a `detail` for everything else. Telemetry messages are many and join the wire record only with `MACHINE_WIRE_TELEMETRY=on`.
 
-A line event names a line and nothing more: each replica reads the registry row back and follows what the row says, so the row, never the event, decides whether a line runs.
+A fleet event names a fleet and nothing more: each replica reads the fleet back from the registry and follows what it says, so the registry, never the event, decides whether a fleet runs.
 
 In a browser, builders receive every event whole. Anyone else receives `machine.wire` without `payload`, and `machine.log` and `machine.line` with their type and routing fields only, the same filter escalation events pass through on both the Socket.IO path and the NATS WebSocket proxy. A browser connected straight to a NATS WebSocket listener bypasses that filter, so production runs the proxy.
 
-The dashboard's line page subscribes to `lt.events.machine.wire.<site>.<line>.>`; the Lines index refreshes on `lt.events.machine.line.>` and `lt.events.machine.log.>`. A subscriber on `lt.events.>` sees all three families.
+The dashboard's fleet page subscribes to `lt.events.machine.wire.<site>.<fleet>.>`; the Fleets index refreshes on `lt.events.machine.line.>` and `lt.events.machine.log.>`. A subscriber on `lt.events.>` sees all three families.
 
 ## When Events Fire
 
