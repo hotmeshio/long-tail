@@ -147,7 +147,7 @@ export function MachinePage() {
         <MachineStrip machine={machine} open={open} />
 
         {section === 'now' && (
-          <NowSection open={open} summary={summary} canAct={isOps || isBuilder} siteId={siteId} fleetId={fleetId} onOpen={openRecord} />
+          <NowSection open={open} machine={machine} summary={summary} canAct={isOps || isBuilder} siteId={siteId} fleetId={fleetId} onOpen={openRecord} />
         )}
         {section === 'history' && <HistorySection siteId={siteId} fleetId={fleetId} machineId={machineId} onOpen={openRecord} />}
         {section === 'wire' && (

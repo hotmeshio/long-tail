@@ -1,69 +1,170 @@
-import type { ReactNode } from 'react';
-import { PanelRightOpen } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Braces, PanelRightOpen } from 'lucide-react';
+import type { MachineIndexRow } from '../../api/machine-index';
 import type { LineSummaryMachine } from '../../api/machines';
 import type { LTEscalationRecord } from '../../api/types';
+import { JsonViewer } from '../../components/common/data/JsonViewer';
 import { DateValue } from '../../components/common/display/DateValue';
-import { Band, Fact, Facts } from '../../components/common/layout/Band';
-import { CommandForm } from '../lines/CommandForm';
-import { aggregateLine } from './history-display';
+import { Band } from '../../components/common/layout/Band';
+import { SectionLabel } from '../../components/common/layout/SectionLabel';
+import { CommandForm, type CommandExample } from '../lines/CommandForm';
 import { MACHINE_ROW_TYPE } from './history-kinds';
 import { RecordList } from './MachineHistory';
-
-/** A watch's `until` as a short line: `on started · is alarm=raised · after 1d`. */
-export function untilLine(until: unknown): string {
-  if (!until || typeof until !== 'object') return '';
-  const u = until as Record<string, unknown>;
-  if (Array.isArray(u.any)) return u.any.map(untilLine).filter(Boolean).join(' · ');
-  if (Array.isArray(u.all)) return u.all.map(untilLine).filter(Boolean).join(' and ');
-  const parts: string[] = [];
-  if (u.on) parts.push(`on ${[u.on].flat().join('|')}`);
-  if (u.is && typeof u.is === 'object') {
-    parts.push(...Object.entries(u.is).map(([k, v]) => `is ${k}=${[v].flat().join('|')}`));
-  }
-  if (u.after) parts.push(`after ${String(u.after)}`);
-  return parts.join(' · ');
-}
+import { endingOf, keptOf, trackedOf, type Clause } from './watch-story';
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+const ICON_LINK = 'inline-flex items-center gap-1 text-2xs icon-link';
 
-/** The twin's open watch as a fact sheet. */
-function WatchBand({ watch, onOpen }: { watch: LTEscalationRecord; onOpen: (record: LTEscalationRecord) => void }) {
+function ClauseRows({ clauses }: { clauses: Clause[] }) {
+  return (
+    <ul className="divide-y divide-surface-border/50">
+      {clauses.map((c, i) => (
+        <li key={`${c.code}-${i}`} className="py-1.5 grid grid-cols-1 @dict-inline:grid-cols-[minmax(0,1fr)_auto] gap-x-4 items-baseline">
+          <span className="text-xs text-text-primary first-letter:uppercase">{c.text}</span>
+          <code className="text-2xs font-mono text-text-tertiary">{c.code}</code>
+          {c.clauses && (
+            <div className="col-span-full pl-4 mt-1">
+              <ClauseRows clauses={c.clauses} />
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Part({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <SectionLabel className="mb-1.5">{label}</SectionLabel>
+      {children}
+    </div>
+  );
+}
+
+/** The twin's open watch, told as what the machine is doing and what ends it. */
+function WatchStory({ watch, machine, onOpen }: { watch: LTEscalationRecord; machine: MachineIndexRow; onOpen: (r: LTEscalationRecord) => void }) {
+  const [raw, setRaw] = useState(false);
   const md = (watch.metadata ?? {}) as Record<string, unknown>;
   const spec = (md.watch ?? {}) as Record<string, unknown>;
-  const kept = aggregateLine(watch);
-  const ends = untilLine(spec.until);
+  const state = watch.subtype ?? 'watching';
+  const ending = endingOf(spec.until);
+  const kept = keptOf(spec.take);
+  const tracked = trackedOf(spec.aggregate);
+  const values = (md.aggregate && typeof md.aggregate === 'object' ? md.aggregate : {}) as Record<string, unknown>;
+  const untracked = Object.keys(values).filter((k) => !tracked.some((t) => t.name === k));
+  const items = typeof md.accumulate_count === 'number' ? md.accumulate_count : null;
+  const plate = text(md.plateId);
+  const serial = text(md.serialNumber);
   return (
     <Band
-      title={<>Watching · <span className="font-mono normal-case">{watch.subtype ?? 'open'}</span></>}
+      title="The twin is watching"
       aside={(
-        <button type="button" onClick={() => onOpen(watch)} className="inline-flex items-center gap-1 text-2xs icon-link">
-          <PanelRightOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
-          Details
-        </button>
+        <span className="flex items-center gap-3">
+          <button type="button" onClick={() => setRaw((v) => !v)} aria-pressed={raw} className={ICON_LINK}>
+            <Braces className="w-3.5 h-3.5" strokeWidth={1.5} />
+            {raw ? 'Hide JSON' : 'Watch JSON'}
+          </button>
+          <button type="button" onClick={() => onOpen(watch)} className={ICON_LINK}>
+            <PanelRightOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
+            Details
+          </button>
+        </span>
       )}
     >
-      <Facts>
-        <Fact label="State"><span className="font-mono">{watch.subtype ?? '—'}</span></Fact>
-        <Fact label="Since"><DateValue date={watch.created_at} format="relative" /></Fact>
-        <Fact label="Plate"><span className="font-mono">{text(md.plateId) ?? '—'}</span></Fact>
-        <Fact label="Serial"><span className="font-mono">{text(md.serialNumber) ?? '—'}</span></Fact>
-      </Facts>
-      <div className="mt-4 space-y-3">
-        <Fact label="Ends">{ends ? <span className="font-mono text-xs">{ends}</span> : '—'}</Fact>
-        {kept && <Fact label="Kept"><span className="text-xs">{kept}</span></Fact>}
-        <Fact label="Says"><span className="text-xs">{watch.description ?? watch.id}</span></Fact>
+      <div className="space-y-5">
+        <div>
+          <p className="text-base text-text-primary">
+            <span className="font-mono">{machine.machineId}</span> is <span className="font-mono text-accent">{state}</span>
+            {plate && <> on plate <span className="font-mono">{plate}</span></>}.
+          </p>
+          <p className="text-2xs text-text-tertiary mt-0.5">
+            Watch opened <DateValue date={watch.created_at} format="relative" className="!text-inherit" />
+            {watch.workflow_id && <> by <span className="font-mono">{watch.workflow_id}</span></>}
+            {serial && <> · serial <span className="font-mono">{serial}</span></>}
+          </p>
+        </div>
+
+        {ending && (
+          <Part label={`Stays ${state} until ${ending.mode === 'any' ? 'any' : 'all'} of these`}>
+            <ClauseRows clauses={ending.clauses} />
+          </Part>
+        )}
+
+        {(kept.length > 0 || tracked.length > 0 || untracked.length > 0) && (
+          <Part label="Keeps while it waits">
+            <ul className="space-y-1 text-xs">
+              {kept.map((k) => (
+                <li key={k.name}>
+                  <span className="text-text-primary">Each {k.name} event{k.step ? `, every ${k.step}%` : ''}</span>
+                  <span className="text-text-tertiary"> as </span><code className="text-2xs font-mono text-text-secondary">{k.key}</code>
+                  {k.keep.length > 0 && <span className="text-text-tertiary"> with {k.keep.join(', ')}</span>}
+                </li>
+              ))}
+              {tracked.map((t) => (
+                <li key={t.name}>
+                  <code className="text-2xs font-mono text-text-secondary">{t.name}</code>
+                  <span className="text-text-tertiary">: {t.reduce} of {t.from}</span>
+                  {values[t.name] !== undefined && <span className="text-text-primary">, now {String(values[t.name])}</span>}
+                </li>
+              ))}
+              {untracked.map((k) => (
+                <li key={k}>
+                  <code className="text-2xs font-mono text-text-secondary">{k}</code>
+                  <span className="text-text-primary">, now {String(values[k])}</span>
+                </li>
+              ))}
+            </ul>
+          </Part>
+        )}
+
+        {items !== null && (
+          <p className="text-2xs text-text-tertiary">
+            {items} item{items === 1 ? '' : 's'} kept so far. Details lists them.
+          </p>
+        )}
+
+        {raw && <JsonViewer data={spec} label="watch" />}
       </div>
     </Band>
   );
 }
 
-function Empty({ children }: { children: ReactNode }) {
-  return <p className="text-xs text-text-tertiary">{children}</p>;
+/** Example args for an op: what its schema declares, else the machine's own job and recipe. */
+function exampleArgs(op: string, machine: MachineIndexRow, schema?: Record<string, unknown>): Record<string, unknown> {
+  if (schema && typeof schema.properties === 'object' && schema.properties) {
+    return Object.fromEntries(Object.entries(schema.properties as Record<string, Record<string, unknown>>).map(([k, p]) => {
+      const sample = Array.isArray(p.examples) ? p.examples[0] : p.default;
+      return [k, sample ?? (p.type === 'number' || p.type === 'integer' ? 0 : p.type === 'boolean' ? false : '')];
+    }));
+  }
+  if (op === 'cancel') return { jobId: machine.job ?? '' };
+  if (op === 'changeover') {
+    const recipes = (machine.definition as Record<string, unknown>).recipes as Record<string, string[]> | undefined;
+    const [id, versions] = Object.entries(recipes ?? {})[0] ?? ['', []];
+    return { recipe: { id, version: [versions].flat().pop() ?? '' } };
+  }
+  return {};
 }
 
-/** What the machine is doing now: its twin's watch, the rest it has open, and a command to send it. */
-export function NowSection({ open, summary, canAct, siteId, fleetId, onOpen }: {
+function CommandBand({ machine, summary, siteId, fleetId }: { machine: MachineIndexRow; summary: LineSummaryMachine; siteId: string; fleetId: string }) {
+  const examples: CommandExample[] = (summary.commandOps ?? []).map((op) => ({ op, args: exampleArgs(op, machine, summary.opArgs?.[op]) }));
+  const path = `/api/machines/lines/${encodeURIComponent(siteId)}/${encodeURIComponent(fleetId)}/machines/${encodeURIComponent(machine.machineId)}/commands`;
+  return (
+    <Band title="Send a command">
+      <p className="text-xs text-text-secondary mb-4">
+        Parks a <code className="font-mono">machine-command</code> escalation on <code className="font-mono">{machine.role}</code>. The fleet&apos;s gateway sends it to{' '}
+        <span className="font-mono">{machine.machineId}</span> and resolves the escalation with the machine&apos;s reply. Pick an example to fill it in.
+      </p>
+      <CommandForm siteId={siteId} lineId={fleetId} machine={summary} examples={examples} requestPath={path} />
+    </Band>
+  );
+}
+
+/** What the machine is doing now: its twin's watch and what else is open on it, beside the command console. */
+export function NowSection({ open, machine, summary, canAct, siteId, fleetId, onOpen }: {
   open: LTEscalationRecord[];
+  machine: MachineIndexRow;
   summary: LineSummaryMachine | undefined;
   canAct: boolean;
   siteId: string;
@@ -72,23 +173,24 @@ export function NowSection({ open, summary, canAct, siteId, fleetId, onOpen }: {
 }) {
   const watch = open.find((r) => r.type === MACHINE_ROW_TYPE.WATCH) ?? null;
   const rest = open.filter((r) => r !== watch);
+  const console = canAct && summary;
   return (
-    <section aria-label={`Now · ${open.length}`} className="space-y-6 animate-page-enter @container">
-      <div className={`grid grid-cols-1 gap-6 ${canAct && summary ? '@wall:grid-cols-2' : ''}`}>
-        {watch ? <WatchBand watch={watch} onOpen={onOpen} /> : (
-          <Band title="Watching"><Empty>The twin&apos;s watch appears here while a twin watches this machine.</Empty></Band>
-        )}
-        {canAct && summary && (
-          <Band title="Ask">
-            <CommandForm siteId={siteId} lineId={fleetId} machine={summary} />
+    <section aria-label={`Now · ${open.length}`} className="@container animate-page-enter">
+      <div className={`grid grid-cols-1 gap-6 items-start ${console ? '@wall:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]' : ''}`}>
+        <div className="space-y-6 min-w-0">
+          {watch ? <WatchStory watch={watch} machine={machine} onOpen={onOpen} /> : (
+            <Band title="The twin is watching">
+              <p className="text-xs text-text-tertiary">The twin&apos;s watch appears here while a twin watches {machine.machineId}.</p>
+            </Band>
+          )}
+          <Band title={`Also open on ${machine.machineId} · ${rest.length}`}>
+            {rest.length ? <RecordList records={rest} onOpen={onOpen} label="Open escalations" /> : (
+              <p className="text-xs text-text-tertiary">Handoffs, commands and holds on {machine.machineId} appear here while they are open.</p>
+            )}
           </Band>
-        )}
+        </div>
+        {console && <div className="min-w-0"><CommandBand machine={machine} summary={summary} siteId={siteId} fleetId={fleetId} /></div>}
       </div>
-      <Band title={`Open · ${rest.length}`}>
-        {rest.length ? <RecordList records={rest} onOpen={onOpen} label="Open escalations" /> : (
-          <Empty>Handoffs, commands and holds open on this machine appear here.</Empty>
-        )}
-      </Band>
     </section>
   );
 }

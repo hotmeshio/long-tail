@@ -50,6 +50,20 @@ function parseArgs(text: string): Record<string, unknown> {
   return parsed;
 }
 
+/** A ready command a pill fills in: an op and example args. */
+export interface CommandExample {
+  op: string;
+  args: Record<string, unknown>;
+}
+
+function argsPreview(text: string): Record<string, unknown> {
+  try {
+    return parseArgs(text);
+  } catch {
+    return {};
+  }
+}
+
 /** The args an op's declared schema accepts, or why they fail it. */
 function schemaArgs(json: string): Record<string, unknown> {
   const result = buildResolverPayload(json);
@@ -67,10 +81,16 @@ export function CommandForm({
   siteId,
   lineId,
   machine,
+  examples,
+  requestPath,
 }: {
   siteId: string;
   lineId: string;
   machine: LineSummaryMachine;
+  /** Pills that fill the form with a ready command. */
+  examples?: CommandExample[];
+  /** Shows the same request as an HTTP call to this path. */
+  requestPath?: string;
 }) {
   const [op, setOp] = useState('');
   const [args, setArgs] = useState('');
@@ -80,11 +100,18 @@ export function CommandForm({
   const schema = op ? machine.opArgs?.[op] : undefined;
   const [fields, setFields] = useState('');
 
-  const chooseOp = (next: string) => {
+  const chooseOp = (next: string, prefill: Record<string, unknown> = {}) => {
     setOp(next);
     const declared = machine.opArgs?.[next];
-    setFields(declared ? seedFormJson(declared) : '');
+    setFields(declared ? seedFormJson(declared, prefill) : '');
   };
+
+  const fillExample = (example: CommandExample) => {
+    chooseOp(example.op, example.args);
+    setArgs(machine.opArgs?.[example.op] ? '' : JSON.stringify(example.args, null, 2));
+  };
+
+  const previewArgs = schema ? (buildResolverPayload(fields).payload ?? {}) : argsPreview(args);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -104,6 +131,26 @@ export function CommandForm({
 
   return (
     <form onSubmit={submit} className="space-y-3" aria-label="Send command">
+      {examples && examples.length > 0 && (
+        <div>
+          <p className="block text-2xs font-medium text-text-secondary mb-1">Examples</p>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Example commands">
+            {examples.map((ex) => (
+              <button
+                key={ex.op}
+                type="button"
+                onClick={() => fillExample(ex)}
+                aria-pressed={op === ex.op}
+                className={`px-2.5 py-1 text-2xs font-mono rounded-full transition-colors ${
+                  op === ex.op ? 'bg-accent text-text-inverse' : 'bg-surface-sunken text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                {ex.op}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div>
         <label htmlFor="command-op" className="block text-2xs font-medium text-text-secondary">
           Op <span className="text-status-error">*</span>
@@ -151,6 +198,14 @@ export function CommandForm({
         Send
       </button>
       {outcome && <CommandOutcomeBody outcome={outcome} />}
+      {requestPath && op && (
+        <div>
+          <p className="block text-2xs font-medium text-text-secondary mb-1">The same request over HTTP</p>
+          <pre className="text-2xs font-mono bg-surface-sunken rounded-md px-3 py-2 whitespace-pre-wrap break-all" data-testid="command-request">
+            {`POST ${requestPath}\n${JSON.stringify({ op, args: previewArgs }, null, 2)}`}
+          </pre>
+        </div>
+      )}
     </form>
   );
 }

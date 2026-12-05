@@ -88,17 +88,20 @@ export function LinesPage() {
     invalidate([[MACHINE_LINE_INDEX_QUERY_KEY], [MACHINE_LINES_QUERY_KEY], [SETTINGS_QUERY_KEY]]);
   }, [invalidate]);
 
-  const closeDeclare = useCallback(() => shell?.closePanel(DECLARE_PANEL_KEY), [shell]);
+  // The shell's value changes whenever a panel opens; its setPanel and closePanel do not.
+  const setPanel = shell?.setPanel;
+  const closePanel = shell?.closePanel;
+  const closeDeclare = useCallback(() => closePanel?.(DECLARE_PANEL_KEY), [closePanel]);
   const openDeclare = useCallback(
     (initial: LineIndexRow | null) => {
-      shell?.setPanel(
+      setPanel?.(
         <LineDeclarePanel initial={initial} onClose={closeDeclare} onDone={refresh} />,
         { key: DECLARE_PANEL_KEY, width: DECLARE_PANEL_WIDTH },
       );
     },
-    [shell, closeDeclare, refresh],
+    [setPanel, closeDeclare, refresh],
   );
-  useEffect(() => () => shell?.closePanel(DECLARE_PANEL_KEY), [shell]);
+  useEffect(() => () => closePanel?.(DECLARE_PANEL_KEY), [closePanel]);
 
   const columns = useMemo(() => lineColumns(canDeclare ? (row) => openDeclare(row) : null), [canDeclare, openDeclare]);
   const grouped = !q && !filters.site;
