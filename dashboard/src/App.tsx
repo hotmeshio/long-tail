@@ -13,6 +13,7 @@ import { RequireInvocable } from './components/layout/RequireInvocable';
 import { RequireAI } from './components/layout/RequireAI';
 import { RequireFeature } from './components/layout/RequireFeature';
 import { RequireMachines } from './components/layout/RequireMachines';
+import { RequireBrokers } from './components/layout/RequireBrokers';
 import { RequireNativeEngine } from './components/layout/RequireNativeEngine';
 import { RequireEngineCapability } from './components/layout/RequireEngineCapability';
 import { clearStoredCredentials } from './lib/stored-credentials';
@@ -177,6 +178,11 @@ const FilesPage = lazy(() =>
 );
 const KnowledgePage = lazy(() =>
   import('./pages/knowledge').then((m) => ({ default: m.KnowledgePage })),
+);
+
+// Brokers (ops and builder tiers, only when the deployment declares brokers)
+const BrokersPage = lazy(() =>
+  import('./pages/brokers/BrokersPage').then((m) => ({ default: m.BrokersPage })),
 );
 
 // Machines and fleets (ops and builder tiers, only when the deployment declares fleets)
@@ -461,6 +467,10 @@ const router = createBrowserRouter([
               { path: 'lines', element: <Navigate to="/fleets" replace /> },
               { path: 'lines/:siteId/:lineId', element: <FleetRedirect /> },
             ],
+          },
+          {
+            element: <RequireBrokers />,
+            children: [{ path: 'brokers', element: <Lazy><BrokersPage /></Lazy> }],
           },
         ],
       },

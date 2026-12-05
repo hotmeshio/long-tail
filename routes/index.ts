@@ -41,6 +41,7 @@ import identifiersRouter from './identifiers';
 import domainRouter from './domain';
 import announcementsRouter from './announcements';
 import machinesRouter from './machines';
+import brokersRouter from './brokers';
 
 const router = Router();
 
@@ -89,6 +90,7 @@ router.use('/identifiers', identifiersRouter);
 router.use('/domain', domainRouter);
 router.use('/announcements', announcementsRouter);
 router.use('/machines', machinesRouter);
+router.use('/brokers', brokersRouter);
 
 import overviewRouter from './overview';
 router.use('/overview', overviewRouter);

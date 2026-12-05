@@ -1,6 +1,6 @@
 export * from './types';
 export * from './crud';
-export { claimAssertedByMetadata } from './claim-asserted';
+export { claimAssertedByMetadata, claimAssertedById } from './claim-asserted';
 export * from './batch';
 export * from './batch-flag';
 export * from './accumulate';

@@ -44,6 +44,7 @@ vi.mock('../../api/topics', (io) => stubApi(io as any));
 vi.mock('../../api/agents', (io) => stubApi(io as any));
 vi.mock('../../api/agent-subscriptions', (io) => stubApi(io as any));
 vi.mock('../../api/yaml-workflows', (io) => stubApi(io as any));
+vi.mock('../../api/brokers', (io) => stubApi(io as any));
 vi.mock('../../lib/db', async (io) => ({
   ...(await io<typeof import('../../lib/db')>()),
   getPool: () => { throw new Error('database disabled in the gate map test'); },

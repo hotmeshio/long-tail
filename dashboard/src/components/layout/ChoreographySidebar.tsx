@@ -1,4 +1,4 @@
-import { Zap, Bot, Radio, Gauge, TrendingUp, Factory, Cpu } from 'lucide-react';
+import { Zap, Bot, Radio, Gauge, TrendingUp, Factory, Cpu, Repeat } from 'lucide-react';
 import { SidebarNav, type NavEntry } from './SidebarNav';
 import type { ViewAsRole } from '../../lib/view-as';
 
@@ -23,6 +23,7 @@ export function ChoreographySidebar({
   viewAs = null,
   canSeePaceBoard = false,
   showLines = false,
+  showBrokers = false,
 }: {
   aiEnabled?: boolean;
   isBuilder?: boolean;
@@ -34,6 +35,9 @@ export function ChoreographySidebar({
   // Machines and fleets are an opt-in surface: the entries render only when the
   // deployment declares fleets, for the ops and builder tiers that read them.
   showLines?: boolean;
+  // Brokers are an opt-in surface: the entry renders only when the deployment
+  // declares brokers, for the same tiers.
+  showBrokers?: boolean;
 }) {
   const boardEntries: NavEntry[] = [
     { to: '/pace', label: 'Pace Board', icon: Gauge },
@@ -42,6 +46,7 @@ export function ChoreographySidebar({
   const lineEntries: NavEntry[] = showLines
     ? [{ to: '/fleets', label: 'Fleets', icon: Factory }, { to: '/machines', label: 'Machines', icon: Cpu }]
     : [];
+  const brokerEntries: NavEntry[] = showBrokers ? [{ to: '/brokers', label: 'Brokers', icon: Repeat }] : [];
 
   // Operator or engineer view: their work lives in the Task Queues section
   // (shell) and the home Claimed card — but the Pace Board, when public,
@@ -52,13 +57,14 @@ export function ChoreographySidebar({
 
   if (!isBuilder) {
     // Admin/ops only (not builder) — pace board
-    return <SidebarNav heading="Monitor" entries={[...(canSeePaceBoard ? boardEntries : []), ...lineEntries]} />;
+    return <SidebarNav heading="Monitor" entries={[...(canSeePaceBoard ? boardEntries : []), ...lineEntries, ...brokerEntries]} />;
   }
 
   // Full builder view — the Pace Board only for tiers that can read it.
   const entries: NavEntry[] = [
     ...(canSeePaceBoard ? boardEntries : []),
     ...lineEntries,
+    ...brokerEntries,
     { to: '/topics', label: 'Event Topics', icon: Radio },
     { to: '/agents', label: aiEnabled ? 'Agents' : 'Automations', icon: Bot },
     { to: '/capabilities', label: 'Capabilities', icon: Zap },

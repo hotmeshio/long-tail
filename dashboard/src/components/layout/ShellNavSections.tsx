@@ -16,18 +16,20 @@ export interface ShellNavSectionsProps {
   canSeePaceBoard: boolean;
   /** The deployment declares machine lines; the Lines entry renders. */
   showLines?: boolean;
+  /** The deployment declares brokers; the Brokers entry renders. */
+  showBrokers?: boolean;
 }
 
 /**
  * The navigation sections, shared verbatim by the ≥lg rail and the below-lg
  * drawer — one nav, two homes.
  */
-export function ShellNavSections({ aiEnabled, isBuilder, isOps, viewAs, canSeePaceBoard, showLines }: ShellNavSectionsProps) {
+export function ShellNavSections({ aiEnabled, isBuilder, isOps, viewAs, canSeePaceBoard, showLines, showBrokers }: ShellNavSectionsProps) {
   // Invoke drives HotMesh workflows; other engines start their own.
   const engine = useEngine();
   return (
     <>
-      <ChoreographySidebar aiEnabled={aiEnabled} isBuilder={isBuilder} isOps={isOps} viewAs={viewAs} canSeePaceBoard={canSeePaceBoard} showLines={showLines} />
+      <ChoreographySidebar aiEnabled={aiEnabled} isBuilder={isBuilder} isOps={isOps} viewAs={viewAs} canSeePaceBoard={canSeePaceBoard} showLines={showLines} showBrokers={showBrokers} />
       <PinnedViewsSidebar />
       {engineStartsWorkflows(engine) && !isBuilder && <ToolsSidebar />}
       {isBuilder && <OrchestrationSidebar />}

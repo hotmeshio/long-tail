@@ -25,7 +25,7 @@ registerWaitRoutes(router);
 // POST /bulk-assign, PATCH /bulk-escalate, POST /bulk-triage
 registerBulkRoutes(router);
 
-// GET /by-metadata, POST /claim-by-metadata, POST /resolve-by-metadata
+// GET /by-metadata, POST /bind, POST /claim-by-metadata, POST /resolve-by-metadata
 registerMetadataRoutes(router);
 
 // POST /accumulate-by-signal-key, /accumulate-by-metadata,

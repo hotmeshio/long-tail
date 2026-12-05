@@ -1,6 +1,10 @@
 import * as escalationService from '../../services/escalation';
 
-import { assertWriteAccess, assertQueueManageAccess, ensureRoleMembership, type ProvisionIfAbsent } from './helpers';
+import {
+  assertWriteAccess, assertQueueManageAccess, ensureRoleMembership, getEscalationWriteScope, resolveAssignee,
+  type ProvisionIfAbsent,
+} from './helpers';
+import { restrictScopeRoles } from './metadata';
 import type { LTApiResult, LTApiAuth } from '../../types/sdk';
 
 /**
@@ -10,17 +14,34 @@ import type { LTApiResult, LTApiAuth } from '../../types/sdk';
  * Non-superadmin users must hold the escalation's role. Publishes a
  * `escalation.claimed` event.
  *
+ * With `assignee` or `metadata`, the claim is one guarded statement over the
+ * caller's write-all roles: the row is claimed for the assignee (the caller
+ * when omitted) and the metadata merges in the same write.
+ *
  * @param input.id — escalation UUID
  * @param input.durationMinutes — claim duration (default: 30)
+ * @param input.assignee — external id of the user the claim is for
+ * @param input.metadata — facets merged into the row as it is claimed
  * @param auth — authenticated user context
  * @returns `{ status: 200, data: { escalation, isExtension } }` or 403/404/409
  */
 export async function claimEscalation(
-  input: { id: string; durationMinutes?: number; provisionIfAbsent?: ProvisionIfAbsent },
+  input: {
+    id: string;
+    durationMinutes?: number;
+    assignee?: string;
+    metadata?: Record<string, any>;
+    provisionIfAbsent?: ProvisionIfAbsent;
+  },
   auth: LTApiAuth,
 ): Promise<LTApiResult> {
   try {
     const { id, durationMinutes, provisionIfAbsent } = input;
+
+    if (input.assignee !== undefined || input.metadata !== undefined) {
+      const { assigneeId: _assigneeId, ...claimed } = await claimForAssignee(input, auth);
+      return claimed;
+    }
 
     const escalation = await escalationService.getEscalation(id);
     if (!escalation) {
@@ -49,6 +70,31 @@ export async function claimEscalation(
   } catch (err: any) {
     return { status: 500, error: err.message };
   }
+}
+
+/**
+ * Claim one row by id for an assignee in a single guarded statement. Returns
+ * the resolved assignee id beside the result so a caller can release the hold.
+ */
+export async function claimForAssignee(
+  input: {
+    id: string;
+    durationMinutes?: number;
+    assignee?: string;
+    metadata?: Record<string, any>;
+    provisionIfAbsent?: ProvisionIfAbsent;
+  },
+  auth: LTApiAuth,
+): Promise<LTApiResult & { assigneeId?: string }> {
+  const resolved = await resolveAssignee(input.assignee, auth, input.provisionIfAbsent);
+  if ('error' in resolved) return resolved.error;
+  const writeScope = await getEscalationWriteScope(auth.userId);
+  const allowedRoles = restrictScopeRoles(writeScope.allRoles, writeScope.global);
+  const result = await escalationService.claimAssertedById(
+    input.id, resolved.userId, input.durationMinutes, input.metadata, allowedRoles,
+  );
+  if (!result) return { status: 409, error: 'Escalation not available for claim', assigneeId: resolved.userId };
+  return { status: 200, data: result, assigneeId: resolved.userId };
 }
 
 /**

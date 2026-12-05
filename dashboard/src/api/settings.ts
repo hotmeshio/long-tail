@@ -62,6 +62,8 @@ export interface AppSettings {
   };
   /** Present only when the server runs a machine surface: how many lines this replica runs. */
   machines?: { declared: number };
+  /** Present only when the deployment declares brokers: how many. */
+  brokers?: { declared: number };
   /** Deployment display: an IANA time zone every dashboard date renders in (null = the browser's). */
   display?: { timeZone: string | null };
   /** The durable engine running workflows. Absent on older servers, which run HotMesh. */
