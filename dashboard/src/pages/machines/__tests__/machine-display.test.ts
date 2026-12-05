@@ -14,6 +14,7 @@ describe('machine display', () => {
     expect(conditionOf(machine('p1'))).toBe('');
     expect(conditionOf(machine('p1', { enabled: false, health: { ...machine('p1').health, offline: true, alarms: 2, people: 1 } })))
       .toBe('out of service · offline · 2 alarms · 1 for a person');
+    expect(conditionOf(machine('p1', { health: { ...machine('p1').health, holds: 1, heldFor: 'plate waits', attention: true } }))).toBe('held');
   });
 
   it('puts attributes on one line', () => {

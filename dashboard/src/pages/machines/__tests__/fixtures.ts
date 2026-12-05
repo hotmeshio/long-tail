@@ -4,7 +4,7 @@ export function machine(machineId: string, patch: Partial<MachineIndexRow> = {})
   return {
     siteId: 'shop', fleetId: 'printers', machineId, process: 'print', role: 'line-print', address: `SN-${machineId}`,
     description: `printer ${machineId}`, enabled: true, attributes: {}, state: null, job: null,
-    health: { offline: false, quiet: false, alarms: 0, people: 0, waiting: 0, working: 0, commands: 0, watches: 0, attention: false },
+    health: { offline: false, quiet: false, alarms: 0, people: 0, waiting: 0, working: 0, commands: 0, watches: 0, holds: 0, heldFor: null, attention: false },
     definition: { machineId, process: 'print', description: `printer ${machineId}`, cycleSec: 3600, recipes: { 'print-file': ['1'] } },
     ...patch,
   };

@@ -218,7 +218,11 @@ export interface MachineHealth {
   working: number;
   commands: number;
   watches: number;
-  /** Offline, an alarm, or a person needed. */
+  /** Open machine-hold escalations: while one stands the machine takes no work. */
+  holds: number;
+  /** The newest hold's reason. */
+  heldFor: string | null;
+  /** Offline, an alarm, a person needed, or held. */
   attention: boolean;
 }
 

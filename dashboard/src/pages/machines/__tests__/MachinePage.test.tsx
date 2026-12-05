@@ -80,6 +80,7 @@ describe('MachinePage', () => {
     const strip = screen.getByRole('region', { name: 'Machine overview' });
     expect(within(strip).getByText('printing')).toBeInTheDocument();
     expect(within(strip).getByText('model X1')).toBeInTheDocument();
+    expect(within(strip).getByText('Jobs · waiting')).toBeInTheDocument();
     const now = screen.getByRole('region', { name: 'Now · 1' });
     expect(within(now).getByText('PL-7')).toBeInTheDocument();
     expect(within(now).getByText('on finished · after 1d')).toBeInTheDocument();
@@ -106,6 +107,14 @@ describe('MachinePage', () => {
     expect(within(definition).getByText('print-file')).toBeInTheDocument();
     expect(within(definition).getByText('X1')).toBeInTheDocument();
     expect(within(definition).getByText('versions 1')).toBeInTheDocument();
+  });
+
+  it('names a hold in the condition: the machine takes no work while it stands', () => {
+    mocks.machine.data = machine('p1', { state: 'unloading', health: { ...machine('p1').health, holds: 1, heldFor: 'plate PL-7 waits for the gantry', attention: true } });
+    render(<MachinePage />, { wrapper });
+    const strip = screen.getByRole('region', { name: 'Machine overview' });
+    expect(within(strip).getByText('held')).toBeInTheDocument();
+    expect(within(strip).getByText('Held: plate PL-7 waits for the gantry')).toBeInTheDocument();
   });
 
   it('opens the edit panel for those who administer machines', () => {

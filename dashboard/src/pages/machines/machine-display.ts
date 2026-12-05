@@ -32,6 +32,7 @@ export function conditionOf(row: MachineIndexRow): string {
   else if (row.health.quiet) parts.push('quiet');
   if (row.health.alarms) parts.push(`${row.health.alarms} alarm${row.health.alarms === 1 ? '' : 's'}`);
   if (row.health.people) parts.push(`${row.health.people} for a person`);
+  if (row.health.holds) parts.push('held');
   return parts.join(' · ');
 }
 
