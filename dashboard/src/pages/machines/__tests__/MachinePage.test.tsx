@@ -87,7 +87,7 @@ describe('MachinePage', () => {
     expect(within(now).getByText('PL-7')).toBeInTheDocument();
     expect(within(now).getByText('Stays printing until any of these')).toBeInTheDocument();
     expect(within(now).getByText('a job finishes')).toBeInTheDocument();
-    expect(within(now).getByText('on finished')).toBeInTheDocument();
+    expect(within(now).getByText('on:finished')).toBeInTheDocument();
     expect(within(now).getByText('a day passes')).toBeInTheDocument();
     expect(within(now).getByText(', now 40')).toBeInTheDocument();
     expect(within(now).getByText('Also open on p1 · 0')).toBeInTheDocument();
@@ -139,6 +139,28 @@ describe('MachinePage', () => {
     expect(within(definition).getByText('versions 1')).toBeInTheDocument();
     expect(within(definition).getByText('X1')).toBeInTheDocument();
     expect(within(definition).getByText('As declared')).toBeInTheDocument();
+  });
+
+  it('names what the twin waits on when it has no watch: a person\'s escalation, beside the hold', () => {
+    const at = '2026-12-04T15:42:00.000Z';
+    mocks.machine.data = machine('p1', { state: 'unplated', health: { ...machine('p1').health, holds: 1, people: 1, heldFor: 'plate PL-20 waits for the gantry', attention: true } });
+    mocks.now.data = {
+      escalations: [
+        { id: 's1', type: 'machine-service', subtype: 'unplated', role: 'printer-service', status: 'pending', description: 'Service p1: 5 prints since the last service.', created_at: at, workflow_id: 'twin-p1', metadata: { machineId: 'p1', machineState: 'unplated' } },
+        { id: 'h1', type: 'machine-hold', subtype: null, role: 'line-print', status: 'pending', description: 'p1 held: plate PL-20 waits for the gantry', created_at: at, metadata: { machineId: 'p1' } },
+      ],
+      total: 2, limit: 50, offset: 0,
+    };
+    render(<MachinePage />, { wrapper });
+    const strip = screen.getByRole('region', { name: 'Machine overview' });
+    expect(within(strip).getByText('Waiting on printer-service')).toBeInTheDocument();
+    expect(within(strip).getByText('1 escalation for a person')).toBeInTheDocument();
+    const now = screen.getByRole('region', { name: 'Now · 2' });
+    expect(within(now).getByText('The twin is waiting on a person')).toBeInTheDocument();
+    expect(within(now).getByText('Service p1: 5 prints since the last service.')).toBeInTheDocument();
+    expect(within(now).getByText('Also open on p1 · 1')).toBeInTheDocument();
+    fireEvent.click(within(now).getAllByRole('button', { name: 'Details' })[0]);
+    expect(mocks.setPanel).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ key: 'machine-record' }));
   });
 
   it('names a hold in the condition: the machine takes no work while it stands', () => {

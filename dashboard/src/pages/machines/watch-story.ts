@@ -1,7 +1,7 @@
 /** A watch's spec read as sentences: what ends it, what it keeps, what it tracks. */
 
 export interface Clause {
-  /** The condition as the watch writes it: `on started`, `is alarm=raised`, `after 1d`. */
+  /** The condition as the resolution's `matched` names it: `on:started`, `is:alarm=raised`, `after:1d`. */
   code: string;
   /** The same condition in words. */
   text: string;
@@ -60,11 +60,25 @@ function eventText(events: string[]): string {
 function isText(field: string, value: unknown): string {
   const values = list(value);
   if (field === 'lastEvent') return `its latest job event is ${orJoin(values)}, even before the watch opened`;
+  if (field === 'ready') return value === false ? 'it is not ready for a job' : 'it is ready for a job';
   const known = STATE_TEXT[field];
   if (known && values.length === 1 && known[values[0]]) return known[values[0]];
   return `${field} is ${orJoin(values)}`;
 }
 
+const COMPARE: Record<string, [symbol: string, words: string]> = {
+  gt: ['>', 'is above'],
+  gte: ['>=', 'reaches'],
+  lt: ['<', 'is below'],
+  lte: ['<=', 'is at most'],
+  eq: ['=', 'is'],
+  ne: ['!=', 'is not'],
+};
+
+const whenCode = (when: Record<string, unknown>) => Object.entries(when).map(([k, v]) => `${k}=${list(v).join('|')}`).join(',');
+const whenText = (when: Record<string, unknown>) => Object.entries(when).map(([k, v]) => `${k} is ${orJoin(list(v))}`).join(' and ');
+
+/** Codes read as the resolution's `matched`: `on:finished`, `is:alarm=raised`, `aggregate:stops>=1`, `after:6h`. */
 function clausesOf(node: Record<string, unknown>): Clause[] {
   const out: Clause[] = [];
   if (Array.isArray(node.any) || Array.isArray(node.all)) {
@@ -73,13 +87,25 @@ function clausesOf(node: Record<string, unknown>): Clause[] {
     out.push({ code: mode, text: mode === 'any' ? 'any of' : 'all of', mode, clauses: children });
     return out;
   }
-  if (node.on !== undefined) out.push({ code: `on ${list(node.on).join('|')}`, text: eventText(list(node.on)) });
+  if (node.on !== undefined) {
+    const when = node.when && typeof node.when === 'object' ? node.when as Record<string, unknown> : null;
+    out.push({
+      code: `on:${list(node.on).join('|')}${when ? ` when ${whenCode(when)}` : ''}`,
+      text: `${eventText(list(node.on))}${when ? ` with ${whenText(when)}` : ''}`,
+    });
+  }
   if (node.is && typeof node.is === 'object') {
     for (const [field, value] of Object.entries(node.is as Record<string, unknown>)) {
-      out.push({ code: `is ${field}=${list(value).join('|')}`, text: isText(field, value) });
+      out.push({ code: `is:${field}=${list(value).join('|')}`, text: isText(field, value) });
     }
   }
-  if (node.after !== undefined) out.push({ code: `after ${String(node.after)}`, text: passesText(durationText(String(node.after))) });
+  if (typeof node.aggregate === 'string') {
+    for (const [op, [symbol, words]] of Object.entries(COMPARE)) {
+      if (node[op] === undefined) continue;
+      out.push({ code: `aggregate:${node.aggregate}${symbol}${String(node[op])}`, text: `${node.aggregate} ${words} ${String(node[op])}` });
+    }
+  }
+  if (node.after !== undefined) out.push({ code: `after:${String(node.after)}`, text: passesText(durationText(String(node.after))) });
   return out;
 }
 

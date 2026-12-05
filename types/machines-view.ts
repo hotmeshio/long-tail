@@ -210,7 +210,7 @@ export interface MachineHealth {
   offline: boolean;
   quiet: boolean;
   alarms: number;
-  /** Escalations waiting on a person about this machine: handoff errors, contract violations, registrations. */
+  /** Escalations waiting on a person about this machine: handoff errors, contract violations, registrations, and work a twin parks for a person (`machineState`). */
   people: number;
   /** Handoffs parked for it and not yet taken. */
   waiting: number;
