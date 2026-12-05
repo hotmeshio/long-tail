@@ -56,7 +56,7 @@ export function machineColumns(): Column<MachineIndexRow>[] {
     },
     {
       key: 'work',
-      label: 'Holds · waiting',
+      label: 'Jobs · waiting',
       className: 'w-36 text-right pr-4',
       render: (row) => (
         <span className="text-2xs">

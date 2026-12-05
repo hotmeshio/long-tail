@@ -57,6 +57,8 @@ const MACHINES_CTE = `
       COUNT(*) FILTER (WHERE type = '${ROW_TYPE.HANDOFF}' AND assigned_to IS NOT NULL)::int AS working,
       COUNT(*) FILTER (WHERE type = '${ROW_TYPE.MACHINE_COMMAND}')::int AS commands,
       COUNT(*) FILTER (WHERE type = '${ROW_TYPE.MACHINE_WATCH}')::int AS watches,
+      COUNT(*) FILTER (WHERE type = '${ROW_TYPE.MACHINE_HOLD}')::int AS holds,
+      (ARRAY_AGG(metadata->>'reason' ORDER BY created_at DESC) FILTER (WHERE type = '${ROW_TYPE.MACHINE_HOLD}'))[1] AS held_for,
       (ARRAY_AGG(COALESCE(metadata->>'${MACHINE_STATE_FACET}', subtype) ORDER BY created_at DESC)
         FILTER (WHERE metadata ? '${MACHINE_STATE_FACET}' OR (type = '${ROW_TYPE.MACHINE_WATCH}' AND subtype IS NOT NULL)))[1] AS state,
       (ARRAY_AGG(metadata->>'orderRef' ORDER BY created_at DESC) FILTER (WHERE type = '${ROW_TYPE.HANDOFF}' AND assigned_to IS NOT NULL))[1] AS job
@@ -66,8 +68,8 @@ const MACHINES_CTE = `
     SELECT m.site_id, m.line_id, m.def, m.ord, h.state, h.job,
       COALESCE(h.offline, 0) AS offline, COALESCE(h.quiet, 0) AS quiet, COALESCE(h.alarms, 0) AS alarms,
       COALESCE(h.people, 0) AS people, COALESCE(h.waiting, 0) AS waiting, COALESCE(h.working, 0) AS working,
-      COALESCE(h.commands, 0) AS commands, COALESCE(h.watches, 0) AS watches,
-      (COALESCE(h.offline, 0) + COALESCE(h.alarms, 0) + COALESCE(h.people, 0)) > 0 AS attention,
+      COALESCE(h.commands, 0) AS commands, COALESCE(h.watches, 0) AS watches, COALESCE(h.holds, 0) AS holds, h.held_for,
+      (COALESCE(h.offline, 0) + COALESCE(h.alarms, 0) + COALESCE(h.people, 0) + COALESCE(h.holds, 0)) > 0 AS attention,
       COALESCE((m.def->>'enabled')::boolean, true) AS enabled
     FROM machines m
     LEFT JOIN health h ON h.site_id = m.site_id AND h.line_id = m.line_id AND h.machine_id = m.def->>'machineId'
@@ -77,7 +79,7 @@ const ORDER: Record<MachineSort, string> = {
   fleet: 'site_id, line_id, ord',
   process: "def->>'process', site_id, line_id, ord",
   state: 'state NULLS LAST, site_id, line_id, ord',
-  attention: 'attention DESC, (offline + alarms + people) DESC, site_id, line_id, ord',
+  attention: 'attention DESC, (offline + alarms + people + holds) DESC, site_id, line_id, ord',
 };
 
 function likePattern(q: string): string {
@@ -108,7 +110,7 @@ function toRow(r: any): MachineIndexRow {
     state: r.state ?? null, job: r.job ?? null, definition: r.def,
     health: {
       offline: r.offline > 0, quiet: r.quiet > 0, alarms: r.alarms, people: r.people, waiting: r.waiting, working: r.working,
-      commands: r.commands, watches: r.watches, attention: r.attention,
+      commands: r.commands, watches: r.watches, holds: r.holds, heldFor: r.held_for ?? null, attention: r.attention,
     },
   };
 }

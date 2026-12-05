@@ -55,7 +55,7 @@ export function MachineStrip({ machine, open }: { machine: MachineIndexRow; open
           ]}
         />
         <Tile
-          label="Holds · waiting"
+          label="Jobs · waiting"
           value={`${health.working} · ${health.waiting}`}
           lines={[machine.job ? `Order ${machine.job}` : 'Nothing in hand', health.waiting ? `${plural(health.waiting, 'job')} queued` : 'Queue clear']}
         />
@@ -63,8 +63,11 @@ export function MachineStrip({ machine, open }: { machine: MachineIndexRow; open
         <Tile
           warning={health.attention}
           label="Condition"
-          value={condition ? (health.attention ? 'attention' : 'noted') : 'ok'}
-          lines={[condition || 'Online', health.people ? plural(health.people, 'escalation') + ' for a person' : 'Nothing for a person']}
+          value={health.holds ? 'held' : condition ? (health.attention ? 'attention' : 'noted') : 'ok'}
+          lines={[
+            health.heldFor ? `Held: ${health.heldFor}` : condition || 'Online',
+            health.people ? plural(health.people, 'escalation') + ' for a person' : 'Nothing for a person',
+          ]}
         />
         <Tile
           label="Service"
