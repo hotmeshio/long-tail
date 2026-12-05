@@ -35,9 +35,18 @@ export function openWatch(open: LTEscalationRecord[]): LTEscalationRecord | null
   return open.find((r) => r.type === MACHINE_ROW_TYPE.WATCH) ?? null;
 }
 
+/** The facet a twin sets on an escalation it parks for a person, naming the machine's state meanwhile. */
+export const MACHINE_STATE_FACET = 'machineState';
+
+/** What the twin waits on when it has no watch open: the newest escalation it parked for a person. */
+export function twinAwaiting(open: LTEscalationRecord[]): LTEscalationRecord | null {
+  return open.find((r) => typeof r.metadata?.[MACHINE_STATE_FACET] === 'string') ?? null;
+}
+
 /** Always-visible figures: state, work in hand, commands, condition, and service. */
 export function MachineStrip({ machine, open }: { machine: MachineIndexRow; open: LTEscalationRecord[] }) {
   const watch = openWatch(open);
+  const awaiting = watch ? null : twinAwaiting(open);
   const plate = typeof watch?.metadata?.plateId === 'string' ? watch.metadata.plateId : null;
   const condition = conditionOf(machine);
   const { health } = machine;
@@ -50,7 +59,8 @@ export function MachineStrip({ machine, open }: { machine: MachineIndexRow; open
           label="State"
           value={machine.state ?? 'no twin'}
           lines={[
-            watch ? <>Since <DateValue date={watch.created_at} format="relative" className="!text-inherit" /></> : 'No open watch',
+            watch ? <>Since <DateValue date={watch.created_at} format="relative" className="!text-inherit" /></>
+              : awaiting ? `Waiting on ${awaiting.role}` : 'No open watch',
             plate ?? machine.job ?? '—',
           ]}
         />

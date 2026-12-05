@@ -12,9 +12,9 @@ describe('watch story', () => {
     const ending = endingOf({ any: [{ on: ['started', 'queued'] }, { is: { alarm: 'raised' } }, { after: '1d' }] });
     expect(ending?.mode).toBe('any');
     expect(ending?.clauses).toEqual([
-      { code: 'on started|queued', text: 'a job starts or a job is queued' },
-      { code: 'is alarm=raised', text: 'an alarm is raised' },
-      { code: 'after 1d', text: 'a day passes' },
+      { code: 'on:started|queued', text: 'a job starts or a job is queued' },
+      { code: 'is:alarm=raised', text: 'an alarm is raised' },
+      { code: 'after:1d', text: 'a day passes' },
     ]);
   });
 
@@ -28,6 +28,15 @@ describe('watch story', () => {
     ]);
     expect(endingOf(undefined)).toBeNull();
     expect(endingOf({})).toBeNull();
+  });
+
+  it('reads aggregate comparisons, event filters and readiness', () => {
+    const ending = endingOf({ any: [{ aggregate: 'stops', gte: 1 }, { on: 'progress', when: { stage: ['cooling', 'done'] } }, { is: { ready: true } }] });
+    expect(ending?.clauses).toEqual([
+      { code: 'aggregate:stops>=1', text: 'stops reaches 1' },
+      { code: 'on:progress when stage=cooling|done', text: 'progress is reported with stage is cooling or done' },
+      { code: 'is:ready=true', text: 'it is ready for a job' },
+    ]);
   });
 
   it('keeps nested groups as nested clauses', () => {

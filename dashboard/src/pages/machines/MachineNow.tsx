@@ -10,6 +10,7 @@ import { SectionLabel } from '../../components/common/layout/SectionLabel';
 import { CommandForm, type CommandExample } from '../lines/CommandForm';
 import { MACHINE_ROW_TYPE } from './history-kinds';
 import { RecordList } from './MachineHistory';
+import { MACHINE_STATE_FACET, twinAwaiting } from './MachineStrip';
 import { endingOf, keptOf, trackedOf, type Clause } from './watch-story';
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
@@ -130,6 +131,34 @@ function WatchStory({ watch, machine, onOpen }: { watch: LTEscalationRecord; mac
   );
 }
 
+/** The twin has no watch open: it waits on an escalation it parked for a person. */
+function TwinAwaiting({ record, machine, onOpen }: { record: LTEscalationRecord; machine: MachineIndexRow; onOpen: (r: LTEscalationRecord) => void }) {
+  const state = String(record.metadata?.[MACHINE_STATE_FACET] ?? '');
+  return (
+    <Band
+      title="The twin is waiting on a person"
+      aside={(
+        <button type="button" onClick={() => onOpen(record)} className={ICON_LINK}>
+          <PanelRightOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
+          Details
+        </button>
+      )}
+    >
+      <div className="space-y-3">
+        <p className="text-base text-text-primary">
+          <span className="font-mono">{machine.machineId}</span> is <span className="font-mono text-accent">{state}</span> until{' '}
+          <code className="font-mono">{record.role}</code> resolves <code className="font-mono">{record.type}</code>.
+        </p>
+        <p className="text-xs text-text-primary">{record.description}</p>
+        <p className="text-2xs text-text-tertiary">
+          Parked <DateValue date={record.created_at} format="relative" className="!text-inherit" />
+          {record.workflow_id && <> by <span className="font-mono">{record.workflow_id}</span></>}. The twin opens its next watch once it is resolved.
+        </p>
+      </div>
+    </Band>
+  );
+}
+
 /** Example args for an op: what its schema declares, else the machine's own job and recipe. */
 function exampleArgs(op: string, machine: MachineIndexRow, schema?: Record<string, unknown>): Record<string, unknown> {
   if (schema && typeof schema.properties === 'object' && schema.properties) {
@@ -172,13 +201,14 @@ export function NowSection({ open, machine, summary, canAct, siteId, fleetId, on
   onOpen: (record: LTEscalationRecord) => void;
 }) {
   const watch = open.find((r) => r.type === MACHINE_ROW_TYPE.WATCH) ?? null;
-  const rest = open.filter((r) => r !== watch);
+  const awaiting = watch ? null : twinAwaiting(open);
+  const rest = open.filter((r) => r !== watch && r !== awaiting);
   const console = canAct && summary;
   return (
     <section aria-label={`Now · ${open.length}`} className="@container animate-page-enter">
       <div className={`grid grid-cols-1 gap-6 items-start ${console ? '@wall:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]' : ''}`}>
         <div className="space-y-6 min-w-0">
-          {watch ? <WatchStory watch={watch} machine={machine} onOpen={onOpen} /> : (
+          {watch ? <WatchStory watch={watch} machine={machine} onOpen={onOpen} /> : awaiting ? <TwinAwaiting record={awaiting} machine={machine} onOpen={onOpen} /> : (
             <Band title="The twin is watching">
               <p className="text-xs text-text-tertiary">The twin&apos;s watch appears here while a twin watches {machine.machineId}.</p>
             </Band>
