@@ -91,7 +91,8 @@ describe('MachinePage', () => {
     expect(within(now).getByText('a day passes')).toBeInTheDocument();
     expect(within(now).getByText(', now 40')).toBeInTheDocument();
     expect(within(now).getByText('Also open on p1 · 0')).toBeInTheDocument();
-    expect(within(now).queryByText('Send a command')).not.toBeInTheDocument();
+    expect(screen.queryByText('Send a command')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Command' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /History/ })).not.toBeInTheDocument();
   });
 
@@ -104,17 +105,29 @@ describe('MachinePage', () => {
     expect(within(now).getByText('watch')).toBeInTheDocument();
   });
 
-  it('sends a command beside the watch, with an example per op and the same request over HTTP', () => {
+  it('sends a command from its own section, with an example per op and the same request over HTTP', () => {
     mocks.lines = [{ siteId: 'shop', lineId: 'printers', machines: [{ machineId: 'p1', process: 'print', commandOps: ['pause', 'cancel'] }] }];
     mocks.machine.data = machine('p1', { job: 'J-9' });
     render(<MachinePage />, { wrapper });
-    const now = screen.getByRole('region', { name: 'Now · 1' });
+    expect(screen.queryByText('Send a command')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Command' }));
+    expect(screen.queryByRole('region', { name: 'Now · 1' })).not.toBeInTheDocument();
+    const now = screen.getByRole('region', { name: 'Command' });
     expect(within(now).getByText('Send a command')).toBeInTheDocument();
+    expect(within(now).getByText(/as the engineer or technician at the machine/)).toBeInTheDocument();
+    expect(within(now).getByText(/signed with your name and kept in History/)).toBeInTheDocument();
     const pills = within(now).getByRole('group', { name: 'Example commands' });
     fireEvent.click(within(pills).getByRole('button', { name: 'cancel' }));
     const request = within(now).getByTestId('command-request');
     expect(request.textContent).toContain('POST /api/machines/lines/shop/printers/machines/p1/commands');
     expect(request.textContent).toContain('"jobId": "J-9"');
+    expect(within(now).getByTestId('command-about')).toHaveTextContent('Withdraw a queued job, or stop it if it is running.');
+  });
+
+  it('lands on Now when the link asks for Command and the caller cannot send one', () => {
+    render(<MachinePage />, { wrapper: at('?section=command') });
+    expect(screen.getByRole('region', { name: 'Now · 1' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Command' })).not.toBeInTheDocument();
   });
 
   it('shows History as rows filtered on the server, each opening its details in the side panel', () => {

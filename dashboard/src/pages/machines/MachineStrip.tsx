@@ -1,32 +1,9 @@
-import type { ReactNode } from 'react';
 import type { MachineIndexRow } from '../../api/machine-index';
 import type { LTEscalationRecord } from '../../api/types';
 import { DateValue } from '../../components/common/display/DateValue';
+import { FigureTile } from '../../components/common/display/FigureTile';
 import { MACHINE_ROW_TYPE } from './history-kinds';
 import { attributesLine, conditionOf } from './machine-display';
-
-/** One figure: a label, a value, and up to two short lines. */
-function Tile({ label, value, lines, accent = false, warning = false }: {
-  label: string;
-  value: ReactNode;
-  lines: ReactNode[];
-  accent?: boolean;
-  warning?: boolean;
-}) {
-  const frame = accent
-    ? 'bg-accent text-text-inverse'
-    : warning ? 'border border-status-warning/70 text-text-primary' : 'border border-surface-border text-text-primary';
-  const quiet = accent ? 'text-text-inverse/80' : 'text-text-secondary';
-  return (
-    <div className={`min-w-0 rounded-md px-2 py-1.5 @dict-pairs:px-3 @dict-pairs:py-2 @wall:px-4 @wall:py-3 space-y-0.5 @dict-pairs:space-y-1 ${frame}`}>
-      <p className={`text-2xs font-semibold uppercase tracking-widest truncate ${accent ? 'text-text-inverse/80' : 'text-text-tertiary'}`}>{label}</p>
-      <p className={`text-sm @table:text-base @wall:text-2xl font-light tabular-nums truncate ${warning ? 'text-status-warning' : ''}`}>{value}</p>
-      {lines.map((line, i) => (
-        <p key={i} className={`hidden @dict-pairs:block text-xs tabular-nums truncate ${quiet}`}>{line}</p>
-      ))}
-    </div>
-  );
-}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -43,6 +20,8 @@ export function twinAwaiting(open: LTEscalationRecord[]): LTEscalationRecord | n
   return open.find((r) => typeof r.metadata?.[MACHINE_STATE_FACET] === 'string') ?? null;
 }
 
+const SERVICE = { IN: 'in service', OUT: 'out of service' } as const;
+
 /** Always-visible figures: state, work in hand, commands, condition, and service. */
 export function MachineStrip({ machine, open }: { machine: MachineIndexRow; open: LTEscalationRecord[] }) {
   const watch = openWatch(open);
@@ -51,38 +30,65 @@ export function MachineStrip({ machine, open }: { machine: MachineIndexRow; open
   const condition = conditionOf(machine);
   const { health } = machine;
   const attributes = attributesLine(machine.attributes);
+  const state = machine.state ?? 'no twin';
+  const holding = plate ?? machine.job ?? '—';
+  const inHand = machine.job ? `Order ${machine.job}` : 'Nothing in hand';
+  const queued = health.waiting ? `${plural(health.waiting, 'job')} queued` : 'Queue clear';
+  const replies = health.commands ? 'Waiting on a reply' : 'None open';
+  const watches = plural(health.watches, 'watch', 'watches');
+  const standing = health.heldFor ? `Held: ${health.heldFor}` : condition || 'Online';
+  const people = health.people ? `${plural(health.people, 'escalation')} for a person` : 'Nothing for a person';
+  const address = machine.address ?? machine.machineId;
   return (
     <section aria-label="Machine overview" className="@container">
-      <div className="grid grid-cols-2 @form-cols:grid-cols-3 @table:grid-cols-5 gap-1.5 @dict-pairs:gap-2 @wall:gap-3">
-        <Tile
+      {/* Always one row of five: the treatment shrinks with the container, the row never wraps. */}
+      <div className="grid grid-cols-5 gap-1 @grp-cols:gap-1.5 @dict-pairs:gap-2 @wall:gap-3">
+        <FigureTile
           accent
           label="State"
-          value={machine.state ?? 'no twin'}
+          short="State"
+          tiny="State"
+          value={state}
+          title={`State: ${state}${awaiting ? `, waiting on ${awaiting.role}` : ''}. Holding ${holding}.`}
           lines={[
             watch ? <>Since <DateValue date={watch.created_at} format="relative" className="!text-inherit" /></>
               : awaiting ? `Waiting on ${awaiting.role}` : 'No open watch',
-            plate ?? machine.job ?? '—',
+            holding,
           ]}
         />
-        <Tile
+        <FigureTile
           label="Jobs · waiting"
+          short="Jobs"
+          tiny="Jobs"
           value={`${health.working} · ${health.waiting}`}
-          lines={[machine.job ? `Order ${machine.job}` : 'Nothing in hand', health.waiting ? `${plural(health.waiting, 'job')} queued` : 'Queue clear']}
+          title={`Jobs: ${inHand}. ${queued}.`}
+          lines={[inHand, queued]}
         />
-        <Tile label="Commands" value={health.commands} lines={[health.commands ? 'Waiting on a reply' : 'None open', plural(health.watches, 'watch', 'watches')]} />
-        <Tile
+        <FigureTile
+          label="Commands"
+          short="Commands"
+          tiny="Cmds"
+          value={health.commands}
+          title={`Commands: ${replies}. ${watches}.`}
+          lines={[replies, watches]}
+        />
+        <FigureTile
           warning={health.attention}
           label="Condition"
+          short="Condition"
+          tiny="Cond"
           value={health.holds ? 'held' : condition ? (health.attention ? 'attention' : 'noted') : 'ok'}
-          lines={[
-            health.heldFor ? `Held: ${health.heldFor}` : condition || 'Online',
-            health.people ? plural(health.people, 'escalation') + ' for a person' : 'Nothing for a person',
-          ]}
+          title={`Condition: ${standing}. ${people}.`}
+          lines={[standing, people]}
         />
-        <Tile
+        <FigureTile
           label="Service"
-          value={machine.enabled ? 'in service' : 'out of service'}
-          lines={[machine.address ?? machine.machineId, attributes || 'No attributes']}
+          short="Service"
+          tiny="Svc"
+          value={machine.enabled ? SERVICE.IN : SERVICE.OUT}
+          compactValue={machine.enabled ? 'in' : 'out'}
+          title={`Service: ${machine.enabled ? SERVICE.IN : SERVICE.OUT}. ${address}. ${attributes || 'No attributes'}.`}
+          lines={[address, attributes || 'No attributes']}
         />
       </div>
     </section>

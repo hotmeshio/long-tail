@@ -15,11 +15,13 @@ export interface SegmentedTab<K extends string> {
  * muted neutral that warms on hover. Reused across the product (account kinds,
  * execution sections) so every segmented switch looks and behaves the same.
  */
-export function SegmentedTabs<K extends string>({ tabs, active, onChange, className = '', 'aria-label': ariaLabel }: {
+export function SegmentedTabs<K extends string>({ tabs, active, onChange, className = '', collapse = false, 'aria-label': ariaLabel }: {
   tabs: SegmentedTab<K>[];
   active: K;
   onChange: (key: K) => void;
   className?: string;
+  /** In a container narrower than the table width, tabs with an icon keep the label on the active tab only. */
+  collapse?: boolean;
   'aria-label'?: string;
 }) {
   return (
@@ -30,6 +32,7 @@ export function SegmentedTabs<K extends string>({ tabs, active, onChange, classN
     >
       {tabs.map((tab) => {
         const isActive = tab.key === active;
+        const folds = collapse && !!tab.icon && !isActive;
         return (
           <button
             key={tab.key}
@@ -37,14 +40,15 @@ export function SegmentedTabs<K extends string>({ tabs, active, onChange, classN
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(tab.key)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md transition-colors ${
+            title={folds ? tab.label : undefined}
+            className={`flex items-center gap-1.5 ${collapse ? 'px-2 @table:px-3' : 'px-3'} py-1.5 text-xs rounded-md transition-colors ${
               isActive
                 ? 'bg-accent/10 text-accent font-medium'
                 : 'text-text-tertiary hover:text-text-secondary hover:bg-surface-hover'
             }`}
           >
             {tab.icon}
-            {tab.label}
+            {folds ? <span className="sr-only @table:not-sr-only">{tab.label}</span> : tab.label}
           </button>
         );
       })}

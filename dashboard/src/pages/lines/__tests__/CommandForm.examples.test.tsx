@@ -62,6 +62,16 @@ describe('CommandForm examples', () => {
     expect((screen.getByLabelText(/^Value/) as HTMLInputElement).value).toBe('180');
   });
 
+  it('says what a protocol command does once it is picked', () => {
+    renderForm();
+    expect(screen.queryByTestId('command-about')).not.toBeInTheDocument();
+    const pills = screen.getByRole('group', { name: 'Example commands' });
+    fireEvent.click(within(pills).getByRole('button', { name: 'stop' }));
+    expect(screen.getByTestId('command-about')).toHaveTextContent('Finish the current unit, then take no more. The queue is kept.');
+    fireEvent.click(within(pills).getByRole('button', { name: 'setpoint' }));
+    expect(screen.queryByTestId('command-about')).not.toBeInTheDocument();
+  });
+
   it('shows the same request over HTTP, following the args as they change', () => {
     renderForm();
     fireEvent.click(screen.getByRole('button', { name: 'cancel' }));

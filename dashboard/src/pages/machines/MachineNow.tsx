@@ -20,7 +20,7 @@ function ClauseRows({ clauses }: { clauses: Clause[] }) {
   return (
     <ul className="divide-y divide-surface-border/50">
       {clauses.map((c, i) => (
-        <li key={`${c.code}-${i}`} className="py-1.5 grid grid-cols-1 @dict-inline:grid-cols-[minmax(0,1fr)_auto] gap-x-4 items-baseline">
+        <li key={`${c.code}-${i}`} className="py-2 grid grid-cols-1 @dict-inline:grid-cols-[minmax(0,1fr)_auto] gap-x-4 items-baseline">
           <span className="text-xs text-text-primary first-letter:uppercase">{c.text}</span>
           <code className="text-2xs font-mono text-text-tertiary">{c.code}</code>
           {c.clauses && (
@@ -37,7 +37,7 @@ function ClauseRows({ clauses }: { clauses: Clause[] }) {
 function Part({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <SectionLabel className="mb-1.5">{label}</SectionLabel>
+      <SectionLabel className="mb-2">{label}</SectionLabel>
       {children}
     </div>
   );
@@ -73,13 +73,13 @@ function WatchStory({ watch, machine, onOpen }: { watch: LTEscalationRecord; mac
         </span>
       )}
     >
-      <div className="space-y-5">
+      <div className="space-y-6">
         <div>
           <p className="text-base text-text-primary">
             <span className="font-mono">{machine.machineId}</span> is <span className="font-mono text-accent">{state}</span>
             {plate && <> on plate <span className="font-mono">{plate}</span></>}.
           </p>
-          <p className="text-2xs text-text-tertiary mt-0.5">
+          <p className="text-2xs text-text-tertiary mt-1">
             Watch opened <DateValue date={watch.created_at} format="relative" className="!text-inherit" />
             {watch.workflow_id && <> by <span className="font-mono">{watch.workflow_id}</span></>}
             {serial && <> · serial <span className="font-mono">{serial}</span></>}
@@ -94,7 +94,7 @@ function WatchStory({ watch, machine, onOpen }: { watch: LTEscalationRecord; mac
 
         {(kept.length > 0 || tracked.length > 0 || untracked.length > 0) && (
           <Part label="Keeps while it waits">
-            <ul className="space-y-1 text-xs">
+            <ul className="space-y-1.5 text-xs">
               {kept.map((k) => (
                 <li key={k.name}>
                   <span className="text-text-primary">Each {k.name} event{k.step ? `, every ${k.step}%` : ''}</span>
@@ -176,50 +176,54 @@ function exampleArgs(op: string, machine: MachineIndexRow, schema?: Record<strin
   return {};
 }
 
-function CommandBand({ machine, summary, siteId, fleetId }: { machine: MachineIndexRow; summary: LineSummaryMachine; siteId: string; fleetId: string }) {
+/** The command console: act on the machine by hand, with the same request shown over HTTP. */
+export function CommandSection({ machine, summary, siteId, fleetId }: { machine: MachineIndexRow; summary: LineSummaryMachine; siteId: string; fleetId: string }) {
   const examples: CommandExample[] = (summary.commandOps ?? []).map((op) => ({ op, args: exampleArgs(op, machine, summary.opArgs?.[op]) }));
   const path = `/api/machines/lines/${encodeURIComponent(siteId)}/${encodeURIComponent(fleetId)}/machines/${encodeURIComponent(machine.machineId)}/commands`;
   return (
-    <Band title="Send a command">
-      <p className="text-xs text-text-secondary mb-4">
-        Parks a <code className="font-mono">machine-command</code> escalation on <code className="font-mono">{machine.role}</code>. The fleet&apos;s gateway sends it to{' '}
-        <span className="font-mono">{machine.machineId}</span> and resolves the escalation with the machine&apos;s reply. Pick an example to fill it in.
-      </p>
-      <CommandForm siteId={siteId} lineId={fleetId} machine={summary} examples={examples} requestPath={path} />
-    </Band>
+    <section aria-label="Command" className="animate-page-enter">
+      <Band title="Send a command">
+        <div className="space-y-2 mb-6">
+          <p className="text-sm text-text-primary">
+            Act on <span className="font-mono">{machine.machineId}</span> by hand, as the engineer or technician at the machine.
+          </p>
+          <p className="text-xs text-text-secondary">
+            Each command is signed with your name and kept in History. It parks a <code className="font-mono">machine-command</code> escalation on{' '}
+            <code className="font-mono">{machine.role}</code>; the fleet&apos;s gateway sends it to the machine and resolves the escalation with the machine&apos;s reply.
+          </p>
+        </div>
+        <CommandForm siteId={siteId} lineId={fleetId} machine={summary} examples={examples} requestPath={path} />
+      </Band>
+    </section>
   );
 }
 
-/** What the machine is doing now: its twin's watch and what else is open on it, beside the command console. */
-export function NowSection({ open, machine, summary, canAct, siteId, fleetId, onOpen }: {
+/** What the machine is doing now: its twin's watch beside what else is open on it. */
+export function NowSection({ open, machine, onOpen }: {
   open: LTEscalationRecord[];
   machine: MachineIndexRow;
-  summary: LineSummaryMachine | undefined;
-  canAct: boolean;
-  siteId: string;
-  fleetId: string;
   onOpen: (record: LTEscalationRecord) => void;
 }) {
   const watch = open.find((r) => r.type === MACHINE_ROW_TYPE.WATCH) ?? null;
   const awaiting = watch ? null : twinAwaiting(open);
   const rest = open.filter((r) => r !== watch && r !== awaiting);
-  const console = canAct && summary;
   return (
     <section aria-label={`Now · ${open.length}`} className="@container animate-page-enter">
-      <div className={`grid grid-cols-1 gap-6 items-start ${console ? '@wall:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]' : ''}`}>
-        <div className="space-y-6 min-w-0">
+      <div className="grid grid-cols-1 @wall:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-x-10 gap-y-8 items-start">
+        <div className="min-w-0">
           {watch ? <WatchStory watch={watch} machine={machine} onOpen={onOpen} /> : awaiting ? <TwinAwaiting record={awaiting} machine={machine} onOpen={onOpen} /> : (
             <Band title="The twin is watching">
               <p className="text-xs text-text-tertiary">The twin&apos;s watch appears here while a twin watches {machine.machineId}.</p>
             </Band>
           )}
+        </div>
+        <div className="min-w-0">
           <Band title={`Also open on ${machine.machineId} · ${rest.length}`}>
             {rest.length ? <RecordList records={rest} onOpen={onOpen} label="Open escalations" /> : (
               <p className="text-xs text-text-tertiary">Handoffs, commands and holds on {machine.machineId} appear here while they are open.</p>
             )}
           </Band>
         </div>
-        {console && <div className="min-w-0"><CommandBand machine={machine} summary={summary} siteId={siteId} fleetId={fleetId} /></div>}
       </div>
     </section>
   );

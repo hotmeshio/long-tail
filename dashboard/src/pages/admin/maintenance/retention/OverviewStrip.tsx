@@ -1,67 +1,12 @@
-import type { ReactNode } from 'react';
 import type { RetentionOverviewResponse, RetentionPolicy, RetentionTargetOverview } from '../../../../api/retention';
 import { DateValue } from '../../../../components/common/display/DateValue';
+import { FigureTile } from '../../../../components/common/display/FigureTile';
 import { formatCount, formatCountCompact } from '../../../../lib/format';
 import { TARGET_ORDER, formatBytes, formatBytesCompact, formatInstant, percentOf } from './helpers';
 import { TARGET_SHORT, TARGET_TINY } from './summary';
 
 function sum(target: RetentionTargetOverview, key: 'totalBytes' | 'deadRows') {
   return target.tables.reduce((total, t) => total + t[key], 0);
-}
-
-/**
- * One figure. Wide containers show the label, the value and two short lines;
- * narrower ones keep a short label pill and the value, with the lines in the title.
- * Table figures fill with the theme accent; the session figure stays neutral.
- */
-function Tile({ label, short, tiny, value, compactValue, lines, title, accent = false }: {
-  label: string;
-  short: string;
-  /** Label and value for the tightest containers, below the grp-cols width. */
-  tiny: string;
-  value: ReactNode;
-  compactValue: ReactNode;
-  lines: ReactNode[];
-  title?: string;
-  accent?: boolean;
-}) {
-  const quiet = accent ? 'text-text-inverse/80' : 'text-text-secondary';
-  return (
-    <div
-      title={title}
-      className={`min-w-0 rounded-md px-1 py-1.5 @grp-cols:px-1.5 @dict-pairs:px-2.5 @dict-pairs:py-2 @wall:px-4 @wall:py-3 space-y-0.5 @dict-pairs:space-y-1 ${
-        accent ? 'bg-accent text-text-inverse' : 'border border-surface-border text-text-primary'
-      }`}
-    >
-      <p className={`hidden @wall:block text-2xs font-semibold uppercase tracking-widest truncate ${accent ? 'text-text-inverse/80' : 'text-text-tertiary'}`}>
-        {label}
-      </p>
-      <span
-        aria-hidden
-        className={`@wall:hidden inline-block max-w-full truncate align-top rounded-full px-1 @dict-pairs:px-1.5 py-px text-2xs font-medium ${
-          accent ? 'bg-text-inverse/20' : 'bg-surface-sunken text-text-secondary'
-        }`}
-      >
-        {tiny === short ? short : (
-          <>
-            <span className="hidden @grp-cols:inline">{short}</span>
-            <span className="@grp-cols:hidden">{tiny}</span>
-          </>
-        )}
-      </span>
-      <p className="text-xs @grp-cols:text-sm @table:text-base @wall:text-2xl font-light tabular-nums truncate">
-        {value === compactValue ? value : (
-          <>
-            <span className="hidden @grp-cols:inline">{value}</span>
-            <span className="@grp-cols:hidden">{compactValue}</span>
-          </>
-        )}
-      </p>
-      {lines.map((line, i) => (
-        <p key={i} className={`hidden @wall:block text-xs tabular-nums truncate ${quiet}`}>{line}</p>
-      ))}
-    </div>
-  );
 }
 
 /** The target whose table holds every app's rows. */
@@ -74,7 +19,7 @@ function TargetTile({ target, label }: { target: RetentionTargetOverview; label:
     ? `${formatCountCompact(main?.liveRows ?? 0)} rows · ${formatCountCompact(attributes.liveRows)} attributes`
     : `${formatCountCompact(main?.liveRows ?? 0)} rows`;
   return (
-    <Tile
+    <FigureTile
       accent
       label={label}
       short={TARGET_SHORT[target.target]}
@@ -121,7 +66,7 @@ export function OverviewStrip({ data, policy, onOpenActive }: {
         {targets.map((t) => (
           <TargetTile key={t.target} target={t} label={policy.targets.find((p) => p.target === t.target)?.label ?? t.target} />
         ))}
-        <Tile
+        <FigureTile
           label="Session"
           short="Session"
           tiny="Sess"
