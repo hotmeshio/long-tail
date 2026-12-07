@@ -5,6 +5,7 @@ import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harne
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import type { LineDef } from '../../../lib/machines/line';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -51,7 +52,7 @@ describe('pacing: a machine with a queue depth', () => {
   it('a gateway that takes the line keeps pacing: rows already sent count, waiting rows still wait', async () => {
     rig = await startRig({ autoArriveAtEntry: false }, {}, lineWithDepth(1));
     const [first, second] = ['U1', 'U2'].map((u) => rig.park(u, null, 'press-01'));
-    await until(() => rig.lt.rows.get(first.id)!.assigned_to === 'press-01', 1_000);
+    await until(() => rig.lt.rows.get(first.id)!.assigned_to === FLEET, 1_000);
     await rig.gateway.stop();
     rig.gateway = await rig.startGateway();
     await sleep(100);

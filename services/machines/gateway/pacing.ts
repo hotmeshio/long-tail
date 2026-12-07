@@ -12,7 +12,7 @@
 import { HANDOFF_ERROR, dispatchCommandId } from '../contracts';
 import { isoTs } from '../../../lib/machines/protocol';
 import { machineById, type LineDef } from '../../../lib/machines/line';
-import { CONTROLLER, type Action } from './actions';
+import type { Action } from './actions';
 import { dispatchJobs } from './jobs';
 import { isReady, spendReady } from './ready';
 import { DISPATCH_STATE, type DispatchState, type GatewayState, type HandoffRow } from './state';
@@ -123,7 +123,7 @@ export function refuseUnfit(state: GatewayState, line: LineDef, row: HandoffRow)
   if (!other) return [];
   row.dispatch = DISPATCH_STATE.REFUSED;
   const errorCode = software ? HANDOFF_ERROR.SOFTWARE_UNSUPPORTED : HANDOFF_ERROR.DISPATCH_REFUSED;
-  return [{ kind: 'resolve', as: CONTROLLER, rowId: row.id, payload: { received: false, errorCode, detail: other } }];
+  return [{ kind: 'resolve', rowId: row.id, payload: { received: false, errorCode, detail: other } }];
 }
 
 /** Send a handoff to its machine now, or refuse it for the machine's software or a missing artifact. */

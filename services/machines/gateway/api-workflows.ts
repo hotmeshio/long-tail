@@ -1,6 +1,6 @@
 /**
  * LineWorkflows backed by the workflow invocation service in process, run as
- * the line's controller. The codec that names the workflow is code-owned
+ * the fleet's account. The codec that names the workflow is code-owned
  * configuration, so the start takes the service path cron uses, not the
  * per-caller invoke gate.
  */
@@ -11,11 +11,11 @@ import { START_OUTCOME, WorkflowStartRefused, type LineWorkflows, type StartOutc
 const CLIENT_ERROR = 500;
 
 export class ApiLineWorkflows implements LineWorkflows {
-  constructor(private readonly controllerId: () => string) {}
+  constructor(private readonly userId: string) {}
 
   async start(type: string, workflowId: string, data: Record<string, unknown>): Promise<StartOutcome> {
     try {
-      await invokeWorkflow({ workflowType: type, data, options: { workflowId }, auth: { userId: this.controllerId() } });
+      await invokeWorkflow({ workflowType: type, data, options: { workflowId }, auth: { userId: this.userId } });
       return START_OUTCOME.STARTED;
     } catch (err) {
       if (String((err as Error)?.message).includes('Duplicate job')) return START_OUTCOME.ALREADY;

@@ -9,7 +9,7 @@ import { DECISION, LINE_ROLE, ROW_TYPE, alarmSignalKey } from '../contracts';
 import { ALARM_IDS, LEVEL, STOPPING_LEVELS, type Envelope, type ParsedTopic } from '../../../lib/machines/protocol';
 import { DISPOSITION } from '../../../lib/machines/transport';
 import { ESCALATION_ENVELOPE_KEYS, type EscalationLookupRef } from '../../../types/escalation';
-import { CONTROLLER, type Action, type Plan } from './actions';
+import type { Action, Plan } from './actions';
 import { notePause, noteResume } from './lifecycle';
 import type { AlarmTrack, GatewayState } from './state';
 
@@ -31,7 +31,7 @@ export function planAlarm(state: GatewayState, parsed: ParsedTopic, alarmId: str
     const resumed = track ? noteResume(state, track, b) : [];
     if (!track?.rowId || !track.open) return ack(resumed);
     return ack([...resumed, {
-      kind: 'resolve', as: CONTROLLER, rowId: track.rowId,
+      kind: 'resolve', rowId: track.rowId,
       payload: { decision: DECISION.CLEARED, clearedBy: b.clearedBy ?? null, note: `cleared at ${m}${b.clearedBy ? ` by ${b.clearedBy}` : ''}` },
     }]);
   }
@@ -41,7 +41,7 @@ export function planAlarm(state: GatewayState, parsed: ParsedTopic, alarmId: str
   const known = state.alarms.get(key);
   if (known && sameRaise(state, known, b.raisedAt)) return ack();
   const superseded: Action[] = known?.rowId && known.open
-    ? [{ kind: 'resolve', as: CONTROLLER, rowId: known.rowId, payload: { decision: DECISION.CLEARED, note: `${m} raised ${alarmId} again; this one ended` } }]
+    ? [{ kind: 'resolve', rowId: known.rowId, payload: { decision: DECISION.CLEARED, note: `${m} raised ${alarmId} again; this one ended` } }]
     : [];
   const track: AlarmTrack = { machineId: m, alarmId, raisedAt: b.raisedAt, level: b.level, open: true };
   state.alarms.set(key, track);
@@ -80,7 +80,7 @@ export function alarmsNoLongerListed(state: GatewayState, m: string, listed: unk
     state.alarms.delete(key);
     actions.push(...noteResume(state, track, {}));
     if (track.open && track.rowId) {
-      actions.push({ kind: 'resolve', as: CONTROLLER, rowId: track.rowId, payload: { decision: DECISION.CLEARED, note: `cleared at ${m}; its snapshot no longer lists it` } });
+      actions.push({ kind: 'resolve', rowId: track.rowId, payload: { decision: DECISION.CLEARED, note: `cleared at ${m}; its snapshot no longer lists it` } });
     }
   }
   return actions;

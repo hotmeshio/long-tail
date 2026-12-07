@@ -28,6 +28,14 @@ export function machineRoleConfigs(line: LineDef): LTRoleConfig[] {
   return [
     ...chain,
     {
+      role: operatorRole(line),
+      title: 'Line operator',
+      description: 'Failed handoffs, stopping alarms, and machines that went dark or quiet.',
+      form_schema: OPERATOR_FORM_SCHEMA,
+      enforce_schema: true,
+      ...BOARD,
+    },
+    {
       role: exitRole(line),
       title: 'Line exit',
       description: 'Finished units leaving the line; a person confirms they are in hand.',
@@ -35,14 +43,6 @@ export function machineRoleConfigs(line: LineDef): LTRoleConfig[] {
       upstream_roles: [operatorRole(line)],
       form_schema: HANDOFF_FORM_SCHEMA,
       enforce_schema: false,
-      ...BOARD,
-    },
-    {
-      role: operatorRole(line),
-      title: 'Line operator',
-      description: 'Failed handoffs, stopping alarms, and machines that went dark or quiet.',
-      form_schema: OPERATOR_FORM_SCHEMA,
-      enforce_schema: true,
       ...BOARD,
     },
     {

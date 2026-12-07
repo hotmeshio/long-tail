@@ -42,7 +42,7 @@ export function progressStepOf(percent: unknown, step: number): number | null {
 function note(row: HandoffRow, m: string, itemKey: string, payload: Record<string, any>, metadata?: Record<string, any>): Action[] {
   if (row.capped || row.noted?.includes(itemKey)) return [];
   row.noted = [...(row.noted ?? []), itemKey];
-  return [{ kind: 'accumulate', as: m, rowId: row.id, itemKey, payload, ...(metadata ? { metadata } : {}) }];
+  return [{ kind: 'accumulate', rowId: row.id, itemKey, payload, ...(metadata ? { metadata } : {}) }];
 }
 
 /** A started or progress event, noted on the row that holds the job. */

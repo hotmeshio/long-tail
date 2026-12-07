@@ -14,7 +14,7 @@ import { commandTarget } from '../../services/machines/commands';
 import type { WatchSpec } from '../../services/machines/watch';
 import { MachineGateway } from '../../services/machines/gateway/gateway';
 import { silentLog } from '../../services/machines/gateway/log';
-import { ensureLineBots } from '../../services/machines/identities';
+import { ensureFleetAccount } from '../../services/machines/identities';
 import { CallbackEventAdapter } from '../../lib/events/callback';
 import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 import { LEVEL, lineFilter } from '../../lib/machines/protocol';
@@ -42,13 +42,13 @@ describe('watch a machine (workflow + gateway + mock line)', () => {
   let client: InstanceType<typeof Client>;
   let line: Harness;
   let gateway: MachineGateway;
-  const users = new Map<string, string>();
+  let fleetUserId: string;
 
   beforeAll(async () => {
     await connectTelemetry();
     await Connection.connect({ class: Postgres, options: postgres_options });
     await migrate();
-    for (const [actor, id] of await ensureLineBots(LINE)) users.set(actor, id);
+    fleetUserId = await ensureFleetAccount(LINE);
 
     line = await startHarness({ msPerSec: 2 }, LINE, REAL_ORCHESTRATOR_BROKER);
     const callbacks = new CallbackEventAdapter();
@@ -63,7 +63,7 @@ describe('watch a machine (workflow + gateway + mock line)', () => {
 
     gateway = new MachineGateway({
       bus: new MemoryMachineBus(line.broker, lineFilter(ROOT, LINE.siteId, LINE.lineId)),
-      feed, lt: new ApiLineEscalations((as) => users.get(as)!), line: LINE, log: silentLog,
+      feed, lt: new ApiLineEscalations(fleetUserId), line: LINE, log: silentLog,
       settings: { topicRoot: ROOT, replyTimeoutMs: 2_000, dispatchAttempts: 2, offlineDebounceMs: 60_000, dispatchTtlMs: 600_000, quietMs: 0 },
     });
     await gateway.start();
@@ -74,7 +74,7 @@ describe('watch a machine (workflow + gateway + mock line)', () => {
     await line?.stop();
     const { getPool } = await import('../../lib/db');
     await getPool().query(`DELETE FROM lt_escalations WHERE metadata->>'lineId' = $1`, [LINE.lineId]);
-    for (const id of users.values()) await userService.deleteUser(id);
+    for (const id of [fleetUserId]) await userService.deleteUser(id);
     eventRegistry.clear();
     await sleepFor(500);
     await Durable.shutdown();
@@ -106,7 +106,7 @@ describe('watch a machine (workflow + gateway + mock line)', () => {
     const data = await watch.result();
     expect(data).toEqual({ machineId: 'press-01', trigger: 'resolve', matched: 'on:finished', aggregate: { percent: 90 }, items: ['seed', 'started', 'pct:50'] });
     const row = await escalationService.getEscalationBySignalKey(watchSignalKey(watch.requestKey));
-    expect(row).toMatchObject({ type: 'machine-watch', role: 'line-bond', status: 'resolved', assigned_to: users.get('press-01') });
+    expect(row).toMatchObject({ type: 'machine-watch', role: 'line-bond', status: 'resolved', assigned_to: fleetUserId });
   }, 60_000);
 
   it('wakes at once on an alarm already raised', async () => {

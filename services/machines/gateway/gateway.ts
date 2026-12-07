@@ -8,7 +8,7 @@
 
 import { standardRows, type HandoffRowAdapter } from '../rows';
 import { DECISION, ROW_TYPE, rowFleetId } from '../contracts';
-import { CONTROLLER, type Action } from './actions';
+import type { Action } from './actions';
 import { alarmsClearedMeanwhile, arrivalsOnRows, notesOnRows, restoreAddresses, restoreLineRows, restoreRequests, restoreSentJobs } from './reconcile';
 import { MemoryAddressBook, type AddressBook } from './address-book';
 import { admitSender, holdArrival, holdViolation, isArrival, isUnreadableArrival, type AdmissionContext, type Applied } from './admission';
@@ -289,7 +289,7 @@ export class MachineGateway {
     if (!this.state.retainedAlarms) return;
     for (const gone of alarmsClearedMeanwhile(this.state, active)) {
       this.state.alarms.delete(gone.key);
-      await this.executor.apply([{ kind: 'resolve', as: CONTROLLER, rowId: gone.rowId, payload: { decision: DECISION.CLEARED, note: `cleared at ${gone.machineId} while the gateway was away` } }]);
+      await this.executor.apply([{ kind: 'resolve', rowId: gone.rowId, payload: { decision: DECISION.CLEARED, note: `cleared at ${gone.machineId} while the gateway was away` } }]);
     }
   }
 

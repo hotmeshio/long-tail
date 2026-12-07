@@ -108,7 +108,7 @@ A workflow parks an escalation on the machine's role. The gateway serves it by i
 | [`handoff`](#send-a-job) | Job events for the units | Every unit has arrived | Send the job; record each step; resolve with the receipt |
 | [`machine-hold`](#hold-a-machine) | None | Someone resolves it | Send the machine no work while it is open |
 
-Access follows the role. Parking an escalation on a machine's role takes write access to that role, or a workflow that parks it. The gateway acts as the machine: each machine is a bot account on its role, so `claimed_by` and `resolved_by` name the machine that did the work.
+Access follows the role. Parking an escalation on a machine's role takes write access to that role, or a workflow that parks it. The gateway acts as the fleet: one bot account per fleet holds every role the fleet works under, so `assigned_to` and `resolved_by` name the fleet's account. The machine is named on the escalation itself, in metadata (`machineId`, or `toMachine` and `fromMachine` on a handoff) and in the resolver's payload.
 
 ### Watch a machine
 
@@ -150,10 +150,10 @@ Every event carries its message's fields plus `kind`, `at` and `machineId`. Alar
 
 How a watch runs:
 
-- **It starts from what the gateway knows.** The gateway claims the watch as the machine and adds a first item, `seed`: whether the machine is online, its open alarms, whether it is ready, and its last job event. Aggregates that read a state (`latest`, `first`, `max`, `min`) start from the last job event; counts and sums start at nothing. An `is` condition that already holds ends the watch at once.
+- **It starts from what the gateway knows.** The gateway claims the watch and adds a first item, `seed`: whether the machine is online, its open alarms, whether it is ready, and its last job event. Aggregates that read a state (`latest`, `first`, `max`, `min`) start from the last job event; counts and sums start at nothing. An `is` condition that already holds ends the watch at once.
 - **`on` waits for news; `is` reads the present.** `on` holds only for an event heard after the watch opened, so a watch parked right after a job is sent never matches the previous job's `finished`. `is` holds whenever the state is true, including the moment the watch opens.
 - **Running values are stored with each item.** They are written to the escalation's `metadata.aggregate` in the same statement as each item, and returned when it resolves.
-- **It resolves as the machine** with `{ machineId, matched, aggregate }`. `matched` names what held: `on:finished`, `is:alarm=raised`, `aggregate:stops>=1`, `after:6h`, or `max`.
+- **It resolves** with `{ machineId, matched, aggregate }`. `matched` names what held: `on:finished`, `is:alarm=raised`, `aggregate:stops>=1`, `after:6h`, or `max`.
 - **It survives a restart.** A new leader reads open watches back with their items and running values, so `max` keeps counting and nothing is seeded twice. `after` counts from when the watch was parked. A `latest`, `max` or `min` picks up again from the next event. A `count` or `sum` is exact when its events are also kept as items.
 - **It stays open as long as it needs to.** A watch may outlast the gateway's claim on it, as an idle printer's day-long watch does; the gateway claims it again when it next acts. A watch ends at its `until`, its `max`, the workflow's `timeout`, or when a person cancels it, and then the workflow's wait returns `null`.
 - **A watch the fleet cannot serve ends at once,** with `{ matched: 'refused', refused: true, reason }`: a field the machines' events do not carry, a reducer nobody registered, a machine not in the fleet, or a role other than the machine's. `machineWatch()` throws on a malformed watch before anything is parked.
@@ -185,7 +185,7 @@ const reply = await conditional<Machines.CommandResolution>(`changeover-${orderI
 // { accepted: true, machineId: 'press-01', op: 'changeover', status: 'accepted', reason: 'changing over to RCP-BOND-B v1' }
 ```
 
-The gateway sends the command and resolves the escalation with the reply, as the machine that gave it:
+The gateway sends the command and resolves the escalation with the reply, which names the machine that gave it:
 
 | `status` | Meaning |
 |---|---|
@@ -441,7 +441,7 @@ interface WireEvent {
 | `GET /api/machines/lines?q=&site=&attention=&sort=&limit=&offset=` | The fleet index: each fleet with its machines and health |
 | `GET /api/machines/lines/:siteId/:fleetId` | The fleet as its leading replica sees it: each machine's presence, software, held units, open escalations and alarms |
 | `PUT /api/machines/lines/:siteId/:fleetId` `{ definition, version? }` | Writes the fleet's stored definition (administrators); the Fleets page's edit panel |
-| `DELETE /api/machines/lines/:siteId/:fleetId` | Removes the fleet from the registry (administrators). Its roles and bot accounts stay |
+| `DELETE /api/machines/lines/:siteId/:fleetId` | Removes the fleet from the registry, with its learned addresses (administrators). Its roles and its account stay |
 | `GET /api/machines/lines/:siteId/:fleetId/wire?limit=&machine=&direction=&kind=&since=` | The fleet's last wire events from its leader, newest first (`MACHINE_WIRE_WINDOW`, 500 by default) |
 | `POST /api/machines/lines/:siteId/:fleetId/inspect` `{ topic, payload, retained? }` | A dry run on the leader: what the codec reads and what the gateway would do. Nothing is applied |
 
@@ -458,8 +458,8 @@ The built-in `long-tail-machines` MCP server offers the same to agents: `list_ma
 - **Machines** connect over MQTT 3.1.1 or 5, each with its own certificate; the common name (`{site}-{fleet}-{address}`) is its username. The broker's access list lets it publish only its own topics and read only its own commands.
 - **Streams:** the bridge carries the fleet's topics one way into NATS JetStream, into `LINE_EVENTS` (30 days) and `LINE_TELEMETRY` (3 days), held in Long Tail's messaging server. The gateway reads events through a durable consumer, `<controller>-events`, and may not delete or purge a stream. Fleets on different protocols at one site share the two streams.
 - **Commands** leave the gateway at QoS 1 on a persistent session, so they wait at the broker for a machine that is away.
-- **Bot accounts:** each machine is a bot account on its role, and the fleet's controller account holds every machine role and the operator role. Bot accounts have no password, under names the fleet derives; a fleet will not start while a person's account holds one of those names.
-- **The escalation decides:** an escalation event only tells the gateway which escalation to read. It reads the stored escalation and acts on its role, status and metadata. An escalation on a role the controller does not hold does nothing.
+- **The fleet's account:** one bot account per fleet, named `line-controller-{site}-{fleet}`, holds every machine role, the receiver roles and the operator role. Adding, moving or retiring a machine leaves the account as it is; a fleet of three hundred machines has one. `Machines.controllerName(siteId, fleetId)` returns its name, for a broker or workflow that assigns work to the fleet. The account has no password, and a fleet starts once that name is free of any person's account.
+- **The escalation decides:** an escalation event only tells the gateway which escalation to read. It reads the stored escalation and acts on its role, status and metadata. An escalation acts only on a role the fleet's account holds.
 - **Rendering:** `Machines.renderSiteConf`, `renderMosquittoConf` and `renderMosquittoAcl(fleets, codecOf)` write the broker and NATS configuration for every fleet at a site, with each fleet's topics, bridge identity and access list taken from its own codec.
 
 ### Learned addresses
@@ -468,7 +468,7 @@ A fleet with `addressing: 'learned'` names its stations and lets each machine sa
 
 - Every message carries the machine's address (its topic level, tied to its certificate) and the station it claims. A station with no address yet is bound to the first address that claims it, and its waiting work goes out.
 - A claim on a station bound to another address, or by an address bound to another station, parks a `machine-registration` escalation on the operator role. The claimant's messages have no effect until a person approves it.
-- Each binding is kept on the station's bot account as the user property `machineAddress`, and read back on taking the fleet.
+- Each binding is kept on the fleet's record in the registry, written in one statement so an address holds one station at a time, and read back on taking the fleet.
 - The broker's access list writes pattern rules on the username, so each certificate's common name must be its address.
 
 ### Configuration

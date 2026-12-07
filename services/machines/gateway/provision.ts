@@ -1,38 +1,30 @@
 /**
- * Identities. Each machine acts in Long Tail as its own bot account, so the
- * rows it claims and resolves name the machine beside the people who worked
- * the unit; the gateway's own bot (the controller) raises operator rows. At
- * boot the gateway logs in, makes sure every bot exists with its roles, and
- * mints a fresh session key per bot, revoking the previous one.
+ * Identity. A fleet acts in Long Tail as one bot account holding every role
+ * its machines and its gateway work under; each escalation names the machine
+ * it concerns. At boot the gateway logs in, makes sure the account exists
+ * with its roles, and mints a fresh session key, revoking the previous one.
  */
 
-import { clientIdOf } from '../../../lib/machines/protocol';
-import { controllerId, identOf, operatorRole, receiverRoles, stationRoles, type LineDef } from '../../../lib/machines/line';
-import { CONTROLLER, type Actor } from './actions';
+import { controllerId, operatorRole, receiverRoles, stationRoles, type LineDef } from '../../../lib/machines/line';
 import type { LtHttp } from './lt-http';
 
 export const SESSION_KEY_NAME = 'machine-gateway-session';
 
-export interface Identity {
-  actor: Actor;
-  botName: string;
+export interface FleetAccount {
+  name: string;
+  displayName: string;
+  description: string;
   roles: string[];
 }
 
-/** The bots a line needs: one per machine, plus the controller. */
-export function lineIdentities(line: LineDef): Identity[] {
-  const stations = stationRoles(line);
-  const machines = line.machines.map((m) => ({
-    actor: m.machineId,
-    botName: `machine-${clientIdOf(identOf(line, m.machineId))}`,
-    roles: [...stations, ...receiverRoles(line)],
-  }));
-  const controller = {
-    actor: CONTROLLER,
-    botName: controllerId(line),
-    roles: [...stations, ...receiverRoles(line), operatorRole(line)],
+/** The account a fleet acts as. */
+export function fleetAccount(line: LineDef): FleetAccount {
+  return {
+    name: controllerId(line),
+    displayName: `Fleet ${line.siteId}/${line.lineId}`,
+    description: `Machine fleet ${line.siteId}/${line.lineId}: acts for its machines and raises operator escalations`,
+    roles: [...new Set([...stationRoles(line), ...receiverRoles(line), operatorRole(line)])],
   };
-  return [controller, ...machines];
 }
 
 /** A builder token: LT_GATEWAY_TOKEN when set, otherwise a username/password login. */
@@ -45,24 +37,24 @@ export async function adminToken(http: LtHttp, env: Record<string, string | unde
   return token;
 }
 
-async function ensureBot(http: LtHttp, admin: string, identity: Identity): Promise<string> {
+async function ensureBot(http: LtHttp, admin: string, account: FleetAccount): Promise<string> {
   const page = await http.request<{ bots: { id: string; external_id: string }[] }>(
-    'GET', `/bot-accounts?search=${encodeURIComponent(identity.botName)}&limit=50`, admin,
+    'GET', `/bot-accounts?search=${encodeURIComponent(account.name)}&limit=50`, admin,
   );
-  const found = page.bots.find((b) => b.external_id === identity.botName);
+  const found = page.bots.find((b) => b.external_id === account.name);
   if (found) {
     const { roles } = await http.request<{ roles: { role: string }[] }>('GET', `/bot-accounts/${found.id}/roles`, admin);
     const held = new Set(roles.map((r) => r.role));
-    for (const role of identity.roles.filter((r) => !held.has(r))) {
+    for (const role of account.roles.filter((r) => !held.has(r))) {
       await http.request('POST', `/bot-accounts/${found.id}/roles`, admin, { role, type: 'member' });
     }
     return found.id;
   }
   const bot = await http.request<{ id: string }>('POST', '/bot-accounts', admin, {
-    name: identity.botName,
-    display_name: identity.actor === CONTROLLER ? 'Line controller' : identity.actor,
-    description: identity.actor === CONTROLLER ? 'Machine gateway: raises line-operator rows' : `Machine ${identity.actor} on the line`,
-    roles: identity.roles.map((role) => ({ role, type: 'member' })),
+    name: account.name,
+    display_name: account.displayName,
+    description: account.description,
+    roles: account.roles.map((role) => ({ role, type: 'member' })),
   });
   return bot.id;
 }
@@ -76,12 +68,7 @@ async function mintSessionKey(http: LtHttp, admin: string, botId: string): Promi
   return rawKey;
 }
 
-/** Ensure every bot and mint its session key; returns actor → bearer token. */
-export async function provisionIdentities(http: LtHttp, admin: string, line: LineDef): Promise<Map<Actor, string>> {
-  const tokens = new Map<Actor, string>();
-  for (const identity of lineIdentities(line)) {
-    const botId = await ensureBot(http, admin, identity);
-    tokens.set(identity.actor, await mintSessionKey(http, admin, botId));
-  }
-  return tokens;
+/** Ensure the fleet's account and mint its session key; returns the bearer token. */
+export async function provisionFleetAccount(http: LtHttp, admin: string, line: LineDef): Promise<string> {
+  return mintSessionKey(http, admin, await ensureBot(http, admin, fleetAccount(line)));
 }

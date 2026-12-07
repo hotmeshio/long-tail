@@ -18,7 +18,7 @@ import { DECISION, HANDOFF_ERROR, ROW_TYPE, signalKeys } from '../../services/ma
 import { MachineGateway } from '../../services/machines/gateway/gateway';
 import { ApiLineEscalations } from '../../services/machines/gateway/api-escalations';
 import { silentLog } from '../../services/machines/gateway/log';
-import { ensureLineBots } from '../../services/machines/identities';
+import { ensureFleetAccount } from '../../services/machines/identities';
 import { exitRole, operatorRole } from '../../lib/machines/line';
 import { fleetLine } from '../../lib/machines/line-roles';
 import { lineFilter } from '../../lib/machines/protocol';
@@ -46,7 +46,7 @@ describe('a Bambu print through the unit route (workflow + gateway + simulated p
   let gateway: MachineGateway;
   let printer: SimPrinter;
   let lt: ApiLineEscalations;
-  const users = new Map<string, string>();
+  let fleetUserId: string;
   let personId: string;
 
   async function rowBySignal(signalKey: string, ms = 20_000): Promise<LTEscalationRecord> {
@@ -78,7 +78,7 @@ describe('a Bambu print through the unit route (workflow + gateway + simulated p
     await Connection.connect({ class: Postgres, options: postgres_options });
     await migrate();
 
-    for (const [actor, id] of await ensureLineBots(LINE)) users.set(actor, id);
+    fleetUserId = await ensureFleetAccount(LINE);
     const person = await userService.createUser({
       external_id: `print-person-${Date.now()}`,
       roles: [BAMBU_ROLES.UNLOAD, BAMBU_ROLES.SERVICING].map((role) => ({ role, type: 'member' as const })),
@@ -97,7 +97,7 @@ describe('a Bambu print through the unit route (workflow + gateway + simulated p
     await worker.run();
     client = new Client({ connection, events: systemEventsConfig } as any);
 
-    lt = new ApiLineEscalations((as) => users.get(as)!);
+    lt = new ApiLineEscalations(fleetUserId);
     gateway = new MachineGateway({
       bus: new MemoryMachineBus(broker, lineFilter(ROOT, LINE.siteId, LINE.lineId)),
       feed: new CallbackEscalationFeed(callbacks, 50), lt, line: LINE, codec: bambuCodec({ root: ROOT, fleet: FLEET }), log: silentLog,
@@ -111,7 +111,7 @@ describe('a Bambu print through the unit route (workflow + gateway + simulated p
     await gateway?.stop();
     const { getPool } = await import('../../lib/db');
     await getPool().query(`DELETE FROM lt_escalations WHERE metadata->>'lineId' = $1`, [LINE.lineId]);
-    for (const id of [...users.values(), personId]) if (id) await userService.deleteUser(id);
+    for (const id of [fleetUserId, personId]) if (id) await userService.deleteUser(id);
     eventRegistry.clear();
     await sleepFor(500);
     await Durable.shutdown();
@@ -133,7 +133,7 @@ describe('a Bambu print through the unit route (workflow + gateway + simulated p
     const handle = await start(routeKey);
     const print = await rowBySignal(signalKeys.handoff(routeKey, 0, 1));
     const done = await eventually(async () => ((await row(print.id)).status === 'resolved' ? row(print.id) : null));
-    expect(done.assigned_to).toBe(users.get(STATION));
+    expect(done.assigned_to).toBe(fleetUserId);
     const payload = typeof done.resolver_payload === 'string' ? JSON.parse(done.resolver_payload) : done.resolver_payload;
     expect(payload).toMatchObject({ received: true, receiver: STATION });
     const keys = await itemKeysOf(print.id);

@@ -42,16 +42,16 @@ async function applyLineRoles(line: LineDef): Promise<void> {
 export async function declareLine(surface: LineSurface, def: LineDef, expectedVersion?: number): Promise<LineRecord> {
   const record = await declareApiLine(def, expectedVersion);
   await applyLineRoles(record.definition);
-  await surface.declare(record.definition);
+  await followInTurn(surface, record.siteId, record.lineId);
   await publishMachineLineEvent({ siteId: record.siteId, lineId: record.lineId, source: record.source, version: record.version, action: LINE_ACTION.DECLARED });
   return record;
 }
 
-/** Retire a line on this replica and in the registry, then tell the others. Roles and bot accounts stay. */
+/** Retire a line on this replica and in the registry, then tell the others. Roles and the fleet account stay. */
 export async function retireLine(surface: LineSurface, siteId: string, lineId: string): Promise<LineRecord | null> {
   const record = await deleteLine(siteId, lineId);
   if (!record) return null;
-  await surface.retire(siteId, lineId);
+  await followInTurn(surface, siteId, lineId);
   await publishMachineLineEvent({ siteId, lineId, source: record.source, version: record.version, action: LINE_ACTION.RETIRED });
   return record;
 }
@@ -76,10 +76,23 @@ export function watchLineRegistry(surface: LineSurface, callbacks: CallbackEvent
     const data = (event.data ?? {}) as { siteId?: unknown; lineId?: unknown };
     if (!isTopicLevel(data.siteId) || !isTopicLevel(data.lineId)) return;
     const { siteId, lineId } = data;
-    void follow(surface, siteId, lineId).catch((err) => {
+    void followInTurn(surface, siteId, lineId).catch((err) => {
       loggerRegistry.warn(`${LOG} following ${siteId}/${lineId} failed: ${err instanceof Error ? err.message : String(err)}`);
     });
   });
+}
+
+const turns = new Map<string, Promise<void>>();
+
+/** One change to a line at a time on this replica, each reading the registry as it stands. */
+function followInTurn(surface: LineSurface, siteId: string, lineId: string): Promise<void> {
+  const key = `${siteId}/${lineId}`;
+  const turn = (turns.get(key) ?? Promise.resolve()).then(() => follow(surface, siteId, lineId));
+  const settled: Promise<void> = turn.catch(() => undefined).then(() => {
+    if (turns.get(key) === settled) turns.delete(key);
+  });
+  turns.set(key, settled);
+  return turn;
 }
 
 async function follow(surface: LineSurface, siteId: string, lineId: string): Promise<void> {

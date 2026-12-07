@@ -13,7 +13,7 @@ import { machineCommand, commandSignalKey } from '../../examples/workflows/machi
 import { commandTarget } from '../../services/machines/commands';
 import { MachineGateway } from '../../services/machines/gateway/gateway';
 import { silentLog } from '../../services/machines/gateway/log';
-import { ensureLineBots } from '../../services/machines/identities';
+import { ensureFleetAccount } from '../../services/machines/identities';
 import { CallbackEventAdapter } from '../../lib/events/callback';
 import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 import { MODE, lineFilter } from '../../lib/machines/protocol';
@@ -27,19 +27,19 @@ const LINE = { ...structuredClone(DEMO_FLEET), lineId: `line-${Date.now().toStri
 
 // A workflow step asks a machine for a command through the real orchestrator:
 // it parks a machine-command row; the gateway sends the command over the mock
-// line and resolves the row as the machine with its reply.
+// line and resolves the row with the machine's reply.
 
 describe('machine command (workflow + gateway + mock line)', () => {
   let client: InstanceType<typeof Client>;
   let line: Harness;
   let gateway: MachineGateway;
-  const users = new Map<string, string>();
+  let fleetUserId: string;
 
   beforeAll(async () => {
     await connectTelemetry();
     await Connection.connect({ class: Postgres, options: postgres_options });
     await migrate();
-    for (const [actor, id] of await ensureLineBots(LINE)) users.set(actor, id);
+    fleetUserId = await ensureFleetAccount(LINE);
 
     line = await startHarness({ msPerSec: 2 }, LINE, REAL_ORCHESTRATOR_BROKER);
     const callbacks = new CallbackEventAdapter();
@@ -54,7 +54,7 @@ describe('machine command (workflow + gateway + mock line)', () => {
 
     gateway = new MachineGateway({
       bus: new MemoryMachineBus(line.broker, lineFilter(ROOT, LINE.siteId, LINE.lineId)),
-      feed, lt: new ApiLineEscalations((as) => users.get(as)!), line: LINE, log: silentLog,
+      feed, lt: new ApiLineEscalations(fleetUserId), line: LINE, log: silentLog,
       settings: { topicRoot: ROOT, replyTimeoutMs: 2_000, dispatchAttempts: 2, offlineDebounceMs: 60_000, dispatchTtlMs: 600_000, quietMs: 0 },
     });
     await gateway.start();
@@ -65,7 +65,7 @@ describe('machine command (workflow + gateway + mock line)', () => {
     await line?.stop();
     const { getPool } = await import('../../lib/db');
     await getPool().query(`DELETE FROM lt_escalations WHERE metadata->>'lineId' = $1`, [LINE.lineId]);
-    for (const id of users.values()) await userService.deleteUser(id);
+    for (const id of [fleetUserId]) await userService.deleteUser(id);
     eventRegistry.clear();
     await sleepFor(500);
     await Durable.shutdown();
@@ -88,7 +88,7 @@ describe('machine command (workflow + gateway + mock line)', () => {
     expect(line.line.machine('press-01').enabled).toBe(false);
     const row = await escalationService.getEscalationBySignalKey(commandSignalKey(paused.requestKey));
     expect(row).toMatchObject({ type: 'machine-command', subtype: 'pause', role: 'line-bond', status: 'resolved' });
-    expect((row!.metadata as any).resolved_by).toBe(users.get('press-01'));
+    expect((row!.metadata as any).resolved_by).toBe(fleetUserId);
     expect((await run('resume')).data).toMatchObject({ accepted: true, op: 'resume' });
     expect(line.line.machine('press-01').enabled).toBe(true);
   }, 60_000);

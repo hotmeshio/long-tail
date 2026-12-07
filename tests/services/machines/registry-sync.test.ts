@@ -65,6 +65,26 @@ describe('registry sync', () => {
     expect(await getLine(SITE, 'a')).toBeNull();
   });
 
+  it('declarations of one line at once apply one at a time and end on the registry\'s definition', async () => {
+    const calls: string[] = [];
+    const surface = fakeSurface(calls);
+    let active = 0;
+    let most = 0;
+    const declare = surface.declare;
+    surface.declare = async (def) => {
+      most = Math.max(most, ++active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active--;
+      return declare(def);
+    };
+    const sizes = [1, 2, 3, 1, 2, 3, 1, 2];
+    await Promise.all(sizes.map((n) => declareLine(surface, line('many', DEMO_FLEET.machines.slice(0, n)))));
+    expect(most).toBe(1);
+    const held = await getLine(SITE, 'many');
+    expect(surface.findLine(SITE, 'many')?.machines).toHaveLength(held!.definition.machines.length);
+    await retireLine(surface, SITE, 'many');
+  });
+
   it('another replica\'s event makes this one read the row and follow; the row decides, not the event', async () => {
     const calls: string[] = [];
     const surface = fakeSurface(calls);

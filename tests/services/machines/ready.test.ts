@@ -40,7 +40,7 @@ describe('planReady', () => {
     const state = paced();
     readyCreated(state, 'press-01', 'r-1');
     expect(planReady(state, parsed(), env, false)).toEqual([
-      { kind: 'resolve', as: 'controller', rowId: 'r-1', payload: { decision: DECISION.WITHDRAWN } },
+      { kind: 'resolve', rowId: 'r-1', payload: { decision: DECISION.WITHDRAWN } },
     ]);
     expect(isReady(state, 'press-01')).toBe(false);
   });

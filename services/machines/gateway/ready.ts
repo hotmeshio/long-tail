@@ -12,7 +12,7 @@ import { readyRow } from '../commands';
 import type { LineDef } from '../../../lib/machines/line';
 import type { Envelope, ParsedTopic } from '../../../lib/machines/protocol';
 import type { EscalationEvent } from '../../../lib/machines/transport';
-import { CONTROLLER, type Action } from './actions';
+import type { Action } from './actions';
 import { resolverPayloadOf, type LineEscalations } from './escalations';
 import { DISPATCH_STATE, type GatewayState } from './state';
 
@@ -53,7 +53,7 @@ function withdrawReady(state: GatewayState, m: string): Action[] {
   for (const [id, machineId] of [...state.readyRows]) {
     if (machineId !== m) continue;
     state.readyRows.delete(id);
-    actions.push({ kind: 'resolve', as: CONTROLLER, rowId: id, payload: { decision: DECISION.WITHDRAWN } });
+    actions.push({ kind: 'resolve', rowId: id, payload: { decision: DECISION.WITHDRAWN } });
   }
   return actions;
 }

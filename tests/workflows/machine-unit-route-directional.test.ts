@@ -42,8 +42,8 @@ describe('machine unit route over a directional protocol', () => {
     expect(final.data.history.map((h) => [h.to, h.received])).toEqual([['press-01', true], ['cut-01', true], ['inspect-01', true], ['exit', true]]);
 
     const intoCut = await rig.rowBySignal(signalKeys.handoff(routeKey, 1, 1));
-    expect(intoCut.assigned_to).toBe(rig.users.get('cut-01'));
-    expect((intoCut.metadata as any).resolved_by).toBe(rig.users.get('cut-01'));
+    expect(intoCut.assigned_to).toBe(rig.fleetUserId);
+    expect((intoCut.metadata as any).resolved_by).toBe(rig.fleetUserId);
 
     // Commands went down on the machine's UUID topic; receipts too, naming each arrival.
     // The recorder reads the mock's side of the relay, where machines are named by address.
@@ -67,7 +67,7 @@ describe('machine unit route over a directional protocol', () => {
     expect(decide).toMatchObject({ role: 'line-operator', type: 'handoff-error', subtype: 'dispatch-failed' });
     const ended = await rig.rowBySignal(signalKeys.handoff(routeKey, 1, 1));
     expect(ended.status).toBe('resolved');
-    expect((ended.metadata as any).resolved_by).toBe(rig.users.get('cut-01'));
+    expect((ended.metadata as any).resolved_by).toBe(rig.fleetUserId);
     expect((await escalationApi.resolveEscalation({ id: decide.id, resolverPayload: { decision: 'scrap', note: 'bad file' } }, { userId: rig.personId })).status).toBe(200);
     const final = await handle.result() as { data: Record<string, any> };
     expect(final.data).toMatchObject({ status: 'scrapped', at: 'press-01' });
@@ -75,7 +75,7 @@ describe('machine unit route over a directional protocol', () => {
     await eventually(() => rig.harness.line.unload('press-01', { unitId: 'F1' }));
   }, 90_000);
 
-  it('a machine whose replies are lost is asked what it holds, and its bot claims the row', async () => {
+  it('a machine whose replies are lost is asked what it holds, and the row is claimed', async () => {
     const routeKey = newKey();
     rig.harness.line.armTransfer('press-01', { fault: 'stall' });
     rig.harness.line.config('cut-01', { replyMode: 'drop' });
@@ -85,7 +85,7 @@ describe('machine unit route over a directional protocol', () => {
         const row = await rig.rowBySignal(signalKeys.handoff(routeKey, 1, 1));
         return row.assigned_to ? row : null;
       }, 20_000);
-      expect(claimed).toMatchObject({ status: 'pending', assigned_to: rig.users.get('cut-01') });
+      expect(claimed).toMatchObject({ status: 'pending', assigned_to: rig.fleetUserId });
       expect(rig.harness.recorder.commands(addressOf('cut-01'), OP.SNAPSHOT).length).toBeGreaterThan(0);
     } finally {
       rig.harness.line.config('cut-01', { replyMode: 'normal' });

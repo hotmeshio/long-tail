@@ -40,7 +40,7 @@ export function watchHandoff(state: GatewayState, row: HandoffRow, metadata: Rec
   const refusal = handoffWatchRefusal(state, spec);
   if (refusal) {
     state.watches.end(row.id);
-    return [{ kind: 'accumulate', as: row.toMachine, rowId: row.id, itemKey: HANDOFF_WATCH_REFUSED, payload: { reason: refusal } }];
+    return [{ kind: 'accumulate', rowId: row.id, itemKey: HANDOFF_WATCH_REFUSED, payload: { reason: refusal } }];
   }
   const own: WatchSpec = { take: spec.take, aggregate: spec.aggregate, ...(row.jobId ? { jobId: row.jobId } : {}) };
   state.watches.add({

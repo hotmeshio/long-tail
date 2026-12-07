@@ -1,6 +1,6 @@
 import { cancelCommandId, type HandoffResolution } from '../contracts';
 import { OP } from '../../../lib/machines/protocol';
-import type { Action, Actor } from './actions';
+import type { Action } from './actions';
 import { dispatchJobs, type DispatchJob } from './jobs';
 import { DISPATCH_STATE, type GatewayState, type HandoffRow } from './state';
 
@@ -28,27 +28,22 @@ export function cancelDispatch(state: GatewayState, row: HandoffRow): Action[] {
 
 /**
  * End a handoff without a receipt: resolve it with the error, then withdraw the
- * dispatch. A row the receiver has claimed is resolved by the receiver (only the
- * claimant may resolve a claimed row); `reportedBy` names who saw the failure.
+ * dispatch. `reportedBy` names the machine that saw the failure when the
+ * receiver has already accepted the job.
  */
-export function failHandoff(state: GatewayState, row: HandoffRow, reporter: Actor, resolution: HandoffResolution): Action[] {
-  const claimant = resolverOf(row, reporter);
-  const payload = claimant === reporter ? { ...resolution } : { ...resolution, reportedBy: reporter };
-  return [{ kind: 'resolve', as: claimant, rowId: row.id, payload }, ...cancelDispatch(state, row)];
-}
-
-/** Who resolves a failed handoff: the receiver while it holds the claim, otherwise whoever reports. */
-export function resolverOf(row: HandoffRow, reporter: Actor): Actor {
-  return row.dispatch === DISPATCH_STATE.ACCEPTED && row.toMachine ? row.toMachine : reporter;
+export function failHandoff(state: GatewayState, row: HandoffRow, reporter: string, resolution: HandoffResolution): Action[] {
+  const receiver = row.dispatch === DISPATCH_STATE.ACCEPTED ? row.toMachine : undefined;
+  const payload = receiver && receiver !== reporter ? { ...resolution, reportedBy: reporter } : { ...resolution };
+  return [{ kind: 'resolve', rowId: row.id, payload }, ...cancelDispatch(state, row)];
 }
 
 /**
- * The row claimed for its resolver before anything else is written to it. A
+ * The row claimed by the fleet before anything else is written to it. A
  * claimed row refuses every other resolver, so what the machine writes next
  * and the resolution that follows land on a row nobody else can end meanwhile.
  */
-export function holdForResolver(row: HandoffRow, reporter: Actor): Action {
-  return { kind: 'claim', as: resolverOf(row, reporter), rowId: row.id };
+export function holdForFleet(row: HandoffRow): Action {
+  return { kind: 'claim', rowId: row.id };
 }
 
 /** The ops a machine-command row or a request's answer may name: the control ops, a snapshot, and the codec's own. */

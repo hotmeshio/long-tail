@@ -3,55 +3,61 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { migrate } from '../../../lib/db/migrate';
 import { getBotRoles, removeBotRole } from '../../../services/iam';
 import { createUser, deleteUser, getUser } from '../../../services/user';
-import { ADDRESS_PROPERTY, BotAddressBook, ensureLineBots } from '../../../services/machines/identities';
-import { lineIdentities } from '../../../services/machines/gateway/provision';
+import { ensureFleetAccount } from '../../../services/machines/identities';
+import { fleetAccount } from '../../../services/machines/gateway/provision';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 
 const LINE = { ...DEMO_FLEET, lineId: `id-${Date.now().toString(36)}` };
-let ids: Map<string, string>;
+let id: string;
 
-describe('machine identities in process', () => {
+const rolesOf = async (userId: string) => (await getBotRoles(userId)).map((r) => r.role).sort();
+
+describe('the fleet account in process', () => {
   beforeAll(async () => {
     await migrate();
-    ids = await ensureLineBots(LINE);
+    id = await ensureFleetAccount(LINE);
   }, 30_000);
 
   afterAll(async () => {
-    for (const id of new Set(ids.values())) await deleteUser(id);
+    await deleteUser(id);
   });
 
-  it('creates one bot per machine plus the controller, each on its roles', async () => {
-    expect([...ids.keys()]).toEqual(['controller', 'press-01', 'cut-01', 'inspect-01']);
-    const press = (await getBotRoles(ids.get('press-01')!)).map((r) => r.role).sort();
-    expect(press).toEqual(['line-bond', 'line-exit', 'line-inspect', 'line-trim']);
-    expect((await getBotRoles(ids.get('controller')!)).map((r) => r.role)).toContain('line-operator');
+  it('creates one bot account for the fleet, on every role its machines and gateway work under', async () => {
+    expect((await getUser(id))!.external_id).toBe(fleetAccount(LINE).name);
+    expect(await rolesOf(id)).toEqual(['line-bond', 'line-exit', 'line-inspect', 'line-operator', 'line-trim']);
   });
 
-  it('reuses the bots on the next boot and gives back a role that went missing', async () => {
-    await removeBotRole(ids.get('cut-01')!, 'line-exit');
-    const again = await ensureLineBots(LINE);
-    expect(again).toEqual(ids);
-    expect((await getBotRoles(ids.get('cut-01')!)).map((r) => r.role)).toContain('line-exit');
+  it('reuses the account on the next boot and gives back a role that went missing', async () => {
+    await removeBotRole(id, 'line-exit');
+    expect(await ensureFleetAccount(LINE)).toBe(id);
+    expect(await rolesOf(id)).toContain('line-exit');
   });
 
-  it('refuses to act as a person whose account carries a bot\'s name', async () => {
-    const line = { ...DEMO_FLEET, lineId: `id-person-${Date.now().toString(36)}` };
-    const person = await createUser({ external_id: lineIdentities(line)[0].botName, display_name: 'Someone' });
+  it('gains the role of a station added to the fleet, with the same account', async () => {
+    const grown = { ...LINE, machines: [...LINE.machines, { ...LINE.machines[0], machineId: 'press-02', role: 'line-coat' }] };
+    expect(await ensureFleetAccount(grown)).toBe(id);
+    expect(await rolesOf(id)).toContain('line-coat');
+  });
+
+  it('is one account when the fleet is declared many times at once', async () => {
+    const line = { ...DEMO_FLEET, lineId: `id-many-${Date.now().toString(36)}` };
+    const ids = await Promise.all(Array.from({ length: 8 }, () => ensureFleetAccount(line)));
     try {
-      await expect(ensureLineBots(line)).rejects.toThrow(/person's account/);
+      expect(new Set(ids).size).toBe(1);
+      expect(await rolesOf(ids[0])).toEqual(['line-bond', 'line-exit', 'line-inspect', 'line-operator', 'line-trim']);
+    } finally {
+      await deleteUser(ids[0]);
+    }
+  });
+
+  it('refuses to act as a person whose account carries the fleet\'s name', async () => {
+    const line = { ...DEMO_FLEET, lineId: `id-person-${Date.now().toString(36)}` };
+    const person = await createUser({ external_id: fleetAccount(line).name, display_name: 'Someone' });
+    try {
+      await expect(ensureFleetAccount(line)).rejects.toThrow(/person's account/);
       expect(await getBotRoles(person.id)).toEqual([]);
     } finally {
       await deleteUser(person.id);
     }
-  });
-
-  it('keeps each learned address on its station\'s bot account, one station per address', async () => {
-    const book = new BotAddressBook(ids);
-    const uuid = '8f77e321-53de-4a60-988b-27f4b46a922d';
-    await book.bind('press-01', uuid);
-    expect((await getUser(ids.get('press-01')!))!.metadata?.[ADDRESS_PROPERTY]).toBe(uuid);
-    await book.bind('cut-01', uuid);
-    expect([...(await new BotAddressBook(ids).load())]).toEqual([['cut-01', uuid]]);
-    expect((await getUser(ids.get('press-01')!))!.metadata?.[ADDRESS_PROPERTY]).toBeUndefined();
   });
 });

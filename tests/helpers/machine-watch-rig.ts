@@ -11,7 +11,7 @@ import { machineWatch, type WatchSpec } from '../../services/machines/watch';
 import { identOf } from '../../lib/machines/line';
 import { CHANNEL, REPLY_STATUS, alarmTopic, buildEnvelope, lineFilter, machineTopic, type LineCodec } from '../../lib/machines/protocol';
 import { MemoryBroker, MemoryEscalationFeed, MemoryMachineBus } from '../../lib/machines/transport';
-import { FakeLongTail, type FakeRow } from '../../services/machines/testing/fake-long-tail';
+import { FLEET, FakeLongTail, type FakeRow } from '../../services/machines/testing/fake-long-tail';
 import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 import { GATEWAY_SETTINGS, facetsFor } from './machine-line-gateway-harness';
 import { until } from '../../services/machines/testing/wait';
@@ -94,6 +94,6 @@ export const keysOf = (row: FakeRow) => row.items.map((i) => i.itemKey);
 /** A handoff into the press, with `metadata` beside its facets, once the press has accepted and claimed it. */
 export async function runningHandoff(rig: WatchRig, metadata: Record<string, unknown> = {}): Promise<FakeRow> {
   const row = rig.lt.park(PRESS_ROLE, { ...facetsFor('U1', null, PRESS), ...metadata } as ReturnType<typeof facetsFor>);
-  await until(() => rig.lt.rows.get(row.id)?.assigned_to === PRESS);
+  await until(() => rig.lt.rows.get(row.id)?.assigned_to === FLEET);
   return row;
 }

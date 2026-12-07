@@ -19,10 +19,15 @@ export function machineById(group: FleetDef | LineDef, machineId: string): Machi
   return def;
 }
 
+/** The name a fleet's gateway goes by, on the broker and as its Long Tail account. */
+export function controllerName(siteId: string, lineId: string): string {
+  return `line-controller-${siteId}-${lineId}`;
+}
+
 /** The broker and Long Tail identity of the line's gateway. */
 export function controllerId(group: FleetDef | LineDef): string {
   const line = fleetLine(group);
-  return `line-controller-${line.siteId}-${line.lineId}`;
+  return controllerName(line.siteId, line.lineId);
 }
 
 /** The default role name for a process. */

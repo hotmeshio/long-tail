@@ -1,7 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 
 import { ROW_TYPE } from '../../../services/machines/contracts';
-import { CONTROLLER } from '../../../services/machines/gateway/actions';
 import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
 import { machineRole, machineById } from '../../../lib/machines/line';
@@ -9,6 +8,7 @@ import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { sleep, until } from '../../helpers/machine-line-fixtures';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ACK_OP, reportReceived, requestCodec, watchReceipts, type RequestCodecOptions } from '../../helpers/machine-request-codec';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -48,7 +48,7 @@ describe('machine requests', () => {
     const row = await parked();
     await rig.lt.answer(row.id, { accepted: true, lot: 'LOT-7' }, 'workflow-bot');
     const ended = await rig.lt.ended(row.id);
-    expect(ended.resolved_by).toBe(CONTROLLER);
+    expect(ended.resolved_by).toBe(FLEET);
     expect(ended.resolver_payload).toMatchObject({ answered: true, status: 'sent', op: ACK_OP, ref: id, machineId: 'press-01', answeredBy: 'workflow-bot' });
     await rig.gateway.idle();
     const sent = rig.recorder.commands('press-01', ACK_OP);

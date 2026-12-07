@@ -5,12 +5,15 @@
  * people (exit, operator).
  */
 
-import { CONTROLLER, type Actor, type CreateRowInput } from '../gateway/actions';
+import type { CreateRowInput } from '../gateway/actions';
 import { VERB_OUTCOME, type CreatedRow, type LineEscalations, type RowItem, type VerbResult } from '../gateway/escalations';
 import { REQUEST_ITEM, ROW_TYPE, type HandoffFacets } from '../contracts';
 import type { MemoryEscalationFeed } from '../../../lib/machines/transport';
 import { until } from './wait';
 import type { EndedRowQuery, OpenRowQuery } from '../rows';
+
+/** The account the fleet's verbs run as. */
+export const FLEET = 'fleet';
 
 export interface FakeRow {
   id: string;
@@ -21,7 +24,7 @@ export interface FakeRow {
   status: 'pending' | 'resolved' | 'cancelled' | 'expired';
   assigned_to?: string;
   metadata: Record<string, any>;
-  items: { itemKey: string; payload: any; actor: Actor }[];
+  items: { itemKey: string; payload: any; actor: string }[];
   resolver_payload?: Record<string, any>;
   resolved_by?: string;
   envelope?: string;
@@ -29,7 +32,7 @@ export interface FakeRow {
   created_at?: string;
 }
 
-export interface Call { verb: string; as: Actor; id: string; payload?: any }
+export interface Call { verb: string; id: string; payload?: any }
 
 export class FakeLongTail implements LineEscalations {
   readonly rows = new Map<string, FakeRow>();
@@ -45,12 +48,11 @@ export class FakeLongTail implements LineEscalations {
     this.failing.set(verb, times);
   }
 
-  /** Roles each actor holds; an actor outside a row's role gets not found, as Long Tail's RBAC answers. */
-  readonly holds = new Map<string, Set<string>>();
+  /** Roles the fleet's account holds, when narrowed; a row outside them reads as not found, as Long Tail's RBAC answers. */
+  fleetRoles?: Set<string>;
 
-  private hidden(as: Actor, row: FakeRow | undefined): boolean {
-    const roles = this.holds.get(as);
-    return !!row && !!roles && !roles.has(row.role);
+  private hidden(row: FakeRow | undefined): boolean {
+    return !!row && !!this.fleetRoles && !this.fleetRoles.has(row.role);
   }
 
   private outage(verb: string): void {
@@ -109,46 +111,50 @@ export class FakeLongTail implements LineEscalations {
     this.emit(row, 'expired');
   }
 
-  async claim(as: Actor, id: string): Promise<VerbResult> {
+  async claim(id: string): Promise<VerbResult> {
     this.outage('claim');
-    this.calls.push({ verb: 'claim', as, id });
+    this.calls.push({ verb: 'claim', id });
     const row = this.rows.get(id);
     if (!row || row.status !== 'pending') return { outcome: VERB_OUTCOME.ALREADY };
-    row.assigned_to = as;
+    row.assigned_to = FLEET;
     this.emit(row, 'claimed');
     return { outcome: VERB_OUTCOME.DONE };
   }
 
-  async accumulate(as: Actor, id: string, itemKey: string, payload: Record<string, any>, metadata?: Record<string, any>): Promise<VerbResult> {
+  async accumulate(id: string, itemKey: string, payload: Record<string, any>, metadata?: Record<string, any>): Promise<VerbResult> {
     this.outage('accumulate');
-    this.calls.push({ verb: 'accumulate', as, id, payload: { itemKey, ...payload } });
+    this.calls.push({ verb: 'accumulate', id, payload: { itemKey, ...payload } });
+    if (this.hidden(this.rows.get(id))) return { outcome: VERB_OUTCOME.ALREADY, status: 404 };
+    return this.addItem(FLEET, id, itemKey, payload, metadata);
+  }
+
+  private addItem(actor: string, id: string, itemKey: string, payload: Record<string, any>, metadata?: Record<string, any>): VerbResult {
     const row = this.rows.get(id);
-    if (this.hidden(as, row)) return { outcome: VERB_OUTCOME.ALREADY, status: 404 };
     if (!row || row.status !== 'pending') return { outcome: VERB_OUTCOME.ALREADY };
     if (row.items.some((i) => i.itemKey === itemKey)) return { outcome: VERB_OUTCOME.ALREADY };
-    row.items.push({ itemKey, payload, actor: as });
+    row.items.push({ itemKey, payload, actor });
     if (metadata) row.metadata = { ...row.metadata, ...metadata };
     this.emit(row, 'updated');
     return { outcome: VERB_OUTCOME.DONE, itemKeys: row.items.map((i) => i.itemKey) };
   }
 
-  async resolve(as: Actor, id: string, payload: Record<string, any>): Promise<VerbResult> {
+  async resolve(id: string, payload: Record<string, any>): Promise<VerbResult> {
     this.outage('resolve');
-    this.calls.push({ verb: 'resolve', as, id, payload });
+    this.calls.push({ verb: 'resolve', id, payload });
     const row = this.rows.get(id);
     if (!row || row.status !== 'pending') return { outcome: VERB_OUTCOME.ALREADY };
     // Long Tail refuses a resolve by id while someone else holds a live claim (409).
-    if (row.assigned_to && row.assigned_to !== as) return { outcome: VERB_OUTCOME.ALREADY, detail: 'claimed by another' };
+    if (row.assigned_to && row.assigned_to !== FLEET) return { outcome: VERB_OUTCOME.ALREADY, detail: 'claimed by another' };
     row.status = 'resolved';
     row.resolver_payload = payload;
-    row.resolved_by = as;
-    this.emit(row, 'resolved', { resolved_by: as });
+    row.resolved_by = FLEET;
+    this.emit(row, 'resolved', { resolved_by: FLEET });
     return { outcome: VERB_OUTCOME.DONE };
   }
 
-  async create(_as: Actor, input: CreateRowInput): Promise<CreatedRow> {
+  async create(input: CreateRowInput): Promise<CreatedRow> {
     this.outage('create');
-    this.calls.push({ verb: 'create', as: _as, id: input.signal_key ?? '', payload: input });
+    this.calls.push({ verb: 'create', id: input.signal_key ?? '', payload: input });
     const held = input.signal_key ? this.rows.get(this.keyed.get(input.signal_key) ?? '') : undefined;
     const { signal_key: key, accumulate: _accumulate, ...fields } = input;
     const row = held ?? this.add({ ...fields });
@@ -157,8 +163,8 @@ export class FakeLongTail implements LineEscalations {
   }
 
   /** An answerer adding the answer to a machine-request row, as a workflow or a person would. */
-  answer(id: string, args: Record<string, unknown>, actor = 'answerer-1', op?: string): Promise<VerbResult> {
-    return this.accumulate(actor, id, REQUEST_ITEM.ANSWER, { args, ...(op ? { op } : {}) });
+  async answer(id: string, args: Record<string, unknown>, actor = 'answerer-1', op?: string): Promise<VerbResult> {
+    return this.addItem(actor, id, REQUEST_ITEM.ANSWER, { args, ...(op ? { op } : {}) });
   }
 
   async itemKeys(id: string): Promise<string[]> {
@@ -171,7 +177,7 @@ export class FakeLongTail implements LineEscalations {
 
   async get(id: string): Promise<Record<string, any> | null> {
     const row = this.rows.get(id);
-    if (!row || this.hidden(CONTROLLER, row)) return null;
+    if (!row || this.hidden(row)) return null;
     return {
       id: row.id, type: row.type, subtype: row.subtype, role: row.role, status: row.status,
       assigned_to: row.assigned_to ?? null, resolved_by: row.resolved_by ?? null, metadata: { ...row.metadata }, created_at: row.created_at ?? null,

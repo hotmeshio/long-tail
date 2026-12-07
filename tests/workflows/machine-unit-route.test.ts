@@ -13,10 +13,9 @@ import { systemEventsConfig } from '../../lib/events/system-events';
 import { machineUnitRoute } from '../../examples/workflows/machine-line';
 import { signalKeys } from '../../services/machines/contracts';
 import { fleetSteps } from '../../examples/workflows/machine-line/workflows/route';
-import { CONTROLLER } from '../../services/machines/gateway/actions';
 import { MachineGateway } from '../../services/machines/gateway/gateway';
 import { silentLog } from '../../services/machines/gateway/log';
-import { ensureLineBots } from '../../services/machines/identities';
+import { ensureFleetAccount } from '../../services/machines/identities';
 import { CallbackEventAdapter } from '../../lib/events/callback';
 import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 import { lineFilter } from '../../lib/machines/protocol';
@@ -40,7 +39,7 @@ describe('machine unit route (workflow + gateway + mock line)', () => {
   let client: InstanceType<typeof Client>;
   let line: Harness;
   let gateway: MachineGateway;
-  const users = new Map<string, string>();
+  let fleetUserId: string;
   let personId: string;
 
   async function rowBySignal(signalKey: string, ms = 20_000): Promise<LTEscalationRecord> {
@@ -68,7 +67,7 @@ describe('machine unit route (workflow + gateway + mock line)', () => {
     await migrate();
 
     const stamp = Date.now();
-    for (const [actor, id] of await ensureLineBots(LINE)) users.set(actor, id);
+    fleetUserId = await ensureFleetAccount(LINE);
     const person = await userService.createUser({ external_id: `line-person-${stamp}`, roles: [{ role: 'line-exit', type: 'member' }, { role: 'line-operator', type: 'member' }, { role: 'line-finisher', type: 'member' }] });
     personId = person.id;
 
@@ -87,7 +86,7 @@ describe('machine unit route (workflow + gateway + mock line)', () => {
 
     gateway = new MachineGateway({
       bus: new MemoryMachineBus(line.broker, lineFilter(ROOT, LINE.siteId, LINE.lineId)),
-      feed, lt: new ApiLineEscalations((as) => users.get(as)!), line: LINE, log: silentLog,
+      feed, lt: new ApiLineEscalations(fleetUserId), line: LINE, log: silentLog,
       settings: { topicRoot: ROOT, replyTimeoutMs: 2_000, dispatchAttempts: 2, offlineDebounceMs: 60_000, dispatchTtlMs: 600_000, quietMs: 0 },
     });
     await gateway.start();
@@ -99,7 +98,7 @@ describe('machine unit route (workflow + gateway + mock line)', () => {
     await line?.stop();
     const { getPool } = await import('../../lib/db');
     await getPool().query(`DELETE FROM lt_escalations WHERE metadata->>'lineId' = $1`, [LINE.lineId]);
-    for (const id of [...users.values(), personId]) if (id) await userService.deleteUser(id);
+    for (const id of [fleetUserId, personId]) if (id) await userService.deleteUser(id);
     eventRegistry.clear();
     await sleepFor(500);
     await Durable.shutdown();
@@ -125,14 +124,14 @@ describe('machine unit route (workflow + gateway + mock line)', () => {
     expect(final.data.history.map((h) => [h.to, h.received])).toEqual([['press-01', true], ['cut-01', true], ['inspect-01', true], ['exit', true]]);
 
     const intoCut = await rowBySignal(signalKeys.handoff(routeKey, 1, 1));
-    expect(intoCut.assigned_to).toBe(users.get('cut-01'));
-    expect((intoCut.metadata as any).resolved_by).toBe(users.get('cut-01'));
-    const items = await escalationApi.getEscalationItems({ id: intoCut.id }, { userId: users.get(CONTROLLER)! });
+    expect(intoCut.assigned_to).toBe(fleetUserId);
+    expect((intoCut.metadata as any).resolved_by).toBe(fleetUserId);
+    const items = await escalationApi.getEscalationItems({ id: intoCut.id }, { userId: fleetUserId });
     expect((items.data as any).items.map((i: any) => i.itemKey).sort()).toEqual(['arrived:A1', 'arrived:A2', 'released:A1', 'released:A2']);
 
     // The sender's lots ride on the row, so a search by lot finds the units.
     expect((intoCut.metadata as any).lots).toEqual(['L-1001', 'L-1002']);
-    const byLot = await escalationApi.listEscalations({ facets: { lots: ['L-1001'], lineId: LINE.lineId, orderRef: `ORD-${routeKey}` }, limit: 50 }, { userId: users.get(CONTROLLER)! });
+    const byLot = await escalationApi.listEscalations({ facets: { lots: ['L-1001'], lineId: LINE.lineId, orderRef: `ORD-${routeKey}` }, limit: 50 }, { userId: fleetUserId });
     expect((byLot.data as any).escalations.map((e: any) => e.id)).toEqual([intoCut.id]);
   }, 90_000);
 

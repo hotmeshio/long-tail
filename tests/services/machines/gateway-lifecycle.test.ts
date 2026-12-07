@@ -7,6 +7,7 @@ import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { OFFLINE_REASON } from '../../../examples/workflows/machine-line/mock/machine';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -74,14 +75,14 @@ describe('gateway: restart and replay', () => {
     rig = await startRig();
     await rig.handoff('U1', null, 'press-01');
     const row = rig.park('U1', 'press-01', 'cut-01');
-    await until(() => rig.lt.rows.get(row.id)!.assigned_to === 'cut-01');
+    await until(() => rig.lt.rows.get(row.id)!.assigned_to === FLEET);
     await rig.gateway.stop();
 
     await until(() => rig.recorder.jobs('cut-01', JOB_EVENT.ARRIVED)[0]);
     expect(rig.lt.rows.get(row.id)!.status).toBe('pending');
 
     rig.gateway = await rig.startGateway();
-    expect((await rig.lt.ended(row.id)).resolved_by).toBe('cut-01');
+    expect((await rig.lt.ended(row.id)).resolved_by).toBe(FLEET);
     await sleep(20);
     expect(rig.lt.rows.get(row.id)!.items.filter((i) => i.itemKey === 'arrived:U1')).toHaveLength(1);
   });
@@ -91,7 +92,7 @@ describe('gateway: restart and replay', () => {
     await rig.gateway.stop();
     const row = rig.park('U1', null, 'press-01');
     rig.gateway = await rig.startGateway();
-    expect((await rig.lt.ended(row.id)).resolved_by).toBe('press-01');
+    expect((await rig.lt.ended(row.id)).resolved_by).toBe(FLEET);
     expect(new Set(rig.recorder.commands('press-01').map((c) => c.cmdId))).toEqual(new Set([`${row.id}:dispatch`]));
   });
 });

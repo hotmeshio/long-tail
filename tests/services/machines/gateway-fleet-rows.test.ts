@@ -4,7 +4,7 @@ import { restoreSentJobs } from '../../../services/machines/gateway/reconcile';
 import { GatewayState } from '../../../services/machines/gateway/state';
 import { standardRows } from '../../../services/machines/rows';
 import { ROW_TYPE } from '../../../services/machines/contracts';
-import { FakeLongTail } from '../../../services/machines/testing/fake-long-tail';
+import { FLEET, FakeLongTail } from '../../../services/machines/testing/fake-long-tail';
 import { MemoryBroker, MemoryEscalationFeed } from '../../../lib/machines/transport';
 import { until } from '../../../services/machines/testing/wait';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
@@ -22,10 +22,10 @@ describe('a handoff that names its fleet', () => {
   let rig: WatchRig;
   afterEach(async () => rig?.gateway.stop());
 
-  it('is dispatched to its machine and claimed as it', async () => {
+  it('is dispatched to its machine and claimed', async () => {
     rig = await startWatchRig({ pressAccepts: true });
     const row = rig.lt.parkRow({ type: ROW_TYPE.HANDOFF, role: PRESS_ROLE, metadata: byFleet('U1', PRESS) });
-    await until(() => rig.lt.rows.get(row.id)?.assigned_to === PRESS);
+    await until(() => rig.lt.rows.get(row.id)?.assigned_to === FLEET);
     expect(rig.lt.rows.get(row.id)!.status).toBe('pending');
   });
 
@@ -33,7 +33,7 @@ describe('a handoff that names its fleet', () => {
     rig = await startWatchRig({ pressAccepts: true });
     const row = rig.lt.parkRow({ type: ROW_TYPE.HANDOFF, role: PRESS_ROLE, metadata: { ...byFleet('U1', PRESS), fleetId: 'printers' } });
     const other = rig.lt.parkRow({ type: ROW_TYPE.HANDOFF, role: PRESS_ROLE, metadata: byFleet('U2', PRESS) });
-    await until(() => rig.lt.rows.get(other.id)?.assigned_to === PRESS);
+    await until(() => rig.lt.rows.get(other.id)?.assigned_to === FLEET);
     expect(rig.lt.rows.get(row.id)!.assigned_to ?? null).toBeNull();
   });
 });

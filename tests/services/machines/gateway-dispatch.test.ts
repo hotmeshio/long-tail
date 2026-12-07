@@ -2,12 +2,12 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { CHANNEL, JOB_EVENT, OP, buildEnvelope, genericCodec, machineTopic } from '../../../lib/machines/protocol';
 import { identOf } from '../../../lib/machines/line';
-import { CONTROLLER } from '../../../services/machines/gateway/actions';
 import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
 import { facetsFor, startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -51,7 +51,7 @@ describe('dispatch: a machine that answers nothing', () => {
       bootId: press().bootId, software: press().software, mode: 'idle', enabled: true, recipe: null, alarms: [], cycles: 0,
       jobs: rows.map((r) => ({ jobId: r.metadata.jobId, units: r.metadata.units.map((u: { unitId: string }) => u.unitId), status: 'queued' })),
     })), true);
-    await until(() => rows.every((r) => rig.lt.rows.get(r.id)!.assigned_to === 'press-01'));
+    await until(() => rows.every((r) => rig.lt.rows.get(r.id)!.assigned_to === FLEET));
     await rig.gateway.idle();
     expect(rows.map((r) => rig.lt.rows.get(r.id)!.status)).toEqual(['pending', 'pending']);
   });
@@ -136,11 +136,11 @@ describe('commands: replies are tracked', () => {
 });
 
 describe('dispatch: a machine that requires an artifact', () => {
-  it('a row without one is refused by the controller and nothing reaches the machine', async () => {
+  it('a row without one is refused and nothing reaches the machine', async () => {
     const line = { ...DEMO_FLEET, machines: DEMO_FLEET.machines.map((m) => (m.machineId === 'press-01' ? { ...m, requireArtifact: true } : m)) };
     rig = await startRig({}, {}, line);
     const ended = await rig.handoff('U1', null, 'press-01');
-    expect(ended.resolved_by).toBe(CONTROLLER);
+    expect(ended.resolved_by).toBe(FLEET);
     expect(ended.resolver_payload).toMatchObject({ received: false, errorCode: 'dispatch-refused' });
     expect(rig.recorder.commands('press-01', OP.DISPATCH)).toEqual([]);
   });

@@ -1,16 +1,17 @@
 import { describe, it, expect, afterEach } from 'vitest';
 
-import { genericCodec, RECEIPT_FROM } from '../../../lib/machines/protocol';
-import { machineById, machineRole } from '../../../lib/machines/line';
+import { CHANNEL, JOB_EVENT, buildEnvelope, genericCodec, machineTopic, RECEIPT_FROM } from '../../../lib/machines/protocol';
+import { identOf, machineById, machineRole } from '../../../lib/machines/line';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { ROW_TYPE } from '../../../services/machines/contracts';
 import type { HandoffRowAdapter } from '../../../services/machines/rows';
-import { lineIdentities } from '../../../services/machines/gateway/provision';
+import { fleetAccount } from '../../../services/machines/gateway/provision';
 import { machineRoleConfigs } from '../../../services/machines/roles';
 import { ROOT, until } from '../../helpers/machine-line-fixtures';
 import { facetsFor, startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -45,7 +46,7 @@ describe('gateway seams: a host\'s rows', () => {
     rig = await startRig({}, {}, DEMO_FLEET, { rows: hostRows });
     expect((await rig.lt.ended(step('O1', 'press-01', null).id)).resolver_payload).toMatchObject({ received: true });
     const intoCut = await rig.lt.ended(step('O1', 'cut-01', 'press-01').id);
-    expect(intoCut).toMatchObject({ status: 'resolved', resolved_by: 'cut-01' });
+    expect(intoCut).toMatchObject({ status: 'resolved', resolved_by: FLEET });
     expect(intoCut.items.map((i) => i.itemKey).sort()).toEqual(['arrived:O1-S1', 'released:O1-S1']);
   });
 
@@ -79,18 +80,14 @@ describe('gateway seams: role names from the line', () => {
   const named = { ...structuredClone(DEMO_FLEET), roles: { exit: 'inspector', operator: 'supervisor' } };
   named.machines[0].role = 'press-cell';
 
-  it('puts machine bots on the roles of people who take units straight from a machine', () => {
+  it('puts the fleet account on the roles of people who take units straight from a machine', () => {
     const withReceivers = { ...named, roles: { ...named.roles, receivers: ['harvester'] } };
-    const [controller, press] = lineIdentities(withReceivers);
-    expect(press.roles).toEqual(['press-cell', 'line-trim', 'line-inspect', 'inspector', 'harvester']);
-    expect(controller.roles).toEqual(['press-cell', 'line-trim', 'line-inspect', 'inspector', 'harvester', 'supervisor']);
+    expect(fleetAccount(withReceivers).roles).toEqual(['press-cell', 'line-trim', 'line-inspect', 'inspector', 'harvester', 'supervisor']);
   });
 
   it('declares and assigns the line\'s own role names', () => {
-    expect(machineRoleConfigs(named).map((r) => r.role)).toEqual(['press-cell', 'line-trim', 'line-inspect', 'inspector', 'supervisor', 'line-quality']);
-    const [controller, press] = lineIdentities(named);
-    expect(press.roles).toEqual(['press-cell', 'line-trim', 'line-inspect', 'inspector']);
-    expect(controller.roles).toContain('supervisor');
+    expect(machineRoleConfigs(named).map((r) => r.role)).toEqual(['press-cell', 'line-trim', 'line-inspect', 'supervisor', 'inspector', 'line-quality']);
+    expect(fleetAccount(named).roles).toEqual(['press-cell', 'line-trim', 'line-inspect', 'inspector', 'supervisor']);
   });
 
   it('raises alarm rows on the line\'s operator role', async () => {
@@ -101,14 +98,17 @@ describe('gateway seams: role names from the line', () => {
   });
 });
 
-describe('gateway seams: a row outside a machine\'s roles', () => {
-  it('logs when a machine cannot see the row it records a release on', async () => {
+describe('gateway seams: a row outside the fleet account\'s roles', () => {
+  it('logs when the fleet account loses the role of a row a release is recorded on', async () => {
     const log = new RecordingLog();
-    rig = await startRig({}, {}, { ...DEMO_FLEET, roles: { receivers: ['harvester'] } }, { log });
-    rig.lt.holds.set('press-01', new Set(['line-bond', 'line-exit']));
-    await rig.handoff('U1', null, 'press-01');
+    rig = await startRig({ autoArriveAtEntry: false }, {}, { ...DEMO_FLEET, roles: { receivers: ['harvester'] } }, { log });
     rig.lt.parkRow({ type: ROW_TYPE.HANDOFF, role: 'harvester', metadata: { ...facetsFor('U1', 'press-01', null) } });
+    await rig.gateway.idle();
+    rig.lt.fleetRoles = new Set(['line-bond', 'line-trim', 'line-inspect', 'line-exit', 'line-operator']);
+    const ident = identOf(DEMO_FLEET, 'press-01');
+    const released = { orderRef: 'ORD-1', recipe: null, event: JOB_EVENT.RELEASED, unitId: 'U1', jobId: 'U1-press-01', processed: false };
+    rig.broker.publish(machineTopic(ROOT, ident, CHANNEL.JOB), JSON.stringify(buildEnvelope(ident, released)));
     await until(() => log.of(GATEWAY_LOG.ROW_NOT_VISIBLE).length, 2_000);
-    expect(log.of(GATEWAY_LOG.ROW_NOT_VISIBLE)[0]).toMatchObject({ action: 'accumulate', as: 'press-01', role: 'harvester' });
+    expect(log.of(GATEWAY_LOG.ROW_NOT_VISIBLE)[0]).toMatchObject({ action: 'accumulate', role: 'harvester' });
   });
 });

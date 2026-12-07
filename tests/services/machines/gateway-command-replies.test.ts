@@ -4,10 +4,10 @@ import { CHANNEL, OP, REPLY_STATUS, buildEnvelope, genericCodec, machineTopic } 
 import { identOf } from '../../../lib/machines/line';
 import { commandRow, commandTarget } from '../../../services/machines/commands';
 import { controlCommandId } from '../../../services/machines/contracts';
-import { CONTROLLER } from '../../../services/machines/gateway/actions';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -36,7 +36,7 @@ describe('a codec that declares its control ops', () => {
   it('refuses a control op it leaves out, sending nothing', async () => {
     rig = await startRig({}, {}, DEMO_FLEET, declared);
     const ended = await rig.lt.ended(ask(OP.PAUSE).id);
-    expect(ended.resolved_by).toBe(CONTROLLER);
+    expect(ended.resolved_by).toBe(FLEET);
     expect(ended.resolver_payload).toMatchObject({ accepted: false, status: 'unsupported' });
     expect(ended.resolver_payload!.reason).toMatch(/pause is not a command a row may ask for; one of stop, cancel, snapshot, read, setpoint/);
     expect(rig.recorder.commands('press-01', OP.PAUSE)).toEqual([]);
@@ -72,7 +72,7 @@ describe('a command reply', () => {
     expect(rig.lt.rows.get(row.id)!.status).toBe('pending');
     reply(cmdId, REPLY_STATUS.COMPLETED, { data: { name: 'platen-temp', was: 7, now: 9 } });
     const ended = await rig.lt.ended(row.id);
-    expect(ended.resolved_by).toBe('press-01');
+    expect(ended.resolved_by).toBe(FLEET);
     expect(ended.resolver_payload).toMatchObject({ accepted: true, status: 'completed', data: { was: 7, now: 9 } });
   });
 

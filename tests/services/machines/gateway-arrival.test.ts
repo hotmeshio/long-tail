@@ -8,6 +8,7 @@ import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -43,7 +44,7 @@ describe('dispatch on arrival', () => {
     expect(dispatches()).toEqual([]);
     scanIn('U1', 'visit-1');
     const ended = await rig.lt.ended(row.id);
-    expect(ended).toMatchObject({ status: 'resolved', resolved_by: 'press-01' });
+    expect(ended).toMatchObject({ status: 'resolved', resolved_by: FLEET });
     expect(ended.resolver_payload).toMatchObject({ received: true, receiver: 'press-01', units: ['U1'] });
     const [sent] = dispatches();
     expect(sent.args.units[0]).toMatchObject({ unitId: 'U1', carrierId: 'CR-U1', arrival: { visitId: 'visit-1', carrierId: 'CR-U1' } });
@@ -85,7 +86,7 @@ describe('dispatch on arrival', () => {
     rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, onArrival);
     await rig.gateway.stop();
     const row = rig.park('U1', null, 'press-01');
-    await rig.lt.accumulate('press-01', row.id, itemKeys.arrived('U1'), { unitId: 'U1', carrierId: 'CR-U1', arrival: { unitId: 'U1', visitId: 'visit-9' } });
+    await rig.lt.accumulate(row.id, itemKeys.arrived('U1'), { unitId: 'U1', carrierId: 'CR-U1', arrival: { unitId: 'U1', visitId: 'visit-9' } });
     rig.gateway = await rig.startGateway();
     const ended = await rig.lt.ended(row.id);
     expect(ended.resolver_payload).toMatchObject({ received: true });
@@ -111,7 +112,7 @@ describe('dispatch on arrival', () => {
     const row = rig.park('U1', null, 'press-01');
     await sleep(300);
     const at = new Date().toISOString();
-    await rig.lt.accumulate('press-01', row.id, itemKeys.arrived('U1'), { unitId: 'U1', carrierId: 'CR-U1', at, arrival: { unitId: 'U1', visitId: 'visit-9' } });
+    await rig.lt.accumulate(row.id, itemKeys.arrived('U1'), { unitId: 'U1', carrierId: 'CR-U1', at, arrival: { unitId: 'U1', visitId: 'visit-9' } });
     rig.gateway = await rig.startGateway();
     await until(() => dispatches().length, 2_000);
     expect(dispatches()[0].cmdId).toBe(`${row.id}:dispatch`);

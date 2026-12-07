@@ -1,14 +1,11 @@
 /**
  * The gateway's side effects as data. The planner decides; the executor does.
- * `as` names the identity a verb runs under: a machine id, or the controller.
+ * Every verb runs as the fleet's one account; the escalation names the machine.
  */
 
 import type { Disposition } from '../../../lib/machines/transport';
 import type { RowWorkflow } from '../../../lib/machines/protocol';
 import type { AccumulateConfig } from '../../../types/escalation';
-
-export const CONTROLLER = 'controller';
-export type Actor = string;
 
 export interface CreateRowInput {
   type: string;
@@ -36,10 +33,10 @@ export type Action =
   | { kind: 'command'; machineId: string; op: string; cmdId: string; args: Record<string, any> }
   /** A host's machine-command row: send the command, resolve the row with the reply. */
   | { kind: 'control'; rowId: string; machineId: string; op: string; args: Record<string, any>; createdAt?: number }
-  | { kind: 'claim'; as: Actor; rowId: string }
+  | { kind: 'claim'; rowId: string }
   /** `metadata` is merged into the row's metadata in the same statement. */
-  | { kind: 'accumulate'; as: Actor; rowId: string; itemKey: string; payload: Record<string, any>; metadata?: Record<string, any>; complete?: Completion }
-  | { kind: 'resolve'; as: Actor; rowId: string; payload: Record<string, any> }
+  | { kind: 'accumulate'; rowId: string; itemKey: string; payload: Record<string, any>; metadata?: Record<string, any>; complete?: Completion }
+  | { kind: 'resolve'; rowId: string; payload: Record<string, any> }
   /** `paused`: the notes on the rows the alarm pauses, written only when the row it raises is open. */
   | { kind: 'createAlarmRow'; machineId: string; alarmId: string; row: CreateRowInput; paused: Action[] }
   /** A machine's ready, raised as a keyed machine-ready row (ready.ts). */

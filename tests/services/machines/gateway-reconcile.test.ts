@@ -11,6 +11,7 @@ import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
 import { ROOT, until } from '../../helpers/machine-line-fixtures';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -28,7 +29,7 @@ describe('dispatch: silence is not a refusal', () => {
     rig.line.config('press-01', { replyMode: 'drop' });
     const row = rig.park('U1', null, 'press-01');
     await until(() => rig.lt.rows.get(row.id)?.assigned_to, 2_000);
-    expect(rig.lt.rows.get(row.id)).toMatchObject({ status: 'pending', assigned_to: 'press-01' });
+    expect(rig.lt.rows.get(row.id)).toMatchObject({ status: 'pending', assigned_to: FLEET });
     expect(log.of(GATEWAY_LOG.DISPATCH_RECONCILED)[0]).toMatchObject({ machine: 'press-01', jobs: ['U1-press-01'] });
   });
 
@@ -42,13 +43,13 @@ describe('dispatch: silence is not a refusal', () => {
 });
 
 describe('dispatch: accepted, then ready or failed', () => {
-  it('a failure after acceptance ends the handoff as dispatch-failed, resolved by the machine that held it', async () => {
+  it('a failure after acceptance ends the handoff as dispatch-failed, naming the machine that held it', async () => {
     rig = await startRig({ autoArriveAtEntry: false });
     const row = rig.park('U1', null, 'press-01');
     await until(() => rig.lt.rows.get(row.id)?.assigned_to, 2_000);
     laterReply(row.id, 'failed', 'artifact checksum mismatch');
     const ended = await rig.lt.ended(row.id);
-    expect(ended).toMatchObject({ status: 'resolved', resolved_by: 'press-01' });
+    expect(ended).toMatchObject({ status: 'resolved', resolved_by: FLEET });
     expect(ended.resolver_payload).toMatchObject({ received: false, errorCode: 'dispatch-failed' });
     expect(ended.resolver_payload!.detail).toMatch(/checksum/);
   });

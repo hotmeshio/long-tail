@@ -8,6 +8,7 @@ import { identOf } from '../../../lib/machines/line';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -134,7 +135,7 @@ describe('recovery: Long Tail and the contract', () => {
 });
 
 describe('recovery: a restart while a machine holds the row', () => {
-  it('keeps the claim, sends no second dispatch, and a sender reject still closes the row as the claimant', async () => {
+  it('keeps the claim, sends no second dispatch, and a sender reject still closes the row', async () => {
     rig = await startRig();
     rig.line.config('press-01', { cycleSec: 150 });
     rig.line.arm('press-01', { result: 'reject', reason: 'WEAK' });
@@ -143,7 +144,7 @@ describe('recovery: a restart while a machine holds the row', () => {
     await until(() => rig.lt.calls.some((c) => c.verb === 'claim' && c.id === row.id));
     await restartGateway();
     const ended = await rig.lt.ended(row.id, 2_000);
-    expect(ended).toMatchObject({ status: 'resolved', resolved_by: 'cut-01' });
+    expect(ended).toMatchObject({ status: 'resolved', resolved_by: FLEET });
     expect(ended.resolver_payload).toMatchObject({ errorCode: 'sender-rejected', reportedBy: 'press-01' });
     expect(rig.recorder.commands('cut-01', 'dispatch')).toHaveLength(1);
   });

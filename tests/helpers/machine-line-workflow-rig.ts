@@ -2,7 +2,7 @@
  * The unit workflow on the real orchestrator, a gateway speaking the
  * directional test codec over the memory broker, and the mock line behind a
  * relay. Long Tail is real: rows live in Postgres and every verb runs through
- * the escalation API as the machine's bot user.
+ * the escalation API as the fleet account.
  */
 
 import { Client as Postgres } from 'pg';
@@ -21,7 +21,9 @@ import { DEMO_FLEET } from '../../examples/workflows/machine-line/fleet';
 import { MachineGateway } from '../../services/machines/gateway/gateway';
 import { silentLog } from '../../services/machines/gateway/log';
 import { ApiLineEscalations } from '../../services/machines/gateway/api-escalations';
-import { BotAddressBook, ensureLineBots } from '../../services/machines/identities';
+import { ensureFleetAccount } from '../../services/machines/identities';
+import { RegistryAddressBook } from '../../services/machines/line-addresses';
+import { declareApiLine, deleteLine } from '../../services/machines/registry';
 import { DISPATCH_ON, lineFilter, type DispatchOn } from '../../lib/machines/protocol';
 import { CallbackEscalationFeed, MemoryMachineBus } from '../../lib/machines/transport';
 import type { LineDef } from '../../lib/machines/line';
@@ -50,7 +52,7 @@ export interface WorkflowRig {
   machines: LineDef;
   harness: Harness;
   gateway: MachineGateway;
-  users: Map<string, string>;
+  fleetUserId: string;
   personId: string;
   receipts: { topic: string; ids: string[] }[];
   start(routeKey: string, units: string[], extra?: Record<string, unknown>): ReturnType<InstanceType<typeof Client>['workflow']['start']>;
@@ -70,8 +72,8 @@ export async function startWorkflowRig(opts: { taskQueue: string; dispatchOn?: D
   const line: LineDef = opts.learned
     ? { ...machines, addressing: 'learned', machines: machines.machines.map(({ address: _address, ...m }) => m) }
     : machines;
-  const users = new Map<string, string>();
-  for (const [actor, id] of await ensureLineBots(line)) users.set(actor, id);
+  const fleetUserId = await ensureFleetAccount(line);
+  if (opts.learned) await declareApiLine(line);
   const person = await userService.createUser({
     external_id: `line-person-${Date.now()}`,
     roles: [{ role: 'line-exit', type: 'member' }, { role: 'line-operator', type: 'member' }, { role: 'line-quality', type: 'member' }],
@@ -93,8 +95,8 @@ export async function startWorkflowRig(opts: { taskQueue: string; dispatchOn?: D
   const startGateway = async () => {
     const gw = new MachineGateway({
       bus: new MemoryMachineBus(harness.broker, lineFilter(WIRE_ROOT, line.siteId, line.lineId)),
-      feed: new CallbackEscalationFeed(callbacks, 50), lt: new ApiLineEscalations((as) => users.get(as)!), line, codec, log: silentLog,
-      ...(opts.learned ? { addresses: new BotAddressBook(users) } : {}),
+      feed: new CallbackEscalationFeed(callbacks, 50), lt: new ApiLineEscalations(fleetUserId), line, codec, log: silentLog,
+      ...(opts.learned ? { addresses: new RegistryAddressBook(line) } : {}),
       settings: { topicRoot: WIRE_ROOT, replyTimeoutMs: 1_000, dispatchAttempts: 2, offlineDebounceMs: 60_000, dispatchTtlMs: 600_000, quietMs: 0, receiptDelayMs: 20 },
     });
     await gw.start();
@@ -102,7 +104,7 @@ export async function startWorkflowRig(opts: { taskQueue: string; dispatchOn?: D
   };
 
   const rig: WorkflowRig = {
-    line, machines, harness, users, personId: person.id, receipts, gateway: await startGateway(), startGateway,
+    line, machines, harness, fleetUserId, personId: person.id, receipts, gateway: await startGateway(), startGateway,
     start: (routeKey, units, extra = {}) => client.workflow.start({
       args: [{ data: { siteId: line.siteId, lineId: line.lineId, routeKey, orderRef: `ORD-${routeKey}`, units: units.map((unitId) => ({ unitId, carrierId: `CR-${unitId}` })), ...extra } }],
       taskQueue: opts.taskQueue, workflowName: 'machineUnitRoute', workflowId: `mur-${routeKey}`, expire: 300,
@@ -121,7 +123,8 @@ export async function startWorkflowRig(opts: { taskQueue: string; dispatchOn?: D
       await harness.stop();
       const { getPool } = await import('../../lib/db');
       await getPool().query(`DELETE FROM lt_escalations WHERE metadata->>'lineId' = $1`, [line.lineId]);
-      for (const id of [...users.values(), person.id]) await userService.deleteUser(id);
+      if (opts.learned) await deleteLine(line.siteId, line.lineId);
+      for (const id of [fleetUserId, person.id]) await userService.deleteUser(id);
       eventRegistry.clear();
       await sleepFor(500);
       await Durable.shutdown();

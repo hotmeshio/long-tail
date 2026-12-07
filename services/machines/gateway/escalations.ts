@@ -7,7 +7,7 @@
 
 import { CLAIM_EXPIRED_OUTCOME } from '../../../modules/defaults';
 import type { EndedRowQuery, OpenRowQuery } from '../rows';
-import type { Actor, CreateRowInput } from './actions';
+import type { CreateRowInput } from './actions';
 
 export const VERB_OUTCOME = {
   DONE: 'done',
@@ -23,7 +23,7 @@ export interface VerbResult {
   detail?: string;
   /** The HTTP status behind an `already` or `invalid` outcome. */
   status?: number;
-  /** Refused because the actor's own claim lapsed. */
+  /** Refused because the fleet's claim lapsed. */
   expired?: boolean;
   /** After an accumulate: the item keys the row now holds, when the response carries them. */
   itemKeys?: string[];
@@ -44,16 +44,16 @@ export interface CreatedRow {
 }
 
 export interface LineEscalations {
-  claim(as: Actor, id: string): Promise<VerbResult>;
+  claim(id: string): Promise<VerbResult>;
   /** `metadata` is merged (shallow) into the row's metadata in the same statement as the item. */
-  accumulate(as: Actor, id: string, itemKey: string, payload: Record<string, any>, metadata?: Record<string, any>): Promise<VerbResult>;
-  resolve(as: Actor, id: string, payload: Record<string, any>): Promise<VerbResult>;
-  create(as: Actor, input: CreateRowInput): Promise<CreatedRow>;
+  accumulate(id: string, itemKey: string, payload: Record<string, any>, metadata?: Record<string, any>): Promise<VerbResult>;
+  resolve(id: string, payload: Record<string, any>): Promise<VerbResult>;
+  create(input: CreateRowInput): Promise<CreatedRow>;
   /** The item keys an accumulator row holds. */
   itemKeys(id: string): Promise<string[]>;
   /** The items an accumulator row holds, with their payloads. */
   items(id: string): Promise<RowItem[]>;
-  /** The stored row, as the controller sees it; null when it does not exist or the controller may not read it. */
+  /** The stored row, as the fleet's account sees it; null when it does not exist or the account may not read it. */
   get(id: string): Promise<Record<string, any> | null>;
   /** Every pending row matching each given field, oldest first, in the projection escalation events carry. */
   listOpen(query: OpenRowQuery): Promise<Record<string, any>[]>;

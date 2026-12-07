@@ -7,6 +7,7 @@ import { readHandoffFacets } from '../../../services/machines/rows';
 import { facetsFor, startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT, sleep } from '../../helpers/machine-line-fixtures';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -28,7 +29,7 @@ describe('a release that passes a unit through unprocessed', () => {
     job('press-01', { event: JOB_EVENT.RELEASED, unitId: 'U1', jobId: 'U1-press-01', processed: false });
     await sleep(60);
     const note = rig.lt.rows.get(next.id)!.items.find((i) => i.itemKey === itemKeys.released('U1'));
-    expect(note).toMatchObject({ actor: 'press-01', payload: { processed: false, unitId: 'U1' } });
+    expect(note).toMatchObject({ actor: FLEET, payload: { processed: false, unitId: 'U1' } });
   });
 
   it('writes nothing for a plain release', async () => {
@@ -46,7 +47,7 @@ describe('an exit hop the sender\'s finish ends', () => {
     expect(readHandoffFacets({ ...facetsFor('U1', 'press-01', 'cut-01'), exit: 'finish' })?.exit).toBeUndefined();
   });
 
-  it('resolves received, as the sender, once every unit finished ok', async () => {
+  it('resolves received once every unit finished ok', async () => {
     rig = await startRig({ autoArriveAtEntry: false });
     const row = exitRow(['U1', 'U2']);
     finished('U1');
@@ -54,7 +55,7 @@ describe('an exit hop the sender\'s finish ends', () => {
     expect(rig.lt.rows.get(row.id)!.status).toBe('pending');
     finished('U2', JOB_RESULT.OK, 'U1-inspect-01');
     const ended = await rig.lt.ended(row.id);
-    expect(ended.resolved_by).toBe('inspect-01');
+    expect(ended.resolved_by).toBe(FLEET);
     expect(ended.resolver_payload).toEqual({ received: true, units: ['U1', 'U2'] });
   });
 

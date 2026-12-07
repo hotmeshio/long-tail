@@ -5,7 +5,7 @@ import { dispatchWindow, latestArrival } from '../../../services/machines/gatewa
 import { identOf, machineById, stationRole } from '../../../lib/machines/line';
 import { CHANNEL, OP, REPLY_STATUS, buildEnvelope, genericCodec, lineFilter, machineTopic, type MachineCommand } from '../../../lib/machines/protocol';
 import { MemoryBroker, MemoryEscalationFeed, MemoryMachineBus } from '../../../lib/machines/transport';
-import { FakeLongTail } from '../../../services/machines/testing/fake-long-tail';
+import { FLEET, FakeLongTail } from '../../../services/machines/testing/fake-long-tail';
 import { commandRow, commandTarget } from '../../../services/machines/commands';
 import { until } from '../../../services/machines/testing/wait';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
@@ -66,7 +66,7 @@ describe('a dispatch sent again', () => {
     await gateway.start();
 
     const row = lt.park(stationRole(machineById(DEMO_FLEET, 'press-01').process), facetsFor('U1', null, 'press-01'));
-    await until(() => lt.rows.get(row.id)?.assigned_to === 'press-01');
+    await until(() => lt.rows.get(row.id)?.assigned_to === FLEET);
     snapshot('boot-2');
     await until(() => dispatches.length === 2);
 
