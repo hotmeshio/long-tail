@@ -22,10 +22,10 @@ import { WireDetailPanel, WIRE_PANEL_KEY } from '../lines/WireDetailPanel';
 import { DefinitionSection } from './MachineDefinition';
 import { MachineEditPanel, MACHINE_EDIT_PANEL_KEY, MACHINE_EDIT_PANEL_WIDTH } from './MachineEditPanel';
 import { HistorySection } from './MachineHistory';
-import { NowSection } from './MachineNow';
+import { CommandSection, NowSection } from './MachineNow';
 import { MachineRecordPanel, MACHINE_RECORD_PANEL_KEY, MACHINE_RECORD_PANEL_WIDTH } from './MachineRecordPanel';
 import { MachineStrip } from './MachineStrip';
-import { MachineSectionTabs, useMachineSection } from './machine-sections';
+import { COMMAND_SECTION, MachineSectionTabs, useMachineSection } from './machine-sections';
 import { MACHINE_TONE_DOT, MACHINE_TONE_LABEL, machineTone } from './machine-display';
 
 const OPEN_LIMIT = 50;
@@ -43,8 +43,9 @@ function useMachineRefresh(siteId: string, fleetId: string, role: string | undef
 }
 
 /**
- * One machine as a console: its figures always in view, then what it is doing
- * now, everything it has done as escalations, its wire, and its definition.
+ * One machine as a console: its figures always in view, then one section at a
+ * time: what it is doing now, the command console, everything it has done as
+ * escalations, its wire, and its definition.
  * Details open in the side panel, so the page keeps its place.
  */
 export function MachinePage() {
@@ -53,7 +54,7 @@ export function MachinePage() {
   const { isOps, isBuilder, canAdminister } = useAccess();
   const { setPanel, closePanel } = useShellPanel();
   const invalidate = useThrottledInvalidation('LIST');
-  const [section] = useMachineSection();
+  const [requested] = useMachineSection();
 
   const { data: machine, isLoading } = useMachine(siteId, fleetId, machineId);
   const now = useMachineHistory(siteId, fleetId, machineId, { status: PENDING, limit: OPEN_LIMIT, offset: 0 });
@@ -119,6 +120,8 @@ export function MachinePage() {
   }
 
   const tone = machineTone(machine);
+  const commandable = (isOps || isBuilder) && summary ? summary : null;
+  const section = requested === COMMAND_SECTION && !commandable ? 'now' : requested;
   const open = now.data?.escalations ?? [];
 
   return (
@@ -127,7 +130,7 @@ export function MachinePage() {
         title={machine.machineId}
         actions={(
           <div className="flex items-center gap-3">
-            <MachineSectionTabs />
+            <MachineSectionTabs canCommand={!!commandable} />
             {canAdminister && (
               <button type="button" onClick={openEdit} aria-label="Edit machine" title="Edit machine" className="icon-link p-1.5 rounded-md hover:bg-surface-hover">
                 <Pencil className="w-4 h-4" strokeWidth={1.5} />
@@ -147,7 +150,10 @@ export function MachinePage() {
         <MachineStrip machine={machine} open={open} />
 
         {section === 'now' && (
-          <NowSection open={open} machine={machine} summary={summary} canAct={isOps || isBuilder} siteId={siteId} fleetId={fleetId} onOpen={openRecord} />
+          <NowSection open={open} machine={machine} onOpen={openRecord} />
+        )}
+        {section === COMMAND_SECTION && commandable && (
+          <CommandSection machine={machine} summary={commandable} siteId={siteId} fleetId={fleetId} />
         )}
         {section === 'history' && <HistorySection siteId={siteId} fleetId={fleetId} machineId={machineId} onOpen={openRecord} />}
         {section === 'wire' && (

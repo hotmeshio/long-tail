@@ -4,6 +4,7 @@ import { commandOpsFor, sendCommand, SNAPSHOT_OP, type LineSummaryMachine } from
 import { ResolverForm } from '../../components/escalation/resolver-form/ResolverForm';
 import { buildResolverPayload } from '../../lib/resolver-payload';
 import { seedFormJson } from '../../lib/seed-form-json';
+import { protocolDescription } from './op-descriptions';
 import { rowPath } from './wire-display';
 
 export type CommandOutcome =
@@ -99,6 +100,7 @@ export function CommandForm({
   const ops = commandOpsFor(machine);
   const schema = op ? machine.opArgs?.[op] : undefined;
   const [fields, setFields] = useState('');
+  const about = protocolDescription(op, schema);
 
   const chooseOp = (next: string, prefill: Record<string, unknown> = {}) => {
     setOp(next);
@@ -130,11 +132,11 @@ export function CommandForm({
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3" aria-label="Send command">
+    <form onSubmit={submit} className="space-y-5" aria-label="Send command">
       {examples && examples.length > 0 && (
         <div>
-          <p className="block text-2xs font-medium text-text-secondary mb-1">Examples</p>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Example commands">
+          <p className="block text-2xs font-medium text-text-secondary mb-1.5">Examples</p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Example commands">
             {examples.map((ex) => (
               <button
                 key={ex.op}
@@ -166,6 +168,7 @@ export function CommandForm({
           <option value="" disabled>Choose…</option>
           {ops.map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
+        {about && <p className="text-xs text-text-secondary mt-2" data-testid="command-about">{about}</p>}
       </div>
       {schema ? (
         <ResolverForm value={fields} onChange={setFields} />
