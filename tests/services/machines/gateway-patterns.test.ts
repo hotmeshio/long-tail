@@ -10,7 +10,7 @@ import { sleep, until } from '../../helpers/machine-line-fixtures';
 let rig: LineRig;
 afterEach(async () => rig?.stop());
 
-const claimed = (r: LineRig, id: string, by: string) => until(() => r.lt.rows.get(id)!.assigned_to === by);
+const claimed = (r: LineRig, id: string) => until(() => r.lt.rows.get(id)!.assigned_to);
 
 describe('gateway: one job, several units', () => {
   it('resolves a handoff only when every unit has arrived', async () => {
@@ -36,7 +36,7 @@ describe('gateway: refusals and give-ups', () => {
   it('a machine giving up a queued job resolves withdrawn', async () => {
     rig = await startRig({ autoArriveAtEntry: false });
     const row = rig.park('U1', null, 'press-01');
-    await claimed(rig, row.id, 'press-01');
+    await claimed(rig, row.id);
     await rig.line.withdraw('press-01', { jobId: 'U1-press-01' });
     expect((await rig.lt.ended(row.id)).resolver_payload).toMatchObject({ received: false, errorCode: 'withdrawn', unitId: 'U1' });
   });
@@ -55,7 +55,7 @@ describe('gateway: cancel mid-cycle', () => {
     await rig.handoff('U1', null, 'press-01');
     rig.line.config('press-01', { cycleSec: 500 });
     const row = rig.park('U1', 'press-01', 'cut-01');
-    await claimed(rig, row.id, 'cut-01');
+    await claimed(rig, row.id);
     await until(() => rig.recorder.jobs('press-01', JOB_EVENT.STARTED)[0]);
     rig.lt.cancel(row.id);
     await until(() => rig.recorder.jobs('cut-01', JOB_EVENT.WITHDRAWN)[0]);
@@ -94,7 +94,7 @@ describe('gateway: resume attribution, quiet machines, restarts', () => {
   it('a machine that restarts and loses its queue gets its open dispatch again', async () => {
     rig = await startRig({ autoArriveAtEntry: false });
     const row = rig.park('U1', null, 'press-01');
-    await claimed(rig, row.id, 'press-01');
+    await claimed(rig, row.id);
     await rig.line.restart('press-01');
     await until(() => rig.recorder.commands('press-01', OP.DISPATCH).length === 2);
     expect(new Set(rig.recorder.commands('press-01', OP.DISPATCH).map((c) => c.cmdId))).toEqual(new Set([`${row.id}:dispatch`]));

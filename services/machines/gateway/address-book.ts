@@ -1,8 +1,8 @@
 /**
  * Where a line keeps the machine addresses it learned, so a gateway that
  * takes the line over sends to the same machines. The memory book lasts as
- * long as the process; Long Tail keeps each binding on the station's bot
- * account (identities.ts).
+ * long as the process; Long Tail keeps the bindings on the line's registry
+ * row (line-addresses.ts).
  */
 
 export interface AddressBook {

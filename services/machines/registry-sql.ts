@@ -55,6 +55,30 @@ export const LIST_ENABLED_LINES = `SELECT ${COLUMNS} FROM lt_machine_lines WHERE
 
 export const LIST_CODE_LINES = `SELECT site_id, line_id FROM lt_machine_lines WHERE source = '${LINE_SOURCE.CODE}'`;
 
+const ON_LINE = `e.key IN (SELECT m->>'machineId' FROM jsonb_array_elements(l.definition->'machines') AS m)`;
+
+/** The addresses a line learned, for the stations it still has: $1 site, $2 line. */
+export const LOAD_LINE_ADDRESSES = `
+  SELECT e.key AS machine_id, e.value AS address
+  FROM lt_machine_lines l, jsonb_each_text(l.addresses) AS e
+  WHERE l.site_id = $1 AND l.line_id = $2 AND ${ON_LINE}`;
+
+/**
+ * Bind $4 (address) to $3 (station) in one statement: the address leaves any
+ * other station, and stations the line no longer has are dropped. Matches no
+ * row when the station is not on the line.
+ */
+export const BIND_LINE_ADDRESS = `
+  UPDATE lt_machine_lines l
+  SET addresses = COALESCE((
+        SELECT jsonb_object_agg(e.key, e.value)
+        FROM jsonb_each_text(l.addresses) AS e
+        WHERE e.value <> $4::text AND ${ON_LINE}
+      ), '{}'::jsonb) || jsonb_build_object($3::text, $4::text)
+  WHERE l.site_id = $1 AND l.line_id = $2
+    AND l.definition->'machines' @> jsonb_build_array(jsonb_build_object('machineId', $3::text))
+  RETURNING l.line_id`;
+
 /** The kinds of pending rows the index counts, in the order the health CTE projects them. */
 export const HEALTH_ROW_TYPES = [
   ROW_TYPE.MACHINE_OFFLINE, ROW_TYPE.MACHINE_QUIET, ROW_TYPE.ALARM,

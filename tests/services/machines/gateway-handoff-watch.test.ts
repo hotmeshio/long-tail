@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { HANDOFF_WATCH_REFUSED } from '../../../services/machines/gateway/watch/handoff-watch';
 import { sleep, until } from '../../../services/machines/testing/wait';
 import { PRESS, alarm, job, keysOf, runningHandoff, startWatchRig, type WatchRig } from '../../helpers/machine-watch-rig';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 const JOB = 'U1-press-01';
 let rig: WatchRig | undefined;
@@ -22,7 +23,7 @@ describe('a handoff that names its own items', () => {
     await until(() => row.items.length === 1);
     await sleep(30);
     expect(keysOf(row)).toEqual(['pct:50']);
-    expect(row.items[0]).toMatchObject({ actor: PRESS, payload: { percent: 55, kind: 'progress' } });
+    expect(row.items[0]).toMatchObject({ actor: FLEET, payload: { percent: 55, kind: 'progress' } });
     job(rig, 'arrived', { jobId: JOB });
     const ended = await rig.lt.ended(row.id);
     expect(ended.resolver_payload).toMatchObject({ received: true, receiver: PRESS });

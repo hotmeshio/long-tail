@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WATCH_MATCH, WATCH_SEED } from '../../../services/machines/watch';
 import { sleep, until } from '../../../services/machines/testing/wait';
 import { PRESS, alarm, job, keysOf, parkRaw, parkWatch, presence, startWatchRig, type WatchRig } from '../../helpers/machine-watch-rig';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: WatchRig | undefined;
 afterEach(async () => {
@@ -19,7 +20,7 @@ describe('a watch opens with the machine as the gateway knows it', () => {
     await sleep(30);
     const row = parkWatch(rig, { take: { finished: {} } });
     await until(() => row.items.length === 1);
-    expect(row.items[0]).toMatchObject({ itemKey: WATCH_SEED, actor: PRESS, payload: { kind: WATCH_SEED, online: true, alarms: ['A-1'], lastEvent: 'progress' } });
+    expect(row.items[0]).toMatchObject({ itemKey: WATCH_SEED, actor: FLEET, payload: { kind: WATCH_SEED, online: true, alarms: ['A-1'], lastEvent: 'progress' } });
     expect(row.items[0].payload.lastJob).toMatchObject({ percent: 63, jobId: 'J1' });
   });
 

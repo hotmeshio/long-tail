@@ -5,6 +5,7 @@ import { JOB_EVENT, OP } from '../../../lib/machines/protocol';
 import { REFUSAL_CODE } from '../../../examples/workflows/machine-line/mock/cell';
 import { facetsFor, startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { until } from '../../helpers/machine-line-fixtures';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -16,14 +17,14 @@ describe('gateway: the golden path', () => {
     const intoCut = await rig.handoff('U1', 'press-01', 'cut-01');
     const intoInspect = await rig.handoff('U1', 'cut-01', 'inspect-01');
 
-    // The receiving machine resolves each row once every unit's arrival is held.
+    // Each row resolves once every unit's arrival is held, naming the machine that received.
     for (const [row, machine] of [[intoPress, 'press-01'], [intoCut, 'cut-01'], [intoInspect, 'inspect-01']] as const) {
       expect(row.status).toBe('resolved');
-      expect(row.resolved_by).toBe(machine);
+      expect(row.resolved_by).toBe(FLEET);
       expect(row.resolver_payload).toEqual({ received: true, receiver: machine, units: ['U1'] });
     }
-    expect(rig.lt.calls.filter((c) => c.verb === 'claim').map((c) => c.as)).toEqual(['press-01', 'cut-01', 'inspect-01']);
-    expect(intoCut.items.map((i) => [i.itemKey, i.actor])).toEqual([['released:U1', 'press-01'], ['arrived:U1', 'cut-01']]);
+    expect(rig.lt.calls.filter((c) => c.verb === 'claim').map((c) => c.id)).toEqual([intoPress.id, intoCut.id, intoInspect.id]);
+    expect(intoCut.items.map((i) => [i.itemKey, i.actor])).toEqual([['released:U1', FLEET], ['arrived:U1', FLEET]]);
     expect(intoCut.items[0].payload).toMatchObject({ event: 'finished', result: 'ok', jobId: 'U1-press-01' });
     expect(intoCut.items[1].payload).toMatchObject({ unitId: 'U1', carrierId: 'CR-U1', from: 'press-01' });
 
@@ -47,13 +48,13 @@ describe('gateway: the golden path', () => {
 });
 
 describe('gateway: error roads', () => {
-  it('a refused dispatch resolves dispatch-refused as the machine, with its reason and code', async () => {
+  it('a refused dispatch resolves dispatch-refused with its reason and code', async () => {
     rig = await startRig();
     const row = rig.lt.park('line-bond', { ...facetsFor('U1', null, 'press-01'), recipeVersion: '99' });
     const ended = await rig.lt.ended(row.id);
     expect(ended.resolver_payload).toMatchObject({ received: false, errorCode: 'dispatch-refused', code: REFUSAL_CODE.RECIPE_NOT_HELD });
     expect(ended.resolver_payload!.detail).toMatch(/not held/);
-    expect(ended.resolved_by).toBe('press-01');
+    expect(ended.resolved_by).toBe(FLEET);
   });
 
   it('no reply from a machine that cannot be reached resolves no-reply after the retries, all with one cmdId', async () => {
@@ -80,24 +81,24 @@ describe('gateway: error roads', () => {
     await rig.handoff('U1', null, 'press-01');
     rig.line.arm('press-01', { result: 'reject', reason: 'BOND-WEAK' });
     const ended = await rig.handoff('U1', 'press-01', 'cut-01');
-    // The receiver holds the claim, so it resolves; the payload names the sender that reported it.
+    // The payload names the sender that reported it.
     expect(ended.resolver_payload).toMatchObject({ received: false, unitId: 'U1', errorCode: 'sender-rejected', result: 'reject', reason: 'BOND-WEAK', reportedBy: 'press-01' });
-    expect(ended.resolved_by).toBe('cut-01');
-    // The row was claimed for its resolver just before the record went on it.
+    expect(ended.resolved_by).toBe(FLEET);
+    // The row was claimed just before the record went on it.
     const onRow = rig.lt.calls.filter((c) => c.id === ended.id);
     const record = onRow.findIndex((c) => c.verb === 'accumulate' && c.payload?.itemKey === 'released:U1');
-    expect(onRow[record - 1]).toMatchObject({ verb: 'claim', as: 'cut-01' });
+    expect(onRow[record - 1]).toMatchObject({ verb: 'claim', id: ended.id });
     await until(() => rig.recorder.commands('cut-01', OP.CANCEL)[0]);
   });
 
-  it('a unit finished on hold at the last machine ends the exit row as the sender, claimed first', async () => {
+  it('a unit finished on hold at the last machine ends the exit row, claimed first', async () => {
     rig = await startRig();
     await rig.handoff('U1', null, 'press-01');
     rig.line.arm('press-01', { result: 'hold', reason: 'QA-HOLD' });
     const ended = await rig.handoff('U1', 'press-01', null);
     expect(ended.resolver_payload).toMatchObject({ received: false, errorCode: 'sender-rejected', result: 'hold' });
-    expect(ended.assigned_to).toBe('press-01');
-    expect(ended.resolved_by).toBe('press-01');
+    expect(ended.assigned_to).toBe(FLEET);
+    expect(ended.resolved_by).toBe(FLEET);
     const onRow = rig.lt.calls.filter((c) => c.id === ended.id).map((c) => c.verb);
     expect(onRow).toEqual(['claim', 'accumulate', 'resolve']);
   });
@@ -130,7 +131,7 @@ describe('gateway: error roads', () => {
     await rig.handoff('U1', null, 'press-01');
     rig.line.armTransfer('press-01', { fault: 'stall' });
     const row = rig.park('U1', 'press-01', 'cut-01');
-    await until(() => rig.lt.rows.get(row.id)!.assigned_to === 'cut-01');
+    await until(() => rig.lt.rows.get(row.id)!.assigned_to === FLEET);
     rig.lt.expire(row.id);
     await until(() => rig.recorder.commands('cut-01', OP.CANCEL)[0]);
     await until(() => rig.recorder.jobs('press-01', JOB_EVENT.FINISHED)[0]);

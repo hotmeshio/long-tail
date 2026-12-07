@@ -17,7 +17,7 @@ import type { LineDef } from '../../../lib/machines/line';
 import { identFor } from './registration';
 import { OP, REPLY_STATUS, isoTs, type LineCodec } from '../../../lib/machines/protocol';
 import type { MachineBus } from '../../../lib/machines/transport';
-import { CONTROLLER, type Action } from './actions';
+import type { Action } from './actions';
 import { VERB_OUTCOME, type LineEscalations, type VerbResult } from './escalations';
 import { dispatchJobs, type DispatchJob } from './jobs';
 import { dispatchWindow } from './pacing';
@@ -174,7 +174,7 @@ export class Dispatcher {
     const context = { row: a.rowId, machine: a.machineId, op: a.op, status: outcome.status, reason: outcome.reason };
     if (outcome.accepted) this.d.log.info(GATEWAY_LOG.COMMANDED, context);
     else this.d.log.warn(!reply ? GATEWAY_LOG.COMMAND_UNANSWERED : fromMachine(reply) ? GATEWAY_LOG.COMMAND_REFUSED : GATEWAY_LOG.COMMAND_UNSUPPORTED, context);
-    this.check(a.rowId, 'resolve', await this.d.lt.resolve(fromMachine(reply) ? a.machineId : CONTROLLER, a.rowId, outcome as unknown as Record<string, any>));
+    this.check(a.rowId, 'resolve', await this.d.lt.resolve(a.rowId, outcome as unknown as Record<string, any>));
   }
 
   /** The final reply to a `preparing` one, within the op's settle window or the command's own; none leaves the held reply, its data kept. */
@@ -197,7 +197,7 @@ export class Dispatcher {
     const context = { row: a.rowId, machine: a.machineId, op: a.op, status: outcome.status };
     if (sent) this.d.log.info(GATEWAY_LOG.COMMANDED, context);
     else this.d.log.info(GATEWAY_LOG.COMMAND_UNSUPPORTED, context);
-    this.check(a.rowId, 'resolve', await this.d.lt.resolve(CONTROLLER, a.rowId, outcome as unknown as Record<string, any>));
+    this.check(a.rowId, 'resolve', await this.d.lt.resolve(a.rowId, outcome as unknown as Record<string, any>));
   }
 
   async dispatch(a: DispatchAction): Promise<void> {
@@ -236,8 +236,8 @@ export class Dispatcher {
       log.info(GATEWAY_LOG.DISPATCHED, { row: a.rowId, machine: a.machineId, reason: replies.map((r) => r?.reason ?? 'held').join('; ') });
       // The ready this dispatch spent ends before the claim, so a new leader never reads it as unspent beside a claimed row.
       const spent = readyAccepted(state, a.rowId);
-      if (spent) this.check(spent.rowId, 'resolve', await lt.resolve(CONTROLLER, spent.rowId, spent.payload));
-      const claiming = lt.claim(a.machineId, a.rowId);
+      if (spent) this.check(spent.rowId, 'resolve', await lt.resolve(spent.rowId, spent.payload));
+      const claiming = lt.claim(a.rowId);
       if (row) row.claiming = claiming;
       this.check(a.rowId, 'claim', await claiming);
       if (row) row.claiming = undefined;
@@ -261,7 +261,7 @@ export class Dispatcher {
       ? { received: false, errorCode: HANDOFF_ERROR.DISPATCH_REFUSED, detail: `${a.machineId} ${refused.status}: ${refused.reason}`, ...withCode(refused) }
       : { received: false, errorCode: HANDOFF_ERROR.NO_REPLY, detail: held ? `${unanswered} and does not hold the job` : `${unanswered}; its state is unknown` };
     log.warn(GATEWAY_LOG.DISPATCH_REFUSED, { row: a.rowId, machine: a.machineId, ...resolution });
-    const ended = await lt.resolve(fromMachine(refused ?? null) ? a.machineId : CONTROLLER, a.rowId, resolution);
+    const ended = await lt.resolve(a.rowId, resolution);
     this.check(a.rowId, 'resolve', ended);
     state.close(a.rowId);
     if (ended.outcome !== VERB_OUTCOME.DONE) return;
@@ -279,7 +279,7 @@ export class Dispatcher {
   private async received(a: DispatchAction): Promise<void> {
     this.live();
     const units = (a.args.units as { unitId: string }[]).map((u) => u.unitId);
-    this.check(a.rowId, 'resolve', await this.d.lt.resolve(a.machineId, a.rowId, { received: true, receiver: a.machineId, units }));
+    this.check(a.rowId, 'resolve', await this.d.lt.resolve(a.rowId, { received: true, receiver: a.machineId, units }));
     this.d.state.close(a.rowId);
   }
 

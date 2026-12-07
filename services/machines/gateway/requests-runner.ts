@@ -8,7 +8,7 @@ import { COMMAND_STATUS, ROW_TYPE, answerCommandId, overdueSignalKey, rowWorkflo
 import { readAnswer } from '../requests';
 import { machineById, machineRole, operatorRole, type LineDef } from '../../../lib/machines/line';
 import type { WireAction } from '../../../types/machines-view';
-import { CONTROLLER, type Action } from './actions';
+import type { Action } from './actions';
 import type { Dispatcher } from './dispatcher';
 import { VERB_OUTCOME, type LineEscalations, type VerbResult } from './escalations';
 import { GATEWAY_LOG, type GatewayLog } from './log';
@@ -46,7 +46,7 @@ export class RequestRunner {
   async park(a: Extract<Action, { kind: 'park' }>): Promise<WireAction> {
     this.d.live();
     const role = a.row.role || machineRole(machineById(this.d.line, a.machineId));
-    const row = await this.d.lt.create(CONTROLLER, { ...a.row, role });
+    const row = await this.d.lt.create({ ...a.row, role });
     const open = !row.status || row.status === PENDING;
     if (open && trackRequest(this.d.state, row.id, a.row.type, a.row.metadata, row.created_at)) {
       const event = a.row.type === ROW_TYPE.MACHINE_NOTICE ? GATEWAY_LOG.NOTICE_PARKED : GATEWAY_LOG.REQUEST_PARKED;
@@ -92,7 +92,7 @@ export class RequestRunner {
     track.overdue = true;
     const waited = Math.round((Date.now() - track.createdAt) / 1000);
     const notice = track.type === ROW_TYPE.MACHINE_NOTICE;
-    const row = await lt.create(CONTROLLER, {
+    const row = await lt.create({
       type: ROW_TYPE.REQUEST_OVERDUE, subtype: track.op ?? track.type, role: operatorRole(line), priority: 2,
       description: notice
         ? `${track.machineId}'s notice ${track.ref} has waited ${waited} s to be recorded`
@@ -107,7 +107,7 @@ export class RequestRunner {
     if (row.status && row.status !== PENDING) return;
     // Ended while the row was being created.
     if (!state.requests.has(rowId)) {
-      await lt.resolve(CONTROLLER, row.id, { decision: overdueDecision(track.type), note: `${track.type} ${rowId} ended` });
+      await lt.resolve(row.id, { decision: overdueDecision(track.type), note: `${track.type} ${rowId} ended` });
       return;
     }
     track.overdueRowId ??= row.id;
@@ -144,13 +144,13 @@ export class RequestRunner {
       const context = { row: a.rowId, machine: track.machineId, op, ref: track.ref, status: outcome.status };
       if (sent) log.info(GATEWAY_LOG.REQUEST_ANSWERED, context);
       else log.warn(GATEWAY_LOG.COMMAND_UNSUPPORTED, { ...context, reason });
-      this.check(a.rowId, await lt.resolve(CONTROLLER, a.rowId, outcome as unknown as Record<string, any>));
+      this.check(a.rowId, await lt.resolve(a.rowId, outcome as unknown as Record<string, any>));
     } catch (err) {
       track.sending = false;
       throw err;
     }
     for (const close of endRequest(state, a.rowId, `${track.machineId} was answered`)) {
-      if (close.kind === 'resolve') this.check(close.rowId, await lt.resolve(close.as, close.rowId, close.payload));
+      if (close.kind === 'resolve') this.check(close.rowId, await lt.resolve(close.rowId, close.payload));
     }
   }
 

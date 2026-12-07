@@ -16,7 +16,7 @@ import { planReadyRow } from './ready';
 import { OP } from '../../../lib/machines/protocol';
 import { machineById, machineRole, operatorRole, receiverRoles, type LineDef } from '../../../lib/machines/line';
 import type { EscalationEvent } from '../../../lib/machines/transport';
-import { CONTROLLER, type Action } from './actions';
+import type { Action } from './actions';
 import { cancelDispatch, rowOpsOf } from './plan-shared';
 import { planOverdueRow, planRequestRow } from './plan-request';
 import { jobOwns } from './jobs';
@@ -138,7 +138,7 @@ function planCommandRow(state: GatewayState, line: LineDef, event: EscalationEve
   if (!c || !state.trackCommand(id, c.machineId)) return [];
   const refusal = commandRefusal(state, line, c, event.role);
   if (refusal) {
-    return [{ kind: 'resolve', as: CONTROLLER, rowId: id, payload: { accepted: false, machineId: c.machineId, op: c.op, status: COMMAND_STATUS.UNSUPPORTED, reason: refusal } }];
+    return [{ kind: 'resolve', rowId: id, payload: { accepted: false, machineId: c.machineId, op: c.op, status: COMMAND_STATUS.UNSUPPORTED, reason: refusal } }];
   }
   const createdAt = event.data?.created_at ? new Date(event.data.created_at).getTime() : NaN;
   return [{ kind: 'control', rowId: id, machineId: c.machineId, op: c.op, args: c.args, ...(Number.isFinite(createdAt) ? { createdAt } : {}) }];

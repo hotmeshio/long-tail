@@ -8,7 +8,7 @@
 
 import { isUuid } from '../../../lib/uuid';
 import type { EndedRowQuery, OpenRowQuery } from '../rows';
-import { CONTROLLER, type Actor, type CreateRowInput } from './actions';
+import type { CreateRowInput } from './actions';
 import { OPEN_PAGE, VERB_OUTCOME, endedListQuery, isClaimExpired, readAllPages, verbOutcomeOf, type CreatedRow, type LineEscalations, type RowItem, type VerbResult } from './escalations';
 
 export class LtHttpError extends Error {
@@ -59,36 +59,36 @@ export class LtHttp {
 /** A row that was never given items (one parked by hand) answers 400; it holds none. */
 const NO_ITEMS_STATUS = 400;
 
-/** Escalation verbs over HTTP, each run with the bearer token of the actor it runs as. */
+/** Escalation verbs over HTTP, run with the bearer token of the fleet's account. */
 export class HttpLineEscalations implements LineEscalations {
   constructor(
     private readonly http: LtHttp,
-    private readonly tokenFor: (as: Actor) => string,
+    private readonly token: string,
     private readonly claimMinutes = 24 * 60,
   ) {}
 
-  claim(as: Actor, id: string): Promise<VerbResult> {
-    return this.verb(as, 'POST', `/escalations/${id}/claim`, { durationMinutes: this.claimMinutes });
+  claim(id: string): Promise<VerbResult> {
+    return this.verb('POST', `/escalations/${id}/claim`, { durationMinutes: this.claimMinutes });
   }
 
-  accumulate(as: Actor, id: string, itemKey: string, payload: Record<string, any>, metadata?: Record<string, any>): Promise<VerbResult> {
-    return this.held(as, id, () => this.verb(as, 'POST', `/escalations/${id}/accumulate`, { itemKey, payload, ...(metadata ? { metadata } : {}) }));
+  accumulate(id: string, itemKey: string, payload: Record<string, any>, metadata?: Record<string, any>): Promise<VerbResult> {
+    return this.held(id, () => this.verb('POST', `/escalations/${id}/accumulate`, { itemKey, payload, ...(metadata ? { metadata } : {}) }));
   }
 
-  resolve(as: Actor, id: string, payload: Record<string, any>): Promise<VerbResult> {
-    return this.held(as, id, () => this.verb(as, 'POST', `/escalations/${id}/resolve`, { resolverPayload: payload }));
+  resolve(id: string, payload: Record<string, any>): Promise<VerbResult> {
+    return this.held(id, () => this.verb('POST', `/escalations/${id}/resolve`, { resolverPayload: payload }));
   }
 
   /** A verb on a row whose claim lapsed while the gateway held it, as a long watch: claim again, then repeat it once. */
-  private async held(as: Actor, id: string, run: () => Promise<VerbResult>): Promise<VerbResult> {
+  private async held(id: string, run: () => Promise<VerbResult>): Promise<VerbResult> {
     const first = await run();
     if (!first.expired) return first;
-    const claimed = await this.claim(as, id);
+    const claimed = await this.claim(id);
     return claimed.outcome === VERB_OUTCOME.DONE ? run() : first;
   }
 
-  async create(as: Actor, input: CreateRowInput): Promise<CreatedRow> {
-    const row = await this.http.request<CreatedRow>('POST', '/escalations', this.tokenFor(as), input);
+  async create(input: CreateRowInput): Promise<CreatedRow> {
+    const row = await this.http.request<CreatedRow>('POST', '/escalations', this.token, input);
     return { id: row.id, ...(row.status ? { status: row.status } : {}), ...(row.created_at ? { created_at: row.created_at } : {}) };
   }
 
@@ -99,7 +99,7 @@ export class HttpLineEscalations implements LineEscalations {
   async items(id: string): Promise<RowItem[]> {
     try {
       const view = await this.http.request<{ items: { itemKey: string; payload?: Record<string, any>; actor?: string | null }[] }>(
-        'GET', `/escalations/${id}/items`, this.tokenFor(CONTROLLER),
+        'GET', `/escalations/${id}/items`, this.token,
       );
       return view.items.map((i) => ({ itemKey: i.itemKey, payload: i.payload ?? {}, ...(i.actor ? { actor: i.actor } : {}) }));
     } catch (err) {
@@ -111,7 +111,7 @@ export class HttpLineEscalations implements LineEscalations {
   async get(id: string): Promise<Record<string, any> | null> {
     if (!isUuid(id)) return null;
     try {
-      return await this.http.request<Record<string, any>>('GET', `/escalations/${encodeURIComponent(id)}`, this.tokenFor(CONTROLLER));
+      return await this.http.request<Record<string, any>>('GET', `/escalations/${encodeURIComponent(id)}`, this.token);
     } catch (err) {
       if (err instanceof LtHttpError && (err.status === 403 || err.status === 404)) return null;
       throw err;
@@ -123,7 +123,7 @@ export class HttpLineEscalations implements LineEscalations {
       const query = new URLSearchParams({
         ...filter, status: 'pending', limit: String(OPEN_PAGE), offset: String(offset), sort_by: 'created_at', order: 'asc',
       });
-      const page = await this.http.request<{ escalations: Record<string, any>[] }>('GET', `/escalations?${query}`, this.tokenFor(CONTROLLER));
+      const page = await this.http.request<{ escalations: Record<string, any>[] }>('GET', `/escalations?${query}`, this.token);
       return page.escalations;
     });
   }
@@ -131,13 +131,13 @@ export class HttpLineEscalations implements LineEscalations {
   async listEnded(filter: EndedRowQuery): Promise<Record<string, any>[]> {
     const fields = Object.entries(endedListQuery(filter))
       .map(([k, v]): [string, string] => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)]);
-    const page = await this.http.request<{ escalations: Record<string, any>[] }>('GET', `/escalations?${new URLSearchParams(fields)}`, this.tokenFor(CONTROLLER));
+    const page = await this.http.request<{ escalations: Record<string, any>[] }>('GET', `/escalations?${new URLSearchParams(fields)}`, this.token);
     return page.escalations;
   }
 
-  private async verb(as: Actor, method: string, path: string, body: unknown): Promise<VerbResult> {
+  private async verb(method: string, path: string, body: unknown): Promise<VerbResult> {
     try {
-      await this.http.request(method, path, this.tokenFor(as), body);
+      await this.http.request(method, path, this.token, body);
       return { outcome: VERB_OUTCOME.DONE };
     } catch (err) {
       const outcome = err instanceof LtHttpError && err.status !== undefined ? verbOutcomeOf(err.status) : null;

@@ -11,7 +11,7 @@ import { ROW_TYPE, arrivedUnit, handoffProgress, rowFleetId } from '../contracts
 import { readAnswer } from '../requests';
 import { learnsAddress, operatorRole, type LineDef } from '../../../lib/machines/line';
 import type { AddressBook } from './address-book';
-import { CONTROLLER, type Action } from './actions';
+import type { Action } from './actions';
 import { overdueDecision, trackRequest } from './plan-request';
 import { resolverPayloadOf, type LineEscalations } from './escalations';
 import { dispatchJobs } from './jobs';
@@ -137,7 +137,7 @@ export async function arrivalsOnRows(state: GatewayState, lt: LineEscalations, d
     }
     if (missing.length) continue;
     if (row.dispatch === DISPATCH_STATE.ACCEPTED) {
-      actions.push({ kind: 'resolve', as: to, rowId: row.id, payload: { received: true, receiver: to, units } });
+      actions.push({ kind: 'resolve', rowId: row.id, payload: { received: true, receiver: to, units } });
       continue;
     }
     const byUnit = new Map(items.filter((i) => arrivedUnit(i.itemKey)).map((i) => [i.payload.unitId, i.payload]));
@@ -179,7 +179,7 @@ export async function restoreRequests(state: GatewayState, lt: LineEscalations, 
     const track = state.requests.get(row.metadata?.requestId);
     if (!track) {
       const decision = overdueDecision(row.metadata?.rowType);
-      actions.push({ kind: 'resolve', as: CONTROLLER, rowId: row.id, payload: { decision, note: `${row.metadata?.rowType ?? 'request'} ${row.metadata?.requestId} has ended` } });
+      actions.push({ kind: 'resolve', rowId: row.id, payload: { decision, note: `${row.metadata?.rowType ?? 'request'} ${row.metadata?.requestId} has ended` } });
       continue;
     }
     track.overdue = true;

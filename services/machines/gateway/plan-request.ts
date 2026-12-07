@@ -9,7 +9,7 @@ import { DECISION, ROW_TYPE } from '../contracts';
 import { noticeRow, readParkedFacets, requestRef, requestRow } from '../requests';
 import type { Inspection, ParsedTopic } from '../../../lib/machines/protocol';
 import type { EscalationEvent } from '../../../lib/machines/transport';
-import { CONTROLLER, type Action } from './actions';
+import type { Action } from './actions';
 import type { GatewayState, RequestTrack } from './state';
 import { rowOpsOf } from './plan-shared';
 
@@ -61,7 +61,7 @@ export function endRequest(state: GatewayState, rowId: string, note: string): Ac
   const track = state.requests.get(rowId);
   state.requests.delete(rowId);
   if (!track?.overdueRowId) return [];
-  return [{ kind: 'resolve', as: CONTROLLER, rowId: track.overdueRowId, payload: { decision: overdueDecision(track.type), note } }];
+  return [{ kind: 'resolve', rowId: track.overdueRowId, payload: { decision: overdueDecision(track.type), note } }];
 }
 
 /** A request or notice row's event: watch a new one, send a request's answer, and close the overdue row of one that ended. */

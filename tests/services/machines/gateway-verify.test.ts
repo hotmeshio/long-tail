@@ -2,13 +2,13 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { JOB_EVENT, OP } from '../../../lib/machines/protocol';
 import { commandRow, commandTarget } from '../../../services/machines/commands';
-import { CONTROLLER } from '../../../services/machines/gateway/actions';
 import { ROW_TYPE } from '../../../services/machines/contracts';
 import { concernsLine, statusFits } from '../../../services/machines/gateway/plan-escalation';
 import { GatewayState } from '../../../services/machines/gateway/state';
 import { facetsFor, startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { sleep, until } from '../../helpers/machine-line-fixtures';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -41,9 +41,9 @@ describe('the gateway acts on stored rows, never on what an event claims', () =>
     expect(rig.lt.rows.get(review.id)!.status).toBe('pending');
   });
 
-  it('a command row on a role the controller cannot read is left alone', async () => {
+  it('a command row on a role the fleet account cannot read is left alone', async () => {
     rig = await startRig();
-    rig.lt.holds.set(CONTROLLER, new Set(['line-trim', 'line-inspect', 'line-exit', 'line-operator']));
+    rig.lt.fleetRoles = new Set(['line-trim', 'line-inspect', 'line-exit', 'line-operator']);
     const row = rig.lt.parkRow(commandRow(PRESS, OP.PAUSE));
     await sleep(50);
     await rig.gateway.idle();
@@ -62,7 +62,7 @@ describe('the gateway acts on stored rows, never on what an event claims', () =>
   it('an invented cancel for a live handoff changes nothing; the unit still arrives', async () => {
     rig = await startRig();
     const row = rig.park('U1', null, 'press-01');
-    await until(() => rig.lt.rows.get(row.id)!.assigned_to === 'press-01', 2_000);
+    await until(() => rig.lt.rows.get(row.id)!.assigned_to === FLEET, 2_000);
     forge(row.id, 'cancelled', row.role, { type: ROW_TYPE.HANDOFF, status: 'cancelled', metadata: row.metadata });
     const ended = await rig.lt.ended(row.id, 3_000);
     expect(ended.resolver_payload).toMatchObject({ received: true });

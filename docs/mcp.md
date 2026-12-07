@@ -443,7 +443,7 @@ The machines server is a built-in MCP server over [machines](machines.md): the f
 | `inspect_machine_message` | A dry run of one MQTT message on the leader's state: what the codec reads and what the gateway would do, nothing applied | any caller |
 | `send_machine_command` | Parks a `machine-command` escalation on the machine's role as the caller, so that role's write access decides; the gateway resolves it with the machine's reply | any caller |
 | `declare_machine_line` | Writes a fleet's stored definition: validated, versioned, its roles applied, run on every replica; a stale `version` is a conflict | administrators |
-| `retire_machine_line` | Removes a fleet from the registry; every replica stops it, its roles and bot accounts stay | administrators |
+| `retire_machine_line` | Removes a fleet from the registry; every replica stops it, its roles and its account stay | administrators |
 
 Read-scoped callers (`mcp:read`, or a read-only exposure) see the three reads only. The tools mirror the [routes](machines.md#routes) under `/api/machines`.
 

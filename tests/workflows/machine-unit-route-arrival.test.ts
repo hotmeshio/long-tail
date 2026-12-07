@@ -7,7 +7,6 @@ import { CHANNEL, DISPATCH_ON, OP } from '../../lib/machines/protocol';
 import { identOf } from '../../lib/machines/line';
 import { jobIdFor, fleetSteps } from '../../examples/workflows/machine-line/workflows/route';
 import { itemKeys, signalKeys } from '../../services/machines/contracts';
-import { CONTROLLER } from '../../services/machines/gateway/actions';
 import { until } from '../helpers/machine-line-fixtures';
 import { sendAsMachine } from '../helpers/machine-line-directional';
 import { eventually, startWorkflowRig, type WorkflowRig } from '../helpers/machine-line-workflow-rig';
@@ -26,7 +25,7 @@ const pressAddress = () => identOf(rig.line, 'press-01').address!;
 const dispatchesFor = (routeKey: string) =>
   rig.harness.recorder.commands(pressAddress(), OP.DISPATCH).filter((c) => c.args.jobId.startsWith(routeKey));
 const itemsOf = async (id: string) =>
-  ((await escalationApi.getEscalationItems({ id }, { userId: rig.users.get(CONTROLLER)! })).data as any).items as { itemKey: string; payload: any }[];
+  ((await escalationApi.getEscalationItems({ id }, { userId: rig.fleetUserId })).data as any).items as { itemKey: string; payload: any }[];
 
 /** The unit reaches the press, which runs the job; a person takes it off at line exit. */
 async function finishRoute(routeKey: string, unitId: string, handle: { result(): Promise<unknown> }) {
@@ -40,7 +39,7 @@ async function finishRoute(routeKey: string, unitId: string, handle: { result():
 }
 
 describe('machine unit route, dispatching on arrival', () => {
-  it('the job goes out only after the scan; the machine bot records the arrival, then takes the row', async () => {
+  it('the job goes out only after the scan; the arrival is recorded, then the row is taken', async () => {
     const routeKey = `R${Durable.guid().slice(0, 8)}`;
     const handle = await rig.start(routeKey, ['G1'], { steps: [step()] });
     const row = await rig.rowBySignal(signalKeys.handoff(routeKey, 0, 1));
@@ -55,8 +54,8 @@ describe('machine unit route, dispatching on arrival', () => {
       return r.status === 'resolved' ? r : null;
     });
     expect(ended.id).toBe(row.id);
-    expect(ended.assigned_to).toBe(rig.users.get('press-01'));
-    expect((ended.metadata as any).resolved_by).toBe(rig.users.get('press-01'));
+    expect(ended.assigned_to).toBe(rig.fleetUserId);
+    expect((ended.metadata as any).resolved_by).toBe(rig.fleetUserId);
     const [arrived] = await itemsOf(row.id);
     expect(arrived).toMatchObject({ itemKey: itemKeys.arrived('G1'), payload: { unitId: 'G1', arrival: { visitId: 'visit-1' } } });
     expect(dispatchesFor(routeKey)).toHaveLength(1);
@@ -74,7 +73,7 @@ describe('machine unit route, dispatching on arrival', () => {
     const recorded = await escalationApi.accumulateItem({
       id: row.id, itemKey: itemKeys.arrived('H1'),
       payload: { unitId: 'H1', carrierId: 'CR-H1', arrival: { event: 'arrived', unitId: 'H1', carrierId: 'CR-H1', visitId: 'visit-9' } },
-    }, { userId: rig.users.get('press-01')! });
+    }, { userId: rig.fleetUserId });
     expect(recorded.status).toBeLessThan(300);
 
     rig.gateway = await rig.startGateway();
@@ -82,7 +81,7 @@ describe('machine unit route, dispatching on arrival', () => {
       const r = await rig.rowBySignal(signalKeys.handoff(routeKey, 0, 1));
       return r.status === 'resolved' ? r : null;
     });
-    expect((ended.metadata as any).resolved_by).toBe(rig.users.get('press-01'));
+    expect((ended.metadata as any).resolved_by).toBe(rig.fleetUserId);
     expect(dispatchesFor(routeKey)).toHaveLength(1);
     expect(dispatchesFor(routeKey)[0].args.units[0].arrival).toMatchObject({ visitId: 'visit-9' });
 

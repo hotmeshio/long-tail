@@ -10,7 +10,19 @@ import { getPool } from './index';
  */
 export const CONFIG_APPLY_LOCK_ID = 8675310;
 
-export async function withConfigLock<T>(fn: () => Promise<T>): Promise<T> {
+let queued: Promise<unknown> = Promise.resolve();
+
+/**
+ * Runs `fn` under the config lock. Callers in one process take turns, so the
+ * process holds one pooled connection for the lock however many are waiting.
+ */
+export function withConfigLock<T>(fn: () => Promise<T>): Promise<T> {
+  const turn = queued.then(() => runLocked(fn));
+  queued = turn.catch(() => undefined);
+  return turn;
+}
+
+async function runLocked<T>(fn: () => Promise<T>): Promise<T> {
   const pool = getPool();
   const client = await pool.connect();
   try {

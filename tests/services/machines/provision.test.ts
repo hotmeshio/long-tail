@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 
 import { LtHttp } from '../../../services/machines/gateway/lt-http';
-import { SESSION_KEY_NAME, adminToken, lineIdentities, provisionIdentities } from '../../../services/machines/gateway/provision';
+import { SESSION_KEY_NAME, adminToken, fleetAccount, provisionFleetAccount } from '../../../services/machines/gateway/provision';
+import { controllerName } from '../../../lib/machines/line';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { FakeLtServer } from '../../helpers/machine-line-lt-server';
 
@@ -43,32 +44,37 @@ function botServer() {
   return { s, bots };
 }
 
-describe('gateway identities', () => {
-  it('a bot per machine on its station roles and line exit, plus the controller on the operator role', () => {
-    const ids = lineIdentities(DEMO_FLEET);
-    expect(ids.map((i) => i.botName)).toEqual([
-      'line-controller-site-1-line-1', 'machine-site-1-line-1-press-01', 'machine-site-1-line-1-cut-01', 'machine-site-1-line-1-inspect-01',
-    ]);
-    expect(ids[0].roles).toContain('line-operator');
-    expect(ids[1].roles).toEqual(['line-bond', 'line-trim', 'line-inspect', 'line-exit']);
+describe('the fleet account over HTTP', () => {
+  it('one account per fleet, on every station role, the receiver roles and the operator role', () => {
+    const account = fleetAccount(DEMO_FLEET);
+    expect(account.name).toBe('line-controller-site-1-line-1');
+    expect(controllerName('site-1', 'line-1')).toBe(account.name);
+    expect(account.roles).toEqual(['line-bond', 'line-trim', 'line-inspect', 'line-exit', 'line-operator']);
   });
 
-  it('creates missing bots, then on the next boot reuses them, adds new roles and rotates the session key', async () => {
+  it('creates the account once, then on the next boot reuses it, adds new roles and rotates the session key', async () => {
     const { s, bots } = botServer();
     server = await s.start();
     const http = new LtHttp(server.baseUrl);
-    const first = await provisionIdentities(http, 'admin', DEMO_FLEET);
-    expect([...first.keys()]).toEqual(['controller', 'press-01', 'cut-01', 'inspect-01']);
-    expect(bots.size).toBe(4);
+    const first = await provisionFleetAccount(http, 'admin', DEMO_FLEET);
+    expect(bots.size).toBe(1);
 
-    const press = [...bots.values()].find((b) => b.external_id.endsWith('press-01'))!;
-    press.roles = press.roles.filter((r) => r !== 'line-exit');
-    const second = await provisionIdentities(http, 'admin', DEMO_FLEET);
-    expect(bots.size).toBe(4);
-    expect(press.roles).toContain('line-exit');
-    expect(press.keys.filter((k) => k.name === SESSION_KEY_NAME)).toHaveLength(1);
-    expect(second.get('press-01')).not.toBe(first.get('press-01'));
+    const [bot] = [...bots.values()];
+    bot.roles = bot.roles.filter((r) => r !== 'line-exit');
+    const second = await provisionFleetAccount(http, 'admin', DEMO_FLEET);
+    expect(bots.size).toBe(1);
+    expect(bot.roles).toContain('line-exit');
+    expect(bot.keys.filter((k) => k.name === SESSION_KEY_NAME)).toHaveLength(1);
+    expect(second).not.toBe(first);
     expect(server.seen.every((r) => r.auth === 'Bearer admin')).toBe(true);
+  });
+
+  it('a fleet of any size is one account', async () => {
+    const { s, bots } = botServer();
+    server = await s.start();
+    const machines = Array.from({ length: 100 }, (_, n) => ({ ...DEMO_FLEET.machines[0], machineId: `press-${n}` }));
+    await provisionFleetAccount(new LtHttp(server.baseUrl), 'admin', { ...DEMO_FLEET, machines });
+    expect(bots.size).toBe(1);
   });
 
   it('logs in with a token or a username and password, and refuses neither', async () => {

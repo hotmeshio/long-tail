@@ -2,10 +2,10 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { OP, genericCodec, type LineCodec, type RowOp } from '../../../lib/machines/protocol';
 import { commandRow, commandTarget } from '../../../services/machines/commands';
-import { CONTROLLER } from '../../../services/machines/gateway/actions';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
 import { ROOT } from '../../helpers/machine-line-fixtures';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -24,7 +24,7 @@ describe('one-way row ops', () => {
     const started = Date.now();
     const ended = await rig.lt.ended(ask(BEACON, { text: 'hello' }).id);
     expect(Date.now() - started).toBeLessThan(1_000);
-    expect(ended.resolved_by).toBe(CONTROLLER);
+    expect(ended.resolved_by).toBe(FLEET);
     expect(ended.resolver_payload).toMatchObject({ accepted: true, machineId: 'press-01', op: BEACON, status: 'sent' });
     await rig.gateway.idle();
     const sent = rig.recorder.commands('press-01', BEACON);
@@ -54,9 +54,9 @@ describe('one-way row ops', () => {
   it('ops declared by name still ask and resolve with the reply', async () => {
     rig = await startRig({}, {}, DEMO_FLEET, { codec: codecOf(['purge', { op: BEACON, reply: false }]) });
     const paused = await rig.lt.ended(ask(OP.PAUSE).id);
-    expect(paused.resolved_by).toBe('press-01');
+    expect(paused.resolved_by).toBe(FLEET);
     const purged = await rig.lt.ended(ask('purge').id);
-    expect(purged.resolved_by).toBe('press-01');
+    expect(purged.resolved_by).toBe(FLEET);
     expect(purged.resolver_payload).toMatchObject({ status: 'refused' });
   });
 });

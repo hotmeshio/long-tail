@@ -2,7 +2,6 @@ import { describe, it, expect, afterEach } from 'vitest';
 
 import { MODE, OP, genericCodec, type LineCodec } from '../../../lib/machines/protocol';
 import { commandRow, commandTarget } from '../../../services/machines/commands';
-import { CONTROLLER } from '../../../services/machines/gateway/actions';
 import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
 import { MachineGateway } from '../../../services/machines/gateway/gateway';
@@ -10,6 +9,7 @@ import { GATEWAY_SETTINGS, startRig, type LineRig } from '../../helpers/machine-
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { REFUSAL_CODE } from '../../../examples/workflows/machine-line/mock/cell';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -22,7 +22,7 @@ describe('machine-command rows', () => {
   it('pause and resume: the machine resolves each row with its reply', async () => {
     rig = await startRig();
     const paused = await rig.lt.ended(ask(OP.PAUSE).id);
-    expect(paused.resolved_by).toBe('press-01');
+    expect(paused.resolved_by).toBe(FLEET);
     expect(paused.resolver_payload).toMatchObject({ accepted: true, machineId: 'press-01', op: 'pause', status: 'accepted' });
     expect(press().enabled).toBe(false);
     const resumed = await rig.lt.ended(ask(OP.RESUME).id);
@@ -44,7 +44,7 @@ describe('machine-command rows', () => {
   it('a changeover to a version the machine does not hold is refused, as data on the row, with the machine\'s code', async () => {
     rig = await startRig();
     const ended = await rig.lt.ended(ask(OP.CHANGEOVER, { recipe: { id: 'RCP-NONE', version: '9' } }).id);
-    expect(ended.resolved_by).toBe('press-01');
+    expect(ended.resolved_by).toBe(FLEET);
     expect(ended.resolver_payload).toMatchObject({ accepted: false, status: 'refused', code: REFUSAL_CODE.RECIPE_NOT_HELD });
     expect(ended.resolver_payload!.reason).toMatch(/not held/);
   });
@@ -52,7 +52,7 @@ describe('machine-command rows', () => {
   it('an op a row may not ask for, or a machine off the line, is unsupported and never sent', async () => {
     rig = await startRig();
     const dispatch = await rig.lt.ended(ask(OP.DISPATCH).id);
-    expect(dispatch.resolved_by).toBe(CONTROLLER);
+    expect(dispatch.resolved_by).toBe(FLEET);
     expect(dispatch.resolver_payload).toMatchObject({ accepted: false, status: 'unsupported' });
     const stranger = await rig.lt.ended(ask(OP.START, {}, 'mill-99').id);
     expect(stranger.resolver_payload).toMatchObject({ accepted: false, status: 'unsupported' });
@@ -64,7 +64,7 @@ describe('machine-command rows', () => {
     rig = await startRig({}, { replyTimeoutMs: 20 });
     await rig.line.network('press-01', { mode: 'drop' });
     const ended = await rig.lt.ended(ask(OP.STOP).id);
-    expect(ended.resolved_by).toBe(CONTROLLER);
+    expect(ended.resolved_by).toBe(FLEET);
     expect(ended.resolver_payload).toMatchObject({ accepted: false, status: 'no-reply' });
     expect(Date.parse(rig.recorder.commands('press-01', OP.STOP)[0].args.expiresAt)).toBeLessThan(Date.now());
     await rig.gateway.idle();
@@ -97,7 +97,7 @@ describe('ops a row may ask for', () => {
     rig = await startRig();
     const before = rig.recorder.of('press-01', 'snapshot').length;
     const ended = await rig.lt.ended(ask(OP.SNAPSHOT).id);
-    expect(ended.resolved_by).toBe('press-01');
+    expect(ended.resolved_by).toBe(FLEET);
     expect(ended.resolver_payload).toMatchObject({ accepted: true, op: OP.SNAPSHOT, status: 'accepted' });
     await until(() => rig.recorder.of('press-01', 'snapshot').length > before);
   });
@@ -107,10 +107,10 @@ describe('ops a row may ask for', () => {
     rig = await startRig({}, {}, DEMO_FLEET, { codec });
     const purged = await rig.lt.ended(ask('purge').id);
     expect(rig.recorder.commands('press-01', 'purge')).toHaveLength(1);
-    expect(purged.resolved_by).toBe('press-01');
+    expect(purged.resolved_by).toBe(FLEET);
     expect(purged.resolver_payload).toMatchObject({ accepted: false, op: 'purge', status: 'refused', code: REFUSAL_CODE.UNKNOWN_OP });
     const other = await rig.lt.ended(ask('rinse').id);
-    expect(other.resolved_by).toBe(CONTROLLER);
+    expect(other.resolved_by).toBe(FLEET);
     expect(other.resolver_payload).toMatchObject({ accepted: false, status: 'unsupported' });
     expect(other.resolver_payload!.reason).toMatch(/one of .*purge/);
     expect(rig.recorder.commands('press-01', 'rinse')).toEqual([]);
@@ -123,12 +123,12 @@ describe('ops a row may ask for', () => {
 });
 
 describe('commands the codec has no message for', () => {
-  it('a command row resolves unsupported at once, by the controller, and nothing is sent', async () => {
+  it('a command row resolves unsupported at once, and nothing is sent', async () => {
     rig = await startRig({}, { replyTimeoutMs: 5_000 }, DEMO_FLEET, { codec: codecWithout(OP.PAUSE) });
     const started = Date.now();
     const ended = await rig.lt.ended(ask(OP.PAUSE).id);
     expect(Date.now() - started).toBeLessThan(1_000);
-    expect(ended.resolved_by).toBe(CONTROLLER);
+    expect(ended.resolved_by).toBe(FLEET);
     expect(ended.resolver_payload).toMatchObject({ accepted: false, op: 'pause', status: 'unsupported' });
     expect(rig.recorder.commands('press-01', OP.PAUSE)).toEqual([]);
     expect(press().enabled).toBe(true);

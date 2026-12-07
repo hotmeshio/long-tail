@@ -6,7 +6,7 @@ import { LINE_ROLE } from '../../../services/machines/contracts';
 import { identOf, machineById, stationRole } from '../../../lib/machines/line';
 import { CHANNEL, JOB_EVENT, LEVEL, REPLY_STATUS, alarmTopic, buildEnvelope, lineFilter, machineTopic } from '../../../lib/machines/protocol';
 import { MemoryBroker, MemoryEscalationFeed, MemoryMachineBus } from '../../../lib/machines/transport';
-import { FakeLongTail } from '../../../services/machines/testing/fake-long-tail';
+import { FLEET, FakeLongTail } from '../../../services/machines/testing/fake-long-tail';
 import { sleep, until } from '../../../services/machines/testing/wait';
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 import { GATEWAY_SETTINGS, facetsFor } from '../../helpers/machine-line-gateway-harness';
@@ -57,7 +57,7 @@ const alarm = (r: Rig, active: boolean) =>
 /** The dispatch into the press, accepted and claimed, its units not yet arrived. */
 async function running(r: Rig, extra: Record<string, unknown> = {}) {
   const row = r.lt.park(stationRole(machineById(DEMO_FLEET, PRESS).process), { ...facetsFor('U1', null, PRESS), ...extra } as ReturnType<typeof facetsFor>);
-  await until(() => r.lt.rows.get(row.id)?.assigned_to === PRESS);
+  await until(() => r.lt.rows.get(row.id)?.assigned_to === FLEET);
   return row;
 }
 
@@ -72,7 +72,7 @@ describe('job lifecycle on the row', () => {
     await until(() => keysOf(rig!, row.id).length === 4);
     await sleep(50);
     expect(keysOf(rig, row.id)).toEqual(['started:U1', 'progress:U1:25', 'progress:U1:50', 'progress:U1:75']);
-    expect(rig.lt.rows.get(row.id)!.items.every((i) => i.actor === PRESS)).toBe(true);
+    expect(rig.lt.rows.get(row.id)!.items.every((i) => i.actor === FLEET)).toBe(true);
     expect(rig.lt.rows.get(row.id)!.metadata.progress).toMatchObject({ percent: 75, remainingSec: 25, detail: { layer: 75 } });
 
     job(rig, JOB_EVENT.ARRIVED);

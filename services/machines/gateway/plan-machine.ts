@@ -16,9 +16,9 @@
 import { DECISION, HANDOFF_ERROR, HANDOFF_EXIT, itemKeys } from '../contracts';
 import { JOB_EVENT, JOB_RESULT, MESSAGE_KIND, OP, type Envelope, type Inspection, type ParsedTopic } from '../../../lib/machines/protocol';
 import { DISPOSITION } from '../../../lib/machines/transport';
-import { CONTROLLER, type Action, type Plan } from './actions';
+import type { Action, Plan } from './actions';
 import { dispatchAction, latestArrival } from './pacing';
-import { failHandoff, holdForResolver } from './plan-shared';
+import { failHandoff, holdForFleet } from './plan-shared';
 import { dispatchJobs, jobOwns } from './jobs';
 import { noteJobEvent } from './lifecycle';
 import { alarmsNoLongerListed, planAlarm } from './plan-alarm';
@@ -71,7 +71,7 @@ function heard(state: GatewayState, m: string): Action[] {
   if (!link.quietRowId) return [];
   const rowId = link.quietRowId;
   link.quietRowId = undefined;
-  return [{ kind: 'resolve', as: CONTROLLER, rowId, payload: { decision: DECISION.RESTORED, note: `${m} is talking again` } }];
+  return [{ kind: 'resolve', rowId, payload: { decision: DECISION.RESTORED, note: `${m} is talking again` } }];
 }
 
 /** Ack when the matching row already closed (a replay or a cancel); otherwise wait for the row. */
@@ -131,7 +131,7 @@ function planJob(state: GatewayState, m: string, b: Record<string, any>, at: str
       ? { keys: units.map(itemKeys.arrived), then: [dispatchAction(withArrival(row, unitId, b, arrivedAt), m, ttl)] }
       : { keys: units.map(itemKeys.arrived), payload: { received: true, receiver: m, units } };
     return ack([...early, {
-      kind: 'accumulate', as: m, rowId: row.id, itemKey: itemKeys.arrived(unitId),
+      kind: 'accumulate', rowId: row.id, itemKey: itemKeys.arrived(unitId),
       payload: {
         unitId, carrierId: b.carrierId ?? null, from: b.peer ?? null, at: arrivedAt,
         ...(row.dispatch === DISPATCH_STATE.ARRIVING ? { arrival: b } : {}),
@@ -148,7 +148,7 @@ function planJob(state: GatewayState, m: string, b: Record<string, any>, at: str
     }
     state.takeFinish(m, unitId);
     if (b.result === JOB_RESULT.OK) return ack([releasedAction(row, m, b, true)]);
-    return ack([holdForResolver(row, m), releasedAction(row, m, b), ...failHandoff(state, row, m, {
+    return ack([holdForFleet(row), releasedAction(row, m, b), ...failHandoff(state, row, m, {
       received: false, unitId, errorCode: HANDOFF_ERROR.SENDER_REJECTED, result: b.result, reason: b.reason ?? null,
       detail: `${m} finished ${unitId}: ${b.result}${b.reason ? ` (${b.reason})` : ''}`,
     })]);
@@ -189,7 +189,7 @@ function releasedAction(row: HandoffRow, m: string, b: Record<string, any>, done
   const units = row.units.map((u) => u.unitId);
   const ends = done && row.exit === HANDOFF_EXIT.FINISH && !row.toMachine;
   return {
-    kind: 'accumulate', as: m, rowId: row.id, itemKey: itemKeys.released(b.unitId), payload: b, metadata: traceFacets(row.trace),
+    kind: 'accumulate', rowId: row.id, itemKey: itemKeys.released(b.unitId), payload: b, metadata: traceFacets(row.trace),
     ...(ends ? { complete: { keys: units.map(itemKeys.released), payload: { received: true, units } } } : {}),
   };
 }
@@ -224,7 +224,7 @@ function planPresence(state: GatewayState, m: string, b: Record<string, any>): P
   // Back from a drop: ask for the full state rather than wait for the next heartbeat.
   if (wasOffline || reconnected) actions.push({ kind: 'command', machineId: m, op: OP.SNAPSHOT, cmdId: `${m}:resync:${session ?? link.since}`, args: {} });
   if (link.rowId) {
-    actions.push({ kind: 'resolve', as: CONTROLLER, rowId: link.rowId, payload: { decision: DECISION.RESTORED, note: `${m} back online` } });
+    actions.push({ kind: 'resolve', rowId: link.rowId, payload: { decision: DECISION.RESTORED, note: `${m} back online` } });
     link.rowId = undefined;
   }
   return ack(actions);

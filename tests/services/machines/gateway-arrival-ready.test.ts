@@ -8,6 +8,7 @@ import { GATEWAY_LOG } from '../../../services/machines/gateway/log';
 import { RecordingLog } from '../../../services/machines/testing/recording-log';
 import { ROOT, sleep, until } from '../../helpers/machine-line-fixtures';
 import { startRig, type LineRig } from '../../helpers/machine-line-gateway-harness';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: LineRig;
 afterEach(async () => rig?.stop());
@@ -43,10 +44,10 @@ describe('dispatch on arrival: a machine that prepares its jobs', () => {
     await until(() => dispatches().length);
     reply(dispatchCommandId(row.id), REPLY_STATUS.ACCEPTED, 'recorded; fetching the artifact', { preparing: true });
     await until(() => log.of(GATEWAY_LOG.DISPATCH_PREPARING).length);
-    expect(rig.lt.rows.get(row.id)).toMatchObject({ status: 'pending', assigned_to: 'press-01' });
+    expect(rig.lt.rows.get(row.id)).toMatchObject({ status: 'pending', assigned_to: FLEET });
     reply(dispatchCommandId(row.id), REPLY_STATUS.COMPLETED, 'artifact verified');
     const ended = await rig.lt.ended(row.id);
-    expect(ended).toMatchObject({ status: 'resolved', resolved_by: 'press-01' });
+    expect(ended).toMatchObject({ status: 'resolved', resolved_by: FLEET });
     expect(ended.resolver_payload).toMatchObject({ received: true, receiver: 'press-01', units: ['U1'] });
   });
 
@@ -54,9 +55,9 @@ describe('dispatch on arrival: a machine that prepares its jobs', () => {
     const log = new RecordingLog();
     await silentMock(log);
     const claim = rig.lt.claim.bind(rig.lt);
-    rig.lt.claim = async (as, id) => {
+    rig.lt.claim = async (id) => {
       await sleep(200);
-      return claim(as, id);
+      return claim(id);
     };
     const row = rig.park('U1', null, 'press-01');
     scanIn('U1');
@@ -64,7 +65,7 @@ describe('dispatch on arrival: a machine that prepares its jobs', () => {
     reply(dispatchCommandId(row.id), REPLY_STATUS.ACCEPTED, 'recorded', { preparing: true });
     reply(dispatchCommandId(row.id), REPLY_STATUS.COMPLETED, 'ready at once');
     const ended = await rig.lt.ended(row.id);
-    expect(ended).toMatchObject({ status: 'resolved', resolved_by: 'press-01', assigned_to: 'press-01' });
+    expect(ended).toMatchObject({ status: 'resolved', resolved_by: FLEET, assigned_to: FLEET });
     expect(ended.resolver_payload).toMatchObject({ received: true, units: ['U1'] });
     expect(log.of(GATEWAY_LOG.VERB_INVALID)).toEqual([]);
     expect(log.of(GATEWAY_LOG.DISPATCH_PREPARING)).toEqual([]);
@@ -79,7 +80,7 @@ describe('dispatch on arrival: a machine that prepares its jobs', () => {
     await until(() => rig.lt.rows.get(row.id)?.assigned_to);
     reply(dispatchCommandId(row.id), REPLY_STATUS.FAILED, 'artifact checksum mismatch', { code: 'artifact' });
     const ended = await rig.lt.ended(row.id);
-    expect(ended).toMatchObject({ status: 'resolved', resolved_by: 'press-01' });
+    expect(ended).toMatchObject({ status: 'resolved', resolved_by: FLEET });
     expect(ended.resolver_payload).toMatchObject({ received: false, errorCode: HANDOFF_ERROR.DISPATCH_FAILED, code: 'artifact' });
     expect(ended.resolver_payload!.detail).toMatch(/checksum/);
   });

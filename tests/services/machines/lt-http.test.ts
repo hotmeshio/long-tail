@@ -6,14 +6,14 @@ import { FakeLtServer } from '../../helpers/machine-line-lt-server';
 let server: FakeLtServer;
 afterEach(async () => server?.stop());
 
-const tokens: Record<string, string> = { controller: 'tok-controller', 'press-01': 'tok-press' };
-const client = (s: FakeLtServer, timeoutMs?: number) => new HttpLineEscalations(new LtHttp(s.baseUrl, timeoutMs), (a) => tokens[a]);
+const TOKEN = 'tok-fleet';
+const client = (s: FakeLtServer, timeoutMs?: number) => new HttpLineEscalations(new LtHttp(s.baseUrl, timeoutMs), TOKEN);
 
 describe('Long Tail HTTP client', () => {
-  it('runs each verb with the bearer token of the actor it runs as', async () => {
+  it('runs each verb with the bearer token of the fleet account', async () => {
     server = await new FakeLtServer().on('POST', /\/claim$/, () => ({ status: 200, body: { ok: true } })).start();
-    expect(await client(server).claim('press-01', 'e1')).toEqual({ outcome: 'done' });
-    expect(server.seen[0]).toMatchObject({ path: '/escalations/e1/claim', auth: 'Bearer tok-press', body: { durationMinutes: 1440 } });
+    expect(await client(server).claim('e1')).toEqual({ outcome: 'done' });
+    expect(server.seen[0]).toMatchObject({ path: '/escalations/e1/claim', auth: 'Bearer tok-fleet', body: { durationMinutes: 1440 } });
   });
 
   it('maps 404 and 409 to already, 422 to invalid', async () => {
@@ -23,15 +23,15 @@ describe('Long Tail HTTP client', () => {
       .on('POST', /e422\/resolve$/, () => ({ status: 422, body: { code: 'schema_validation' } }))
       .start();
     const lt = client(server);
-    expect((await lt.resolve('controller', 'e404', {})).outcome).toBe('already');
-    expect((await lt.resolve('controller', 'e409', {})).outcome).toBe('already');
-    expect(await lt.resolve('controller', 'e422', { decision: 'x' })).toMatchObject({ outcome: 'invalid', detail: expect.stringContaining('schema_validation') });
+    expect((await lt.resolve('e404', {})).outcome).toBe('already');
+    expect((await lt.resolve('e409', {})).outcome).toBe('already');
+    expect(await lt.resolve('e422', { decision: 'x' })).toMatchObject({ outcome: 'invalid', detail: expect.stringContaining('schema_validation') });
     expect(server.seen[2].body).toEqual({ resolverPayload: { decision: 'x' } });
   });
 
   it('throws a typed error with status, body and request on any other failure', async () => {
     server = await new FakeLtServer().on('POST', /accumulate$/, () => ({ status: 500, body: { error: 'boom' } })).start();
-    const err = await client(server).accumulate('press-01', 'e1', 'arrived:U1', {}).catch((e) => e);
+    const err = await client(server).accumulate('e1', 'arrived:U1', {}).catch((e) => e);
     expect(err).toBeInstanceOf(LtHttpError);
     expect(err).toMatchObject({ status: 500, body: { error: 'boom' }, context: { method: 'POST', path: '/escalations/e1/accumulate' } });
   });
@@ -50,18 +50,18 @@ describe('Long Tail HTTP client', () => {
     expect(err.message).toMatch(/timed out after 30 ms/);
   });
 
-  it('creates rows, reads item keys and lists open rows as the controller', async () => {
+  it('creates rows, reads item keys and lists open rows as the fleet account', async () => {
     server = await new FakeLtServer()
       .on('POST', /^\/escalations$/, () => ({ status: 201, body: { id: 'e9' } }))
       .on('GET', /\/items$/, () => ({ status: 200, body: { items: [{ itemKey: 'arrived:U1' }, { itemKey: 'released:U1' }] } }))
       .on('GET', /^\/escalations\?/, () => ({ status: 200, body: { escalations: [{ id: 'e1', type: 'handoff' }], total: 1 } }))
       .start();
     const lt = client(server);
-    expect(await lt.create('controller', { type: 'line-alarm', role: 'line-operator', description: 'd', priority: 1, metadata: {} })).toEqual({ id: 'e9' });
+    expect(await lt.create({ type: 'line-alarm', role: 'line-operator', description: 'd', priority: 1, metadata: {} })).toEqual({ id: 'e9' });
     expect(await lt.itemKeys('e1')).toEqual(['arrived:U1', 'released:U1']);
     expect(await lt.listOpen({ type: 'handoff' })).toEqual([{ id: 'e1', type: 'handoff' }]);
     expect(server.seen[2].path).toBe('/escalations?type=handoff&status=pending&limit=500&offset=0&sort_by=created_at&order=asc');
-    expect(server.seen.every((s) => s.auth === 'Bearer tok-controller')).toBe(true);
+    expect(server.seen.every((s) => s.auth === 'Bearer tok-fleet')).toBe(true);
   });
 
   it('a keyed create sends its key and accumulate declaration, and reads back the row that holds the key, with its status', async () => {
@@ -70,7 +70,7 @@ describe('Long Tail HTTP client', () => {
       .on('GET', /\/items$/, () => ({ status: 200, body: { items: [{ itemKey: 'answer', payload: { args: {} }, actor: 'bot-1' }] } }))
       .start();
     const lt = client(server);
-    const row = await lt.create('controller', { type: 'machine-request', role: 'press', description: 'd', priority: 2, metadata: {}, signal_key: 'k-1', accumulate: {} });
+    const row = await lt.create({ type: 'machine-request', role: 'press', description: 'd', priority: 2, metadata: {}, signal_key: 'k-1', accumulate: {} });
     expect(row).toEqual({ id: 'e4', status: 'resolved', created_at: '2026-11-09T00:00:00.000Z' });
     expect(server.seen[0].body).toMatchObject({ signal_key: 'k-1', accumulate: {} });
     expect(await lt.items('e4')).toEqual([{ itemKey: 'answer', payload: { args: {} }, actor: 'bot-1' }]);
@@ -79,8 +79,8 @@ describe('Long Tail HTTP client', () => {
   it('sends an accumulate metadata patch in the body, and none when there is none', async () => {
     server = await new FakeLtServer().on('POST', /accumulate$/, () => ({ status: 200, body: { outcome: 'accepted' } })).start();
     const lt = client(server);
-    await lt.accumulate('press-01', 'e1', 'released:U1', { result: 'ok' }, { lots: ['L-1'] });
-    await lt.accumulate('press-01', 'e1', 'arrived:U1', {});
+    await lt.accumulate('e1', 'released:U1', { result: 'ok' }, { lots: ['L-1'] });
+    await lt.accumulate('e1', 'arrived:U1', {});
     expect(server.seen[0].body).toEqual({ itemKey: 'released:U1', payload: { result: 'ok' }, metadata: { lots: ['L-1'] } });
     expect(server.seen[1].body).toEqual({ itemKey: 'arrived:U1', payload: {} });
   });
@@ -94,7 +94,7 @@ describe('Long Tail HTTP client', () => {
       type: 'handoff', status: 'resolved', limit: '50', offset: '0',
       facets: JSON.stringify({ siteId: 's1', lineId: 'l1' }), orderBy: JSON.stringify([{ field: 'created_at', direction: 'desc' }]),
     });
-    expect(server.seen[0].auth).toBe('Bearer tok-controller');
+    expect(server.seen[0].auth).toBe('Bearer tok-fleet');
   });
 
   it('reads every page of open rows, oldest first', async () => {
@@ -109,7 +109,7 @@ describe('Long Tail HTTP client', () => {
     expect(server.seen).toHaveLength(2);
   });
 
-  it('reads one row as the controller; not found or not readable is null, and a non-uuid id is never sent', async () => {
+  it('reads one row as the fleet account; not found or not readable is null, and a non-uuid id is never sent', async () => {
     const id = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
     const hidden = '9b2f6f4e-1d3c-4a5b-8e7f-0a1b2c3d4e5f';
     server = await new FakeLtServer()
@@ -118,7 +118,7 @@ describe('Long Tail HTTP client', () => {
       .start();
     const lt = client(server);
     expect(await lt.get(id)).toEqual({ id, role: 'line-bond', status: 'pending' });
-    expect(server.seen[0]).toMatchObject({ path: `/escalations/${id}`, auth: 'Bearer tok-controller' });
+    expect(server.seen[0]).toMatchObject({ path: `/escalations/${id}`, auth: 'Bearer tok-fleet' });
     expect(await lt.get(hidden)).toBeNull();
     expect(await lt.get('../users')).toBeNull();
     expect(server.seen).toHaveLength(2);
@@ -130,7 +130,7 @@ describe('Long Tail HTTP client', () => {
       .on('POST', /w1\/resolve$/, () => (tries++ === 0 ? { status: 409, body: { error: 'Your claim has expired', outcome: 'claim-expired' } } : { status: 200, body: {} }))
       .on('POST', /w1\/claim$/, () => ({ status: 200, body: {} }))
       .start();
-    expect(await client(server).resolve('press-01', 'w1', {})).toEqual({ outcome: 'done' });
+    expect(await client(server).resolve('w1', {})).toEqual({ outcome: 'done' });
     expect(server.seen.map((s) => s.path)).toEqual(['/escalations/w1/resolve', '/escalations/w1/claim', '/escalations/w1/resolve']);
   });
 });

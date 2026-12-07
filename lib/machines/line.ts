@@ -16,6 +16,7 @@ export {
   DEFAULT_OPERATOR_ROLE,
   DEFAULT_QUALITY_ROLE,
   controllerId,
+  controllerName,
   exitRole,
   fleetLine,
   machineById,

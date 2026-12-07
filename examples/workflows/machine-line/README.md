@@ -20,7 +20,7 @@ Each machine has a `queueDepth` of 4, so a burst of orders waits in the role que
 | `manual` | `print-02` → person at `harvester` (takes the prints off the plate, bags them) → `bonder` → `finisher` → `inspector` |
 
 Both are the same `machineUnitRoute` workflow walking a list of stations. Each hop parks one job escalation (a `handoff`) on the receiving station's role and waits for it:
-- On a machine's role, the gateway sends the job, claims the escalation as the machine, and resolves it when the units arrive.
+- On a machine's role, the gateway sends the job, claims the escalation, and resolves it when the units arrive.
 - On a person's role, someone resolves it on the dashboard.
 
 Minting one manifest or the other per order runs a share of orders automated.
@@ -88,7 +88,7 @@ docker compose -f docker-compose.yml -f docker-compose.nats.yml -f docker-compos
 
 - Each mock machine speaks as its permanent address from [`factory-fleet-addresses.json`](factory-fleet-addresses.json) (`MACHINE_FLEET_ADDRESSES`), with a certificate whose common name is that address.
 - `machine-site` renders `fleet.json`, the fleet file the start config loads (stations only, `addressing: "learned"`), and an ACL of `pattern` rules on `%u`. This run is the factory alone; the south mock stays out of it.
-- Long Tail binds each station to the machine that claims it as its first messages arrive, and keeps the binding on the station's bot account. The driver and its drills run unchanged.
+- Long Tail binds each station to the machine that claims it as its first messages arrive, and keeps the binding on the fleet's record. The driver and its drills run unchanged.
 
 ## Layout
 

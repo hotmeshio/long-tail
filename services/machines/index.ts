@@ -7,6 +7,7 @@ export * from './select';
 export * from './gateway';
 export * from './roles';
 export * from './identities';
+export * from './line-addresses';
 export * from './surface';
 export * from './registry';
 export * from './registry-sync';

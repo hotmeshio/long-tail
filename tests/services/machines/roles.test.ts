@@ -7,9 +7,17 @@ import { orderRolesByParent } from '../../../services/role/apply-order';
 describe('machine line roles', () => {
   it('chains the station roles in route order into exit, with the operator beside them', () => {
     const roles = machineRoleConfigs(DEMO_FLEET);
-    expect(roles.map((r) => r.role)).toEqual(['line-bond', 'line-trim', 'line-inspect', 'line-exit', 'line-operator', 'line-quality']);
-    expect(roles.map((r) => r.parent_role)).toEqual([undefined, 'line-bond', 'line-trim', 'line-inspect', undefined, undefined]);
+    expect(roles.map((r) => r.role)).toEqual(['line-bond', 'line-trim', 'line-inspect', 'line-operator', 'line-exit', 'line-quality']);
+    expect(roles.map((r) => r.parent_role)).toEqual([undefined, 'line-bond', 'line-trim', undefined, 'line-inspect', undefined]);
     expect(roles.find((r) => r.role === 'line-exit')?.upstream_roles).toEqual(['line-operator']);
+  });
+
+  it('declares a role after every role it names, so the list applies in order', () => {
+    const seen = new Set<string>();
+    for (const cfg of machineRoleConfigs(DEMO_FLEET)) {
+      for (const named of [cfg.parent_role, ...(cfg.upstream_roles ?? [])]) if (named) expect(seen.has(named)).toBe(true);
+      seen.add(cfg.role);
+    }
   });
 
   it('enforces the form on the operator and quality roles, which people answer', () => {

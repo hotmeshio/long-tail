@@ -1,8 +1,8 @@
 /**
  * The machine surface inside Long Tail. For each line this deployment
- * controls, one replica leads (an advisory lock), makes sure the line's bot
- * accounts exist, and runs the gateway: escalation events in, machine
- * messages in, verbs performed in process as each machine. Workflows never
+ * controls, one replica leads (an advisory lock), makes sure the fleet's bot
+ * account exists, and runs the gateway: escalation events in, machine
+ * messages in, verbs performed in process as that account. Workflows never
  * see any of it; their rows are resolved the way a form resolves them. The
  * surface also describes its lines for the dashboard: every replica lists
  * them, and the leader of a line projects it.
@@ -19,15 +19,15 @@ import type { InspectResult, LineSummary, LineView, WireEvent, WireWindowQuery }
 import { ESCALATION_FEED, MACHINE_TRANSPORT, loadMachineLineConfig, type MachineLineConfig } from './config';
 import { ApiLineEscalations } from './gateway/api-escalations';
 import { ApiLineWorkflows } from './gateway/api-workflows';
-import { CONTROLLER } from './gateway/actions';
 import { identFor } from './gateway/registration';
 import { answerRefusal, type AnswerLine } from './answer-check';
 import { ROW_TYPE } from './contracts';
 import { registerItemCheck, unregisterItemCheck, type ItemCheck } from '../escalation/item-checks';
 import { MachineGateway } from './gateway/gateway';
 import { GATEWAY_LOG, composeLogs, consoleLog, eventsLog, type GatewayLog } from './gateway/log';
-import { BotAddressBook, ensureLineBots } from './identities';
+import { ensureFleetAccount } from './identities';
 import { LineLeadership } from './leadership';
+import { RegistryAddressBook } from './line-addresses';
 import { createEscalationFeed, createMachineBus, defaultCodec } from './select';
 import type { HandoffRowAdapter } from './rows';
 import type { NamedReducer } from './gateway/watch';
@@ -152,14 +152,9 @@ class LineRun {
   }
 
   private async lead(): Promise<void> {
-    // 1. Identities, 2. gateway on the line's bus and feed, 3. reconcile and consume (gateway.start)
-    const ids = await ensureLineBots(this.line);
+    // 1. Identity, 2. gateway on the line's bus and feed, 3. reconcile and consume (gateway.start)
+    const userId = await ensureFleetAccount(this.line);
     if (this.stopped) return;
-    const userFor = (as: string) => {
-      const id = ids.get(as);
-      if (!id) throw new Error(`no bot for "${as}" on ${this.line.siteId}/${this.line.lineId}`);
-      return id;
-    };
     const { config, line, codec } = this;
     const where = { site: line.siteId, line: line.lineId };
     // A wire that stops delivering ends this turn: the gateway stops, the line contends again and ensures its streams anew.
@@ -173,9 +168,9 @@ class LineRun {
       rows: this.opts.rows,
       reducers: this.opts.reducers,
       feed: createEscalationFeed(config, line, this.opts.callbacks),
-      lt: new ApiLineEscalations(userFor),
-      workflows: new ApiLineWorkflows(() => userFor(CONTROLLER)),
-      addresses: new BotAddressBook(ids),
+      lt: new ApiLineEscalations(userId),
+      workflows: new ApiLineWorkflows(userId),
+      addresses: new RegistryAddressBook(this.line),
       line,
       log: this.log,
       settings: {

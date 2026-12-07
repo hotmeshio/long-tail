@@ -11,7 +11,7 @@ import { operatorRole, type LineDef } from '../../../lib/machines/line';
 import { REPLY_STATUS, type LineCodec } from '../../../lib/machines/protocol';
 import type { MachineBus } from '../../../lib/machines/transport';
 import type { WireAction, WireVerb } from '../../../types/machines-view';
-import { CONTROLLER, type Action } from './actions';
+import type { Action } from './actions';
 import type { AddressBook } from './address-book';
 import { VERB_OUTCOME, type LineEscalations, type VerbResult } from './escalations';
 import { GATEWAY_LOG, type GatewayLog } from './log';
@@ -121,14 +121,14 @@ export class Executor {
     const { lt, state, replies } = this.d;
     switch (a.kind) {
       case 'claim': {
-        const result = await lt.claim(a.as, a.rowId);
+        const result = await lt.claim(a.rowId);
         this.check(a, result);
         return [outcomeOf('claim', a.rowId, result)];
       }
       case 'accumulate':
         return this.accumulate(a);
       case 'resolve': {
-        const result = await lt.resolve(a.as, a.rowId, a.payload);
+        const result = await lt.resolve(a.rowId, a.payload);
         this.check(a, result);
         state.close(a.rowId);
         return [outcomeOf('resolve', a.rowId, result)];
@@ -139,7 +139,7 @@ export class Executor {
         return this.createReadyRow(a);
       case 'createRow': {
         this.live();
-        const { id } = await lt.create(CONTROLLER, a.row);
+        const { id } = await lt.create(a.row);
         this.d.log.info(GATEWAY_LOG.VIOLATION_ROW, { row: id, type: a.row.type });
         return [{ verb: 'create-row', rowId: id, detail: a.row.type }];
       }
@@ -222,7 +222,7 @@ export class Executor {
     if (into.claiming) await into.claiming;
     if (into.ended) return [];
     const units = into.units.map((u) => u.unitId);
-    const resolved = await lt.resolve(m, into.id, { received: true, receiver: m, units });
+    const resolved = await lt.resolve(into.id, { received: true, receiver: m, units });
     state.close(into.id);
     return [outcomeOf('resolve', into.id, resolved)];
   }
@@ -230,14 +230,14 @@ export class Executor {
   /** Add the item; when the row then holds every key the action waits for, resolve it. */
   private async accumulate(a: Extract<Action, { kind: 'accumulate' }>): Promise<WireAction[]> {
     const { lt, state } = this.d;
-    const result = await lt.accumulate(a.as, a.rowId, a.itemKey, a.payload, a.metadata);
+    const result = await lt.accumulate(a.rowId, a.itemKey, a.payload, a.metadata);
     this.check(a, result);
     const added = { ...outcomeOf('accumulate', a.rowId, result), itemKey: a.itemKey };
     if (!a.complete || result.outcome === VERB_OUTCOME.INVALID) return [added];
     const held = new Set(result.itemKeys ?? await lt.itemKeys(a.rowId));
     if (!a.complete.keys.every((k) => held.has(k))) return [added];
     if (a.complete.then) return [added, ...await this.apply(a.complete.then)];
-    const resolved = await lt.resolve(a.as, a.rowId, a.complete.payload ?? {});
+    const resolved = await lt.resolve(a.rowId, a.complete.payload ?? {});
     this.check(a, resolved);
     state.close(a.rowId);
     return [added, outcomeOf('resolve', a.rowId, resolved)];
@@ -248,11 +248,11 @@ export class Executor {
     if (result.outcome === VERB_OUTCOME.INVALID) {
       this.d.log.error(GATEWAY_LOG.VERB_INVALID, { action: a.kind, row: rowId, detail: result.detail });
     }
-    // Refused on a row the gateway holds open: outside the actor's roles (404) or claimed by someone else (409).
+    // Refused on a row the gateway holds open: outside the fleet account's roles (404) or claimed by someone else (409).
     const open = rowId ? this.d.state.get(rowId) : undefined;
     if (open && (result.status === NOT_FOUND || result.status === CONFLICT)) {
       const event = result.status === NOT_FOUND ? GATEWAY_LOG.ROW_NOT_VISIBLE : GATEWAY_LOG.ROW_CLAIMED_ELSEWHERE;
-      this.d.log.warn(event, { action: a.kind, row: rowId, as: (a as { as?: string }).as, role: open.role, detail: result.detail });
+      this.d.log.warn(event, { action: a.kind, row: rowId, role: open.role, detail: result.detail });
     }
   }
 
@@ -263,7 +263,7 @@ export class Executor {
   private async createAlarmRow(a: Extract<Action, { kind: 'createAlarmRow' }>): Promise<WireAction[]> {
     this.live();
     const { state } = this.d;
-    const row = await this.d.lt.create(CONTROLLER, { ...a.row, role: operatorRole(this.d.line) });
+    const row = await this.d.lt.create({ ...a.row, role: operatorRole(this.d.line) });
     const created: WireAction = { verb: 'create-row', rowId: row.id, detail: `${a.row.type} ${a.alarmId} at ${a.machineId}` };
     const key = state.alarmKey(a.machineId, a.alarmId);
     const track = state.alarms.get(key);
@@ -280,7 +280,7 @@ export class Executor {
     }
     // Cleared at the machine, or raised again, while the row was being created.
     const note = track ? `${a.machineId} raised ${a.alarmId} again; this one ended` : `cleared at ${a.machineId}`;
-    await this.d.lt.resolve(CONTROLLER, row.id, { decision: DECISION.CLEARED, note });
+    await this.d.lt.resolve(row.id, { decision: DECISION.CLEARED, note });
     return [created];
   }
 
@@ -288,7 +288,7 @@ export class Executor {
   private async createReadyRow(a: Extract<Action, { kind: 'createReadyRow' }>): Promise<WireAction[]> {
     try {
       this.live();
-      const row = await this.d.lt.create(CONTROLLER, a.row);
+      const row = await this.d.lt.create(a.row);
       readyCreated(this.d.state, a.machineId, row.id, row.status);
       const ended = row.status && row.status !== PENDING ? ` (${row.status} already)` : '';
       return [{ verb: 'create-row', rowId: row.id, detail: `${a.row.type} at ${a.machineId}${ended}` }];
@@ -310,7 +310,7 @@ export class Executor {
 
   private async raiseQuiet(machineId: string, silentMs: number): Promise<void> {
     this.live();
-    const { id } = await this.d.lt.create(CONTROLLER, {
+    const { id } = await this.d.lt.create({
       type: ROW_TYPE.MACHINE_QUIET, role: operatorRole(this.d.line), priority: 2,
       description: `${machineId} is connected but has sent nothing for ${Math.round(silentMs / 1000)} s`,
       metadata: { siteId: this.d.line.siteId, lineId: this.d.line.lineId, machineId, silentMs },
@@ -339,14 +339,14 @@ export class Executor {
     if (link.online || link.rowId) return;
     this.live();
     const since = new Date(link.since).toISOString();
-    const { id } = await this.d.lt.create(CONTROLLER, {
+    const { id } = await this.d.lt.create({
       type: ROW_TYPE.MACHINE_OFFLINE, role: operatorRole(this.d.line), priority: 2,
       description: `${machineId} has been offline since ${since}`,
       metadata: { siteId: this.d.line.siteId, lineId: this.d.line.lineId, machineId, offlineSince: since, ...(link.reason ? { reason: link.reason } : {}) },
     });
     this.d.log.info(GATEWAY_LOG.OFFLINE_ROW, { row: id, machine: machineId });
     if (!link.online) link.rowId = id;
-    else await this.d.lt.resolve(CONTROLLER, id, { decision: DECISION.RESTORED, note: `${machineId} back online` });
+    else await this.d.lt.resolve(id, { decision: DECISION.RESTORED, note: `${machineId} back online` });
   }
 }
 

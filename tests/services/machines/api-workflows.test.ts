@@ -10,17 +10,17 @@ import { ApiLineWorkflows } from '../../../services/machines/gateway/api-workflo
 import { NO_WORKFLOWS, START_OUTCOME, WorkflowStartRefused } from '../../../services/machines/gateway/workflows';
 
 const invoke = vi.mocked(invokeWorkflow);
-const workflows = new ApiLineWorkflows(() => 'controller-user');
+const workflows = new ApiLineWorkflows('fleet-user');
 const DATA = { rowId: 'r-1', ref: 'm-1' };
 
 beforeEach(() => vi.clearAllMocks());
 
 describe('ApiLineWorkflows', () => {
-  it('starts the workflow under the given id, as the controller', async () => {
+  it('starts the workflow under the given id, as the fleet account', async () => {
     invoke.mockResolvedValue({ workflowId: 'machine-request-r-1' });
     expect(await workflows.start('materialDesk', 'machine-request-r-1', DATA)).toBe(START_OUTCOME.STARTED);
     expect(invoke).toHaveBeenCalledWith({
-      workflowType: 'materialDesk', data: DATA, options: { workflowId: 'machine-request-r-1' }, auth: { userId: 'controller-user' },
+      workflowType: 'materialDesk', data: DATA, options: { workflowId: 'machine-request-r-1' }, auth: { userId: 'fleet-user' },
     });
   });
 

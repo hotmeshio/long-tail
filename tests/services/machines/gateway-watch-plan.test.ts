@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WATCH_MATCH, WATCH_SEED } from '../../../services/machines/watch';
 import { until } from '../../../services/machines/testing/wait';
 import { PRESS, alarm, job, keysOf, parkWatch, startWatchRig, type WatchRig } from '../../helpers/machine-watch-rig';
+import { FLEET } from '../../../services/machines/testing/fake-long-tail';
 
 let rig: WatchRig | undefined;
 afterEach(async () => {
@@ -13,17 +14,17 @@ afterEach(async () => {
 const opened = async (r: WatchRig, id: string) => until(() => r.lt.rows.get(id)?.items.some((i) => i.itemKey === WATCH_SEED));
 
 describe('a machine watch', () => {
-  it('is claimed as its machine and takes the events it names, under its keys', async () => {
+  it('is claimed by the fleet account and takes the events it names, under its keys', async () => {
     rig = await startWatchRig();
     const row = parkWatch(rig, { take: { started: { key: 'started' }, stage: { key: 'stage:{stage}' } } });
     await opened(rig, row.id);
-    expect(row.assigned_to).toBe(PRESS);
+    expect(row.assigned_to).toBe(FLEET);
     job(rig, 'started');
     job(rig, 'progress', { stage: 'heating' });
     job(rig, 'progress', { percent: 40 });
     await until(() => row.items.length === 3);
     expect(keysOf(row)).toEqual([WATCH_SEED, 'started', 'stage:heating']);
-    expect(row.items.every((i) => i.actor === PRESS)).toBe(true);
+    expect(row.items.every((i) => i.actor === FLEET)).toBe(true);
   });
 
   it('keeps only the fields it names, and takes progress once per step', async () => {
@@ -49,7 +50,7 @@ describe('a machine watch', () => {
     job(rig, 'finished', { result: 'ok' });
     const ended = await rig.lt.ended(row.id);
     expect(ended.resolver_payload).toEqual({ machineId: PRESS, matched: 'on:finished', aggregate: { percent: 80, peak: 61 } });
-    expect(ended.resolved_by).toBe(PRESS);
+    expect(ended.resolved_by).toBe(FLEET);
     expect(ended.metadata.aggregate).toEqual({ percent: 80, peak: 61 });
   });
 

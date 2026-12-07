@@ -60,7 +60,7 @@ describe('planner: arrivals and sender records', () => {
     const state = new GatewayState();
     created(state, 'e1', 'press-01', 'cut-01');
     const plan = planMachineMessage(state, ...job('cut-01', { event: 'arrived', carrierId: 'CR-9' }), 1);
-    expect(plan.actions[0]).toMatchObject({ kind: 'resolve', as: 'cut-01', payload: { received: false, errorCode: 'carrier-mismatch' } });
+    expect(plan.actions[0]).toMatchObject({ kind: 'resolve', payload: { received: false, errorCode: 'carrier-mismatch' } });
   });
 
   it('stream-only events change nothing', () => {
@@ -76,7 +76,7 @@ describe('planner: arrivals and sender records', () => {
     expect(planMachineMessage(state, ...job('press-01', { event: 'finished', result: 'ok' }), 1).disposition).toBe('nak');
     created(state, 'e2', 'press-01', 'cut-01');
     expect(planMachineMessage(state, ...job('press-01', { event: 'finished', result: 'ok' }), 1).actions[0])
-      .toMatchObject({ kind: 'accumulate', rowId: 'e2', itemKey: 'released:U1', as: 'press-01' });
+      .toMatchObject({ kind: 'accumulate', rowId: 'e2', itemKey: 'released:U1' });
   });
 
   it('writes a sender record that came before its row ahead of the arrival that resolves the row', () => {
@@ -85,7 +85,7 @@ describe('planner: arrivals and sender records', () => {
     created(state, 'e2', 'press-01', 'cut-01');
     state.get('e2')!.dispatch = 'accepted';
     const arrived = planMachineMessage(state, ...job('cut-01', { event: 'arrived' }), 1).actions;
-    expect(arrived.map((a: any) => [a.as, a.itemKey])).toEqual([['press-01', 'released:U1'], ['cut-01', 'arrived:U1']]);
+    expect(arrived.map((a: any) => a.itemKey)).toEqual(['released:U1', 'arrived:U1']);
     expect(planMachineMessage(state, ...job('cut-01', { event: 'arrived' }), 1).actions.map((a: any) => a.itemKey)).toEqual(['arrived:U1']);
   });
 
@@ -129,22 +129,22 @@ describe('planner: attempts and restarts', () => {
 });
 
 describe('planner: a finish that is not ok', () => {
-  it('claims the row for its resolver before the record and the resolution', () => {
+  it('claims the row before the record and the resolution', () => {
     const state = new GatewayState();
     created(state, 'e5', 'press-01', 'cut-01');
     const held = planMachineMessage(state, ...job('press-01', { event: 'finished', result: 'hold', reason: 'QA' }), 1).actions;
-    expect(held.slice(0, 3).map((a: any) => [a.kind, a.as])).toEqual([['claim', 'press-01'], ['accumulate', 'press-01'], ['resolve', 'press-01']]);
+    expect(held.slice(0, 3).map((a: any) => a.kind)).toEqual(['claim', 'accumulate', 'resolve']);
     expect(held[3]).toMatchObject({ kind: 'command', machineId: 'cut-01' });
     expect(held[1]).toMatchObject({ itemKey: 'released:U1', payload: { result: 'hold' } });
     expect(held[2]).toMatchObject({ payload: { errorCode: 'sender-rejected', result: 'hold' } });
   });
 
-  it('claims for the receiver when the receiver already holds the row', () => {
+  it('names the sender that reported when the receiver already holds the job', () => {
     const state = new GatewayState();
     created(state, 'e6', 'press-01', 'cut-01');
     state.get('e6')!.dispatch = 'accepted';
     const held = planMachineMessage(state, ...job('press-01', { event: 'finished', result: 'reject' }), 1).actions;
-    expect(held.slice(0, 3).map((a: any) => [a.kind, a.as])).toEqual([['claim', 'cut-01'], ['accumulate', 'press-01'], ['resolve', 'cut-01']]);
+    expect(held.slice(0, 3).map((a: any) => a.kind)).toEqual(['claim', 'accumulate', 'resolve']);
     expect(held[2]).toMatchObject({ payload: { reportedBy: 'press-01' } });
   });
 
