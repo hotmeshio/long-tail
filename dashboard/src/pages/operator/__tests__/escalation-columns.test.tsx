@@ -89,6 +89,15 @@ describe('ESCALATION_COLUMNS', () => {
     expect(screen.getByText('Dana Lee')).toBeInTheDocument();
   });
 
+  it('shows who watches an unclaimed machine watch, and a dash for any other unclaimed row', () => {
+    const { unmount } = renderColumn('assigned_to', makeEscalation({ type: 'machine-watch', assigned_to: null, metadata: { resolved_by: 'u-42' } }));
+    expect(screen.getByText('Dana Lee')).toBeInTheDocument();
+    expect(screen.getByTitle('Watching, unclaimed')).toBeInTheDocument();
+    unmount();
+    renderColumn('assigned_to', makeEscalation({ type: 'handoff', assigned_to: null, metadata: { resolved_by: 'u-42' } }));
+    expect(screen.getByText('—')).toBeInTheDocument();
+  });
+
   // ── Role column ──
   it('renders role pill', () => {
     renderColumn('role', makeEscalation({ role: 'engineer' }));

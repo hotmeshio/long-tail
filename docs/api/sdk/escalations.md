@@ -39,7 +39,7 @@ const result = await lt.escalations.create({
 | `type` | `string` | Yes | Escalation category |
 | `role` | `string` | Yes | Target role for the reviewer queue |
 | `subtype` | `string` | No | Subcategory (defaults to `type`) |
-| `description` | `string` | No | Human-readable reason |
+| `description` | `string` | No | A short sentence for the list and the detail heading: "T-8407 needs edging", "PRN-001 is printing T-8407" |
 | `priority` | `number` | No | 1 (highest) to 4 (lowest), default: 2 |
 | `envelope` | `string` | No | JSON-serialized workflow envelope |
 | `metadata` | `object` | No | Arbitrary metadata; include `form_schema` for typed resolver forms |

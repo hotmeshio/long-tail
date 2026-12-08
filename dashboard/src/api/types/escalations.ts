@@ -14,6 +14,8 @@ export interface LTEscalationRecord {
   workflow_id: string | null;
   task_queue: string | null;
   workflow_type: string | null;
+  /** The key the waiting workflow is woken by, when one waits on it. */
+  signal_key?: string | null;
   role: string;
   assigned_to: string | null;
   assigned_until: string | null;

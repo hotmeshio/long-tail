@@ -8,9 +8,12 @@ export function isEffectivelyClaimed(esc: LTEscalationRecord): boolean {
   );
 }
 
-/** An ACK escalation has no associated workflow — it's a notification, not a task. */
-export function isAckEscalation(esc: LTEscalationRecord): boolean {
-  return !esc.workflow_type;
+/**
+ * An acknowledgement is a notification: no workflow and no signal key, so
+ * resolving it wakes nothing. A keyed row wakes whatever waits on its key.
+ */
+export function isAckEscalation(esc: Pick<LTEscalationRecord, 'workflow_type' | 'signal_key'>): boolean {
+  return !esc.workflow_type && !esc.signal_key;
 }
 
 export function isAvailable(esc: LTEscalationRecord): boolean {

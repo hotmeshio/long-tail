@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isEffectivelyClaimed, isAvailable } from '../escalation';
+import { isAckEscalation, isEffectivelyClaimed, isAvailable } from '../escalation';
 import type { LTEscalationRecord } from '../../api/types';
 
 function makeEsc(overrides: Partial<LTEscalationRecord> = {}): LTEscalationRecord {
@@ -78,5 +78,17 @@ describe('isAvailable', () => {
       assigned_to: 'user-1',
       assigned_until: future,
     }))).toBe(false);
+  });
+});
+
+describe('isAckEscalation', () => {
+  it('is a notification with no workflow and no signal key', () => {
+    expect(isAckEscalation(makeEsc())).toBe(true);
+    expect(isAckEscalation(makeEsc({ signal_key: null }))).toBe(true);
+  });
+
+  it('is not one when a workflow owns it or a key wakes something', () => {
+    expect(isAckEscalation(makeEsc({ workflow_type: 'review' }))).toBe(false);
+    expect(isAckEscalation(makeEsc({ signal_key: 'handoff-job-1-s0-a1' }))).toBe(false);
   });
 });

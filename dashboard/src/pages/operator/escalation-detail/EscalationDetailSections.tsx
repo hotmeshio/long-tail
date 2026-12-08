@@ -10,6 +10,7 @@ import { ResolverSection } from './ResolverSection';
 import type { ActiveView } from './EscalationActionBar';
 import type { LTEscalationRecord } from '../../../api/types';
 import { VIEWPORT_STAGES, expandViewportSrc, readViewport, viewportSrcForStage } from '../../../lib/x-lt-viewport';
+import { isAckEscalation } from '../../../lib/escalation';
 
 export { expandViewportSrc };
 
@@ -215,7 +216,7 @@ export function EscalationFormSection({
     );
   }
 
-  if (activeView !== 'resolve' || !(esc.workflow_type || effectiveSchema)) return null;
+  if (activeView !== 'resolve' || !(!isAckEscalation(esc) || effectiveSchema)) return null;
 
   const isIframeViewport = !!viewport && !!onResolve && !!onEscalate;
 

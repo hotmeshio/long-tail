@@ -996,7 +996,7 @@ Release a claimed escalation back to the available pool. Only the user who holds
 | `type` | `string` | Escalation category |
 | `subtype` | `string` | Subcategory for finer routing |
 | `modality` | `string` | Modality from workflow config |
-| `description` | `string` | Human-readable reason |
+| `description` | `string` | A short sentence: "T-8407 needs edging", "PRN-001 is printing T-8407" |
 | `status` | `string` | `pending`, `resolved`, `cancelled`, or `expired` |
 | `priority` | `integer` | Numeric priority |
 | `task_id` | `UUID` | FK to the task that triggered this escalation |
