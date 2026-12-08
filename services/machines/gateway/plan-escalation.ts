@@ -176,7 +176,7 @@ function planHandoff(state: GatewayState, line: LineDef, event: EscalationEvent,
     if (state.isClosed(id) || !facets) return [];
     state.index(handoffRow(id, event.role, facets, event.data));
     const row = state.get(id)!;
-    const watched = onLine(line, row.toMachine) ? watchHandoff(state, row, event.data?.metadata) : [];
+    const watched = onLine(line, row.toMachine) ? watchHandoff(state, row, event.data) : [];
     // The units now wait on the sender as this row's sender job, when the sender holds them under it.
     if (row.fromMachine) for (const u of row.units) if (heldUnder(state, row.fromMachine, u.unitId, row.senderJobId)) state.letGo(row.fromMachine, u.unitId);
     if (!onLine(line, row.toMachine) || row.dispatch !== DISPATCH_STATE.NONE) return watched;

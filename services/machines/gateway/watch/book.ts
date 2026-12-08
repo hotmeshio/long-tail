@@ -23,6 +23,8 @@ export interface WatchTrack {
   openedAt: number;
   /** A handoff's own items: its arrivals end it, never the watch. */
   handoff?: boolean;
+  /** The running values last written on an item, as JSON, so an item carries them only when they change. */
+  written?: string;
 }
 
 const RECENT_LIMIT = 64;
@@ -32,8 +34,8 @@ const ENDED_LIMIT = 2_000;
 export class WatchBook {
   private open = new Map<string, WatchTrack>();
   private ended = new Set<string>();
-  /** Keys read back for a row before its watch is tracked again (a takeover). */
-  private preloaded = new Map<string, string[]>();
+  /** Keys and running values read back for a row before its watch is tracked again (a takeover). */
+  private preloaded = new Map<string, { keys: string[]; aggregate?: Record<string, unknown> }>();
   private views = new Map<string, MachineView>();
   /** Per machine: recent event ids and when the gateway first heard each (epoch ms). */
   private heard = new Map<string, Map<string, number>>();
@@ -54,7 +56,9 @@ export class WatchBook {
   }
 
   add(track: WatchTrack): void {
-    for (const key of this.preloaded.get(track.id) ?? []) track.taken.add(key);
+    const read = this.preloaded.get(track.id);
+    for (const key of read?.keys ?? []) track.taken.add(key);
+    if (read?.aggregate) track.aggregate = { ...read.aggregate };
     this.preloaded.delete(track.id);
     this.open.set(track.id, track);
   }
@@ -73,8 +77,8 @@ export class WatchBook {
     return [...this.open.values()];
   }
 
-  preload(id: string, keys: string[]): void {
-    this.preloaded.set(id, keys);
+  preload(id: string, keys: string[], aggregate?: Record<string, unknown>): void {
+    this.preloaded.set(id, { keys, ...(aggregate ? { aggregate } : {}) });
   }
 
   /** When the gateway first heard this event from `machineId`; `now` the first time. */
@@ -100,7 +104,7 @@ export class WatchBook {
     const copy = new WatchBook();
     for (const [id, w] of this.open) copy.open.set(id, { ...w, aggregate: { ...w.aggregate }, taken: new Set(w.taken), recent: [...w.recent] });
     for (const id of this.ended) copy.ended.add(id);
-    for (const [id, keys] of this.preloaded) copy.preloaded.set(id, [...keys]);
+    for (const [id, read] of this.preloaded) copy.preloaded.set(id, { ...read, keys: [...read.keys] });
     for (const [m, v] of this.views) copy.views.set(m, cloneView(v));
     for (const [m, ids] of this.heard) copy.heard.set(m, new Map(ids));
     return copy;

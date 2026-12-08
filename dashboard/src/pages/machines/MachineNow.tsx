@@ -12,6 +12,7 @@ import { MACHINE_ROW_TYPE } from './history-kinds';
 import { RecordList } from './MachineHistory';
 import { MACHINE_STATE_FACET, twinAwaiting } from './MachineStrip';
 import { endingOf, keptOf, trackedOf, type Clause } from './watch-story';
+import { watchSpecOf, watchValuesOf } from './watch-row';
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 const ICON_LINK = 'inline-flex items-center gap-1 text-2xs icon-link';
@@ -47,12 +48,12 @@ function Part({ label, children }: { label: string; children: ReactNode }) {
 function WatchStory({ watch, machine, onOpen }: { watch: LTEscalationRecord; machine: MachineIndexRow; onOpen: (r: LTEscalationRecord) => void }) {
   const [raw, setRaw] = useState(false);
   const md = (watch.metadata ?? {}) as Record<string, unknown>;
-  const spec = (md.watch ?? {}) as Record<string, unknown>;
+  const spec = watchSpecOf(watch);
   const state = watch.subtype ?? 'watching';
   const ending = endingOf(spec.until);
   const kept = keptOf(spec.take);
   const tracked = trackedOf(spec.aggregate);
-  const values = (md.aggregate && typeof md.aggregate === 'object' ? md.aggregate : {}) as Record<string, unknown>;
+  const values = watchValuesOf(watch) ?? {};
   const untracked = Object.keys(values).filter((k) => !tracked.some((t) => t.name === k));
   const items = typeof md.accumulate_count === 'number' ? md.accumulate_count : null;
   const plate = text(md.plateId);

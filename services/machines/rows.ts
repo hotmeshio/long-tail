@@ -22,6 +22,8 @@ export interface EscalationRowView {
 export interface OpenRowQuery {
   type?: string;
   role?: string;
+  /** `envelope` returns each row's envelope, where watch specs and items live. */
+  include?: 'envelope';
 }
 
 /** Rows that ended, newest first: an open-row query narrowed to metadata facets and capped at `limit`. */

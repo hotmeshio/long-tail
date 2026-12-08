@@ -8,11 +8,12 @@ import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
 const press = commandTarget(DEMO_FLEET, 'press-01');
 
 describe('machineWatch', () => {
-  it('builds a watch row on the machine’s role, its spec in the metadata', () => {
+  it('builds a watch row on the machine’s role, its spec in the envelope and only facets in metadata', () => {
     const spec = { take: { started: {} }, until: { on: 'finished' as const } };
     expect(machineWatch(press, spec)).toEqual({
       role: 'line-bond', type: ROW_TYPE.MACHINE_WATCH, description: 'watch press-01', priority: 3,
-      metadata: { siteId: 'site-1', lineId: 'line-1', machineId: 'press-01', watch: spec },
+      metadata: { siteId: 'site-1', lineId: 'line-1', machineId: 'press-01' },
+      envelope: { watch: spec },
     });
     expect(machineWatch(press, spec, 'the print on press-01').description).toBe('the print on press-01');
   });

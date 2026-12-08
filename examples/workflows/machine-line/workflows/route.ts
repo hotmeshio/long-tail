@@ -3,7 +3,7 @@
  * route, the row each hop parks, and what a finished row means.
  */
 
-import { HANDOFF_ERROR, LINE_ROLE, ROW_TYPE, handoffProgress, type HandoffErrorCode, type HandoffFacets, type HandoffUnit } from '../../../../services/machines/contracts';
+import { HANDOFF_ERROR, LINE_ROLE, ROW_TYPE, WATCH_ENVELOPE_KEY, handoffProgress, type HandoffErrorCode, type HandoffFacets, type HandoffUnit } from '../../../../services/machines/contracts';
 import type { WatchSpec } from '../../../../services/machines/watch';
 import { machineById, machineRole, stationRole, type LineDef } from '../../../../lib/machines/line';
 
@@ -55,7 +55,7 @@ export interface UnitRouteInput {
   qualityRole?: string;
   /** The command the fleet's codec declares for a hold decision (`rowOps`); the decision is sent to the holding machine as that command. */
   dispositionOp?: string;
-  /** The events each job into a machine keeps while it runs, as its `metadata.watch` (`take` and `aggregate`). */
+  /** The events each job into a machine keeps while it runs, as its envelope's `watch` (`take` and `aggregate`). */
   watch?: Pick<WatchSpec, 'take' | 'aggregate'>;
 }
 
@@ -107,7 +107,6 @@ export function hopFacets(input: UnitRouteInput, hop: Hop, attempt: number, send
     artifactSha256: machineOf(hop.to) && input.artifact ? input.artifact.sha256 : null,
     attempt,
     ...(machineOf(hop.to)?.parameters ? { parameters: machineOf(hop.to)!.parameters } : {}),
-    ...(machineOf(hop.to) && input.watch ? { watch: input.watch } : {}),
   };
 }
 
@@ -131,6 +130,7 @@ export function hopRow(input: UnitRouteInput, hop: Hop, attempt: number, senderA
     subtype: hop.to ? (isMachineStep(hop.to) ? hop.to.process : hop.to.role) : 'exit',
     description: hop.to ? `${units}: ${from} → ${to}` : `Receive ${units} from ${from} and take them off the line`,
     metadata: { ...hopFacets(input, hop, attempt, senderAttempt) } as Record<string, unknown>,
+    ...(machineOf(hop.to) && input.watch ? { envelope: { [WATCH_ENVELOPE_KEY]: input.watch } as Record<string, unknown> } : {}),
   };
 }
 

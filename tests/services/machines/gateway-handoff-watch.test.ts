@@ -4,6 +4,7 @@ import { HANDOFF_WATCH_REFUSED } from '../../../services/machines/gateway/watch/
 import { sleep, until } from '../../../services/machines/testing/wait';
 import { PRESS, alarm, job, keysOf, runningHandoff, startWatchRig, type WatchRig } from '../../helpers/machine-watch-rig';
 import { FLEET } from '../../../services/machines/testing/fake-long-tail';
+import { lastItemAggregate } from '../../../services/machines/gateway/watch/spec-of';
 
 const JOB = 'U1-press-01';
 let rig: WatchRig | undefined;
@@ -12,12 +13,15 @@ afterEach(async () => {
   rig = undefined;
 });
 
+const PCT_WATCH = { take: { progress: { key: 'pct:{step}', step: 50, keep: ['percent'] } }, aggregate: { peak: { from: 'progress.percent', reduce: 'max' } } };
+
 describe('a handoff that names its own items', () => {
-  it('takes what its watch names instead of the lifecycle notes, and still resolves on arrival', async () => {
+  it.each([
+    ['in the envelope', {}, { watch: PCT_WATCH }],
+    ['in metadata, as rows parked before', { watch: PCT_WATCH }, undefined],
+  ])('takes what its watch %s names instead of the lifecycle notes, and still resolves on arrival', async (_where, metadata, envelope) => {
     rig = await startWatchRig({ pressAccepts: true, settings: { lifecycle: true } });
-    const row = await runningHandoff(rig, {
-      watch: { take: { progress: { key: 'pct:{step}', step: 50, keep: ['percent'] } }, aggregate: { peak: { from: 'progress.percent', reduce: 'max' } } },
-    });
+    const row = await runningHandoff(rig, metadata, envelope);
     job(rig, 'started', { jobId: JOB });
     for (const percent of [20, 55, 80]) job(rig, 'progress', { jobId: JOB, percent });
     await until(() => row.items.length === 1);
@@ -28,7 +32,8 @@ describe('a handoff that names its own items', () => {
     const ended = await rig.lt.ended(row.id);
     expect(ended.resolver_payload).toMatchObject({ received: true, receiver: PRESS });
     expect(keysOf(ended)).toEqual(['pct:50', 'arrived:U1']);
-    expect(ended.metadata.aggregate).toEqual({ peak: 55 });
+    expect(lastItemAggregate(ended.items)).toEqual({ peak: 55 });
+    expect(ended.metadata).not.toHaveProperty('aggregate');
   });
 
   it('takes alarms as it names them, and gets no paused notes', async () => {

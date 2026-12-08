@@ -1,11 +1,13 @@
 /**
- * Watch rows to gateway actions. A new watch row is claimed as its machine
- * and opens with a seed, the machine as the gateway knows it, so `is`
- * conditions can hold at once. Each message heard from the machine after
- * that passes through every watch open on it: taken as an item if the watch
- * takes its kind, folded into the aggregates, and checked against `until`
- * and `max`. Aggregates are written beside each item and returned on
- * resolve. A watch the line cannot serve is resolved at once with the reason.
+ * Watch rows to gateway actions. A new watch row opens with a seed, the
+ * machine as the gateway knows it, so `is` conditions can hold at once. The
+ * row stays unclaimed: the gateway adds and resolves as the machine, and a
+ * person may resolve it from its form. Each message heard from the machine
+ * after that passes through every watch open on it: taken as an item if the
+ * watch takes its kind, folded into the aggregates, and checked against
+ * `until` and `max`. An item carries the aggregates when they changed, and
+ * the resolution returns them. A watch the line cannot serve is resolved at
+ * once with the reason.
  */
 
 import { WATCH_KIND, WATCH_MATCH, WATCH_SEED, type WatchResolution } from '../../watch';
@@ -21,6 +23,7 @@ import { itemFor } from './item';
 import { seedPayload, updateView } from './machine-view';
 import { reduceAggregates } from './reducers';
 import { specRefusal } from './spec';
+import { ITEM_AGGREGATE, metadataAggregate, watchSpecOf } from './spec-of';
 import { conditionHolds, readsTime, type UntilContext } from './until';
 
 const OPENING = ['created', 'claimed'];
@@ -47,6 +50,14 @@ function forItsJob(w: WatchTrack, e: WatchEvent): boolean {
   return jobOwns(w.spec.jobId, e.body.jobId);
 }
 
+/** The payload with the running values added when they changed since the last item that carried them. */
+function withAggregate(w: WatchTrack, payload: Record<string, unknown>, always = false): Record<string, unknown> {
+  const now = JSON.stringify(w.aggregate);
+  if (!always && now === w.written) return payload;
+  w.written = now;
+  return { ...payload, [ITEM_AGGREGATE]: { ...w.aggregate } };
+}
+
 function itemCount(w: WatchTrack): number {
   return w.taken.size - (w.taken.has(WATCH_SEED) ? 1 : 0);
 }
@@ -69,7 +80,8 @@ export function planWatchRow(state: GatewayState, line: LineDef, event: Escalati
   }
   if (!OPENING.includes(event.verb) || state.watches.known(id)) return [];
   const md: Record<string, any> = event.data?.metadata ?? {};
-  const refusal = lineRefusal(state, line, md.machineId, event.role, md.watch);
+  const spec = watchSpecOf(event.data);
+  const refusal = lineRefusal(state, line, md.machineId, event.role, spec);
   if (refusal) {
     state.watches.end(id);
     return refuse(id, String(md.machineId), refusal);
@@ -77,16 +89,17 @@ export function planWatchRow(state: GatewayState, line: LineDef, event: Escalati
   const m: string = md.machineId;
   const created = Date.parse(event.data?.created_at);
   const w: WatchTrack = {
-    id, machineId: m, spec: md.watch, taken: new Set(), recent: [], createdAt: Number.isFinite(created) ? created : Date.now(), openedAt: Date.now(),
-    aggregate: md.aggregate && typeof md.aggregate === 'object' ? { ...md.aggregate } : {},
+    id, machineId: m, spec: spec as WatchTrack['spec'], taken: new Set(), recent: [], createdAt: Number.isFinite(created) ? created : Date.now(), openedAt: Date.now(),
+    aggregate: metadataAggregate(event.data),
   };
   state.watches.add(w);
-  const actions: Action[] = event.data?.assigned_to ? [] : [{ kind: 'claim', rowId: id }];
+  w.written = JSON.stringify(w.aggregate);
+  const actions: Action[] = [];
   const view = state.watches.view(m);
   if (!w.taken.has(WATCH_SEED)) {
     if (view.lastJob && forItsJob(w, view.lastJob)) w.aggregate = reduceAggregates(w.spec.aggregate, w.aggregate, view.lastJob, state.reducers, true).aggregate;
     w.taken.add(WATCH_SEED);
-    actions.push({ kind: 'accumulate', rowId: id, itemKey: WATCH_SEED, payload: seedPayload(view), metadata: { aggregate: w.aggregate } });
+    actions.push({ kind: 'accumulate', rowId: id, itemKey: WATCH_SEED, payload: withAggregate(w, seedPayload(view), true) });
   }
   return [...actions, ...ending(state, w, { view, aggregate: w.aggregate, ageMs: Date.now() - w.createdAt })];
 }
@@ -108,7 +121,7 @@ export function planWatchEvents(state: GatewayState, m: string, parsed: ParsedTo
       const item = take ? itemFor(take, e, state.progressStep) : null;
       if (item && !w.taken.has(item.itemKey)) {
         w.taken.add(item.itemKey);
-        actions.push({ kind: 'accumulate', rowId: w.id, itemKey: item.itemKey, payload: item.payload, metadata: { aggregate: w.aggregate } });
+        actions.push({ kind: 'accumulate', rowId: w.id, itemKey: item.itemKey, payload: withAggregate(w, item.payload) });
       }
       ended = ending(state, w, { event: e, view, aggregate: w.aggregate, ageMs: now - w.createdAt });
       if (ended.length) break;

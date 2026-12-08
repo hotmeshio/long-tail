@@ -42,7 +42,7 @@ A job that ends without a receipt (refusal, no reply, jam, wrong carrier, unread
 - When the sender finished the units on hold, an escalation on the route's `qualityRole` (`line-quality` by default) asks for `release` (the hop runs again from the holding machine), `rework` with an optional `station` (the route runs again from that station, the units carried there from the holding machine) or `scrap`. With `dispositionOp` set to the command the fleet's codec declares for it, the decision also goes to the holding machine as a command escalation on its role. The mock's `disposition` drill (`{ unitId, decision }`) plays the person who lets a held unit go.
 - A cancelled job first stops the sender's job with a `stop` command escalation on the sender's role, so the units come to rest there, then asks the operator. A partial arrival withdraws the receiver's job with a `cancel` command, since a job that not every unit reached never started.
 
-A route can also keep each job's progress on its escalation: its `watch` input (`take` and `aggregate`) goes on every job into a machine as `metadata.watch`, and the gateway adds the events it names as items. The [Bambu printer example](../bambu-printer/README.md) uses it for each print.
+A route can also keep each job's progress on its escalation: its `watch` input (`take` and `aggregate`) goes on every job into a machine as its envelope's `watch`, and the gateway adds the events it names as items. The [Bambu printer example](../bambu-printer/README.md) uses it for each print.
 
 ## Run it
 

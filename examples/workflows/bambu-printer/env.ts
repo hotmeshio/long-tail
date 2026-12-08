@@ -92,7 +92,7 @@ export function bambuFleet(printers: BambuPrinter[], env: Env = process.env): Fl
 }
 
 /**
- * What a print keeps while it runs, as its job's `metadata.watch`: the start,
+ * What a print keeps while it runs, as its job's watch: the start,
  * each progress step and stage, and each alarm raised and cleared, with the
  * latest percent and time left as running values.
  */

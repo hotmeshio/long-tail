@@ -6,13 +6,13 @@
  * its `until` holds. The spec is data, so it is the same on any engine.
  *
  *   take       which events become items, under what key, keeping which fields
- *   aggregate  running values, written beside each item and returned on resolve
+ *   aggregate  running values, kept on the items and returned on resolve
  *   until      what wakes the workflow: an event after the watch opens (`on`),
  *              a state true now (`is`), an aggregate, or a time (`after`)
  */
 
 import { JOB_EVENT } from '../../lib/machines/protocol/constants';
-import { ROW_TYPE } from './contracts';
+import { ROW_TYPE, WATCH_ENVELOPE_KEY } from './contracts';
 import type { CommandTarget } from './commands';
 
 /** What a watch can take: each job event, a progress that names a stage, an alarm raised or cleared, presence. */
@@ -190,7 +190,8 @@ export function watchShapeRefusal(spec: unknown): string | null {
 
 /**
  * The row that watches a machine: pass it to conditionalAccumulator() with
- * `accumulate: {}`. Throws on a malformed spec, so the mistake surfaces at
+ * `accumulate: {}`. The spec rides the envelope and metadata keeps only the
+ * machine's facets. Throws on a malformed spec, so the mistake surfaces at
  * the line that wrote it; the gateway refuses fields the line's codec does
  * not report.
  */
@@ -202,6 +203,7 @@ export function machineWatch(target: CommandTarget, spec: WatchSpec, description
     type: ROW_TYPE.MACHINE_WATCH,
     description: description ?? `watch ${target.machineId}`,
     priority: 3,
-    metadata: { siteId: target.siteId, lineId: target.lineId, machineId: target.machineId, watch: spec } as Record<string, unknown>,
+    metadata: { siteId: target.siteId, lineId: target.lineId, machineId: target.machineId } as Record<string, unknown>,
+    envelope: { [WATCH_ENVELOPE_KEY]: spec } as Record<string, unknown>,
   };
 }

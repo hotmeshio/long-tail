@@ -32,6 +32,7 @@ import { MAX_DELIVERIES, WireRecorder, eventOf, type WireSink } from './wire';
 import { WireWindow } from './wire-window';
 import { NO_WORKFLOWS, type LineWorkflows } from './workflows';
 import { planWatchDeadlines, type NamedReducer } from './watch';
+import { lastItemAggregate, watchSpecOf } from './watch/spec-of';
 
 export interface GatewaySettings {
   topicRoot: string;
@@ -220,13 +221,19 @@ export class MachineGateway {
     }
   }
 
+  /** The keys a watched row holds and the running values its newest item carries. */
+  private async preloadWatch(id: string): Promise<void> {
+    const items = await this.deps.lt.items(id);
+    this.state.watches.preload(id, items.map((i) => i.itemKey), lastItemAggregate(items));
+  }
+
   /** Open watches, with the keys they hold, so each keeps its count and is not seeded twice. */
   private async reconcileWatches(): Promise<number> {
     let watches = 0;
     const { siteId, lineId } = this.deps.line;
-    for (const data of await this.deps.lt.listOpen({ type: ROW_TYPE.MACHINE_WATCH })) {
+    for (const data of await this.deps.lt.listOpen({ type: ROW_TYPE.MACHINE_WATCH, include: 'envelope' })) {
       if (data.metadata?.siteId !== siteId || rowFleetId(data.metadata) !== lineId) continue;
-      this.state.watches.preload(data.id, await this.deps.lt.itemKeys(data.id));
+      await this.preloadWatch(data.id);
       const event: EscalationEvent = { type: 'reconcile', escalationId: data.id, role: data.role, verb: 'created', data };
       await this.executor.apply(planEscalationEvent(this.state, this.deps.line, event, this.deps.settings.dispatchTtlMs, this.rows));
       if (this.state.watches.get(data.id)) watches++;
@@ -253,7 +260,8 @@ export class MachineGateway {
   private async reconcileHandoffs(): Promise<number> {
     let handoffs = 0;
     for (const query of this.rows.openRows(this.deps.line)) {
-      for (const data of await this.deps.lt.listOpen(query)) {
+      for (const data of await this.deps.lt.listOpen({ ...query, include: 'envelope' })) {
+        if (watchSpecOf(data)) await this.preloadWatch(data.id);
         const event: EscalationEvent = { type: 'reconcile', escalationId: data.id, role: data.role, verb: 'created', data };
         const actions = planEscalationEvent(this.state, this.deps.line, event, this.deps.settings.dispatchTtlMs, this.rows);
         if (this.state.get(data.id)) handoffs++;
