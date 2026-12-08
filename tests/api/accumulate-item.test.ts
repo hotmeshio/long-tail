@@ -261,3 +261,18 @@ describe('getEscalationItems (api)', () => {
     expect((await getEscalationItems({ id: BIN_ID }, AUTH)).status).toBe(404);
   });
 });
+
+describe('accumulateItem (api): password masking by the row form', () => {
+  const FORM = { properties: { pin: { type: 'string', format: 'password' } } };
+  const envelopeWith = (extra: Record<string, unknown>) => JSON.stringify({ ...JSON.parse(makeBin().envelope), ...extra });
+
+  it.each([
+    ['metadata.form_schema', { metadata: { ...makeBin().metadata, form_schema: FORM } }],
+    ['envelope.form_schema', { envelope: envelopeWith({ form_schema: FORM }) }],
+  ])('masks password fields in the item by %s', async (_where, overrides) => {
+    mockGet.mockResolvedValue(makeBin(overrides));
+    mockAdd.mockResolvedValue(accepted(2, 1));
+    await accumulateItem({ id: BIN_ID, itemKey: 'bag-2', payload: { pin: '1234', w: 2 } }, AUTH);
+    expect(mockAdd.mock.calls[0][1].payload).toEqual({ pin: 'eph:v1:pin:eph-uuid-1', w: 2 });
+  });
+});

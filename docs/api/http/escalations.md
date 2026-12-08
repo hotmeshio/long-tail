@@ -255,7 +255,7 @@ Resolving an escalation starts a new workflow execution with the resolver's payl
 
 The `resolverPayload` is stored exactly as submitted — the resolver payload is the payload, with no server-side mapping of its shape. The client forms the final payload: the React dashboard maps the flat form to the nested payload via each field's `x-lt-bind` before submitting.
 
-**Schema enforcement (roles with `enforce_schema`):** every resolve surface validates the submitted `resolverPayload` against the escalation's resolved form schema (`metadata.form_schema` override, else the pinned `lt_role_schemas` snapshot, else the role's latest) and rejects violations with **422** before any state changes. The body is the canonical validation shape, identical across HTTP, SDK, MCP, and CLI — see [Schema Enforcement](../../schema-enforcement.md):
+**Schema enforcement (roles with `enforce_schema`):** every resolve surface validates the submitted `resolverPayload` against the escalation's resolved form schema (an embedded form, `metadata.form_schema` then `envelope.form_schema`, else the pinned `lt_role_schemas` snapshot, else the role's latest) and rejects violations with **422** before any state changes. The body is the canonical validation shape, identical across HTTP, SDK, MCP, and CLI. See [Schema Enforcement](../../schema-enforcement.md):
 
 ```json
 {
@@ -375,9 +375,19 @@ The escalation form is owned by the target **role** as a versioned `form_schema`
 
 The deprecated workflow-config `resolver_schema` remains only as a legacy fallback when no role `form_schema` is available.
 
-### Option 2: Escalation metadata (dynamic)
+### Option 2: A form embedded on the row (dynamic)
 
-Pass `form_schema` inside `metadata` when creating an escalation. This overrides any workflow-level schema and is useful for one-off or dynamically generated forms.
+Embed a full form on the row when it depends on context the role cannot know. Put it in the envelope as `envelope.form_schema` (the `envelope` field is a JSON string). The envelope is not indexed, and a malformed form answers **400** before the row exists:
+
+```json
+{
+  "type": "printer-watch",
+  "role": "printer",
+  "envelope": "{\"form_schema\":{\"properties\":{\"action\":{\"type\":\"string\",\"enum\":[\"send-home\",\"pause\"]}}}}"
+}
+```
+
+`metadata.form_schema` works as it always has and wins when a row carries both:
 
 ```json
 {
@@ -450,7 +460,7 @@ Keys prefixed with `_` (e.g., `_internal_id`) are stored in the payload but hidd
 
 ### Schema priority
 
-The form that renders is resolved by precedence: `metadata.form_schema` (a legacy inline schema on the escalation row) > the role's `form_schema` (resolved to the escalation's pinned `metadata.schema_version`, or the role's latest when unpinned, and embedded in the `GET /api/escalations/:id` response) > the deprecated workflow-config `resolver_schema` legacy fallback.
+The form that renders is resolved by precedence: a form embedded on the row (`metadata.form_schema`, then `envelope.form_schema`) > the role's `form_schema` (resolved to the escalation's pinned `metadata.schema_version`, or the role's latest when unpinned, and embedded in the `GET /api/escalations/:id` response) > the deprecated workflow-config `resolver_schema` legacy fallback.
 
 ## Release expired claims
 
@@ -1307,7 +1317,7 @@ POST /api/escalations/resolve-all-or-none
 
 Atomic bulk resolve with per-row payloads: every listed escalation resolves with its own `resolverPayload` in one SQL statement, or nothing resolves. Rows backing a live `condition()` waiter are first-class — each waiter's wake commits with its resolve, delivering that row's payload as the condition's return value (the same wake contract as `POST /:id/resolve`). For gang handoffs where each member needs a distinct mandate and a partial batch is unacceptable: the caller gets a clean binary — all mandates delivered, or the set intact for a retry.
 
-RBAC matches `resolve-by-ids`: per-item write scope; any missing or out-of-scope id returns 404 with nothing resolved. Rows that resolve through legacy signal routing (`metadata.signal_id` / `metadata.signal_routing`) require `POST /:id/resolve` and block the batch with reason `unsupported-resolution-path`. Password-format fields are redacted per row against that row's own `form_schema`.
+RBAC matches `resolve-by-ids`: per-item write scope; any missing or out-of-scope id returns 404 with nothing resolved. Rows that resolve through legacy signal routing (`metadata.signal_id` / `metadata.signal_routing`) require `POST /:id/resolve` and block the batch with reason `unsupported-resolution-path`. Password-format fields are redacted per row against that row's embedded form.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|

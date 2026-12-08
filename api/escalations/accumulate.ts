@@ -18,6 +18,7 @@ import { restrictScopeRoles } from './metadata';
 import { hasFacetValue } from '../../lib/facet-value';
 import type { FacetValue } from '../../types/facets';
 import { CLAIM_EXPIRED_OUTCOME } from '../../modules/defaults';
+import { embeddedFormSchema } from '../../shared/form-validation/embedded-form';
 
 /** Names the second row of a reciprocal add or removal. Exactly one selector. */
 export interface ReciprocalInput {
@@ -201,7 +202,7 @@ async function gatePayload(
   // The row type's own check: a machine request refuses an answer its line cannot send.
   const refusal = await escalationService.checkItem(escalation, itemKey, payload);
   if (refusal) return { error: { status: 422, error: refusal } };
-  return payload === undefined ? {} : { payload: await redactPasswords(payload, (escalation.metadata as any)?.form_schema) };
+  return payload === undefined ? {} : { payload: await redactPasswords(payload, embeddedFormSchema(escalation)) };
 }
 
 /**

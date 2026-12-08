@@ -3,12 +3,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // The held roster says once when every entry is in, so the hold can end itself.
-const mocks = vi.hoisted(() => ({ view: { current: null as unknown } }));
+const ROSTER_FORM = { properties: { bags: { type: 'string', 'x-lt-widget': 'roster', 'x-lt-roster': { expected: { batch: true } } } } };
+const mocks = vi.hoisted(() => ({ view: { current: null as unknown }, row: { current: null as unknown } }));
 
 vi.mock('../../../../api/escalations', () => ({
-  useEscalation: () => ({
-    data: { id: 'tub-row', metadata: { form_schema: { properties: { bags: { type: 'string', 'x-lt-widget': 'roster', 'x-lt-roster': { expected: { batch: true } } } } } } },
-  }),
+  useEscalation: () => ({ data: mocks.row.current }),
 }));
 vi.mock('../../../../hooks/useEventHooks', () => ({ useEscalationDetailEvents: () => {} }));
 vi.mock('../../../../hooks/useRosters', () => ({ useRosters: () => ({ bags: mocks.view.current }) }));
@@ -22,7 +21,10 @@ const renderRoster = (onAllIn: () => void) => render(
   </QueryClientProvider>,
 );
 
-beforeEach(() => { mocks.view.current = null; });
+beforeEach(() => {
+  mocks.view.current = null;
+  mocks.row.current = { id: 'tub-row', metadata: { form_schema: ROSTER_FORM } };
+});
 
 describe('HeldRoster', () => {
   it('reports all in once every entry is in', () => {
@@ -48,5 +50,14 @@ describe('HeldRoster', () => {
     mocks.view.current = { entries: [] };
     renderRoster(onAllIn);
     expect(onAllIn).not.toHaveBeenCalled();
+  });
+
+  it('reads the roster field from a form embedded in the envelope', () => {
+    mocks.row.current = { id: 'tub-row', metadata: {}, envelope: JSON.stringify({ form_schema: ROSTER_FORM }) };
+    mocks.view.current = { entries: [{ key: 'a', state: 'in' }] };
+    const onAllIn = vi.fn();
+    renderRoster(onAllIn);
+    expect(screen.getByTestId('roster')).toBeTruthy();
+    expect(onAllIn).toHaveBeenCalledTimes(1);
   });
 });

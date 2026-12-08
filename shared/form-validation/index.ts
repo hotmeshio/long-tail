@@ -20,6 +20,7 @@ export * from './ctx-path';
 export * from './x-lt-list';
 export * from './list-items';
 export * from './form-schema-tokens';
+export * from './embedded-form';
 export * from './field-validator';
 export * from './validate-resolver-payload';
 export * from './invoke-context';

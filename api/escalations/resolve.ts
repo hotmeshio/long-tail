@@ -13,6 +13,7 @@ import { getEnforcingRoles } from '../../services/role/enforcement-cache';
 import type { ResolverSchemaViolationReport } from '../../services/escalation/resolver-validation';
 import type { LTApiResult, LTApiAuth } from '../../types/sdk';
 import type { LTFieldViolation } from '../../types/validation';
+import { embeddedFormSchema } from '../../shared/form-validation/embedded-form';
 
 // ── Orchestrator ─────────────────────────────────────────────────────────
 
@@ -390,7 +391,7 @@ export async function resolveAllOrNone(
       id: item.id,
       resolverPayload: await redactPasswords(
         item.resolverPayload,
-        (rowById.get(item.id)?.metadata as any)?.form_schema,
+        embeddedFormSchema(rowById.get(item.id)),
       ),
     })));
 
@@ -462,7 +463,7 @@ async function resolveViaSignalKey(
   assertClaim?: string,
   resolvedBy?: { id: string; email?: string },
 ): Promise<LTApiResult> {
-  const signalPayload = await redactPasswords(resolverPayload, (escalation.metadata as any)?.form_schema);
+  const signalPayload = await redactPasswords(resolverPayload, embeddedFormSchema(escalation));
   // One atomic call: status→resolved, signal delivered, and the outcome patch merged
   // into the GIN-indexed metadata — all inside the single WHERE-guarded UPDATE.
   // `assertClaim` (interactive path only) makes the claim-liveness gate part of
@@ -486,7 +487,7 @@ async function resolveViaSignalRouting(
   resolvedBy?: { id: string; email?: string },
 ): Promise<LTApiResult> {
   const signalRouting = (escalation.metadata as any).signal_routing;
-  const signalPayload = await redactPasswords(resolverPayload, (escalation.metadata as any)?.form_schema);
+  const signalPayload = await redactPasswords(resolverPayload, embeddedFormSchema(escalation));
 
   if (signalRouting.engine === 'yaml' && signalRouting.hookTopic && signalRouting.appId) {
     // YAML resolves transactionally inside the workflow — carry the patch on the signal

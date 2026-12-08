@@ -160,7 +160,11 @@ export const ESCALATION_METADATA_KEYS = {
    * `conditional`'s `schemaVersion` config field.
    */
   SCHEMA_VERSION: 'schema_version',
-  /** Per-escalation resolver form override — a full JSON Schema embedded on the row. */
+  /**
+   * Per-escalation resolver form override: a full JSON Schema embedded on the
+   * row. The original location; it wins over `envelope.form_schema` when both
+   * are set. New rows should embed in the envelope, off the indexed metadata.
+   */
   FORM_SCHEMA: 'form_schema',
 } as const;
 
@@ -188,6 +192,13 @@ export const ESCALATION_ENVELOPE_KEYS = {
    * ergonomically via `conditional`'s `files` config field.
    */
   FILES: 'files',
+  /**
+   * Per-escalation resolver form override: a full JSON Schema that replaces
+   * the role's form for this row. Read after `metadata.form_schema`, before
+   * the role's pinned or latest form. Set ergonomically via `conditional`'s
+   * `formSchema` config field.
+   */
+  FORM_SCHEMA: 'form_schema',
 } as const;
 
 /** A lookup ref `version` that follows the entry's newest edition. */

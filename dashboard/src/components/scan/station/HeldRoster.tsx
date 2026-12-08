@@ -6,6 +6,7 @@ import { RosterWidget } from '../../escalation/widgets/RosterWidget';
 import { useRosters } from '../../../hooks/useRosters';
 import { X_LT_ACTIONS } from '../../../lib/x-lt-actions';
 import { ROSTER_STATES, rosterRowContext } from '../../../lib/x-lt-roster';
+import { embeddedFormSchema } from '../../../lib/embedded-form';
 
 /**
  * The held row's roster under the hold card: the field `hold.show` names on
@@ -30,7 +31,7 @@ export function HeldRoster({ escalationId, field, refreshKey, onAllIn }: {
 
   const schema = useMemo(() => {
     const record = esc as unknown as Record<string, any> | undefined;
-    const form = record?.metadata?.form_schema ?? record?.form_schema;
+    const form = embeddedFormSchema(record) ?? record?.form_schema;
     const fieldSchema = form?.properties?.[field] as Record<string, unknown> | undefined;
     if (!fieldSchema) return null;
     const { [X_LT_ACTIONS]: _actions, ...readOnly } = fieldSchema;

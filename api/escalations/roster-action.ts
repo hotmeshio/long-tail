@@ -25,6 +25,7 @@ import { flagBatchItem, unflagBatchItem } from './batch-flag';
 import { assertReadAccess } from './helpers';
 import { resolveEscalation } from './resolve';
 import { resolveBatchItem } from './resolve-batch';
+import { embeddedFormSchema } from '../../shared/form-validation/embedded-form';
 
 /** Outcomes a roster action answers with besides the act's own result. */
 export const ROSTER_ACTION_OUTCOMES = {
@@ -124,8 +125,7 @@ export async function loadHostField(
   const detail = await escalationService.getEscalationWithFormSchema(id);
   if (!detail || (await assertReadAccess(auth.userId, detail.escalation))) return null;
   const host = detail.escalation;
-  const embedded = (host.metadata as Record<string, any> | null)?.form_schema;
-  const schema = (embedded && typeof embedded === 'object' ? embedded : detail.form_schema) as Record<string, any> | null;
+  const schema = (embeddedFormSchema(host) ?? detail.form_schema) as Record<string, any> | null;
   return { host, fieldSchema: schema?.properties?.[field] as Record<string, unknown> | undefined };
 }
 

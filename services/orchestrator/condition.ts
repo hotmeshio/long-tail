@@ -11,6 +11,7 @@ import {
   type EscalationLookupRef,
   type EscalationFileRef,
 } from '../../types/escalation';
+import { embeddedFormError } from '../../shared/form-validation/embedded-form';
 import * as interceptorActivities from '../interceptor/activities';
 
 type ActivitiesType = typeof interceptorActivities;
@@ -35,34 +36,44 @@ export type ConditionEscalationConfig = Types.ConditionQueueConfig & {
   schemaVersion?: number;
   lookups?: EscalationLookupRef[];
   files?: EscalationFileRef[];
+  /** A form for this row in place of the role's, stored as `envelope.form_schema`. */
+  formSchema?: Record<string, unknown>;
 };
 
 /**
  * Fold the sugar before the config reaches the engine: schemaVersion into the
- * GIN-indexed metadata (it is a queryable pin), lookups and files into the
- * unindexed envelope (they are form plumbing, never a facet). Everything
- * else passes through.
+ * GIN-indexed metadata (it is a queryable pin), lookups, files and formSchema
+ * into the unindexed envelope (they are form plumbing, never a facet).
+ * Everything else passes through.
  */
 function toEngineConfig(
   escalation?: ConditionEscalationConfig,
 ): Types.ConditionQueueConfig | undefined {
-  if (!escalation || (escalation.schemaVersion == null && escalation.lookups == null && escalation.files == null)) {
+  if (
+    !escalation ||
+    (escalation.schemaVersion == null && escalation.lookups == null && escalation.files == null && escalation.formSchema == null)
+  ) {
     return escalation;
   }
-  const { schemaVersion, lookups, files, ...config } = escalation;
+  const { schemaVersion, lookups, files, formSchema, ...config } = escalation;
   if (lookups != null) assertLookupRefs(lookups);
   if (files != null) assertFileRefs(files);
+  if (formSchema != null) {
+    const why = embeddedFormError(formSchema);
+    if (why) throw new Error(why);
+  }
   const envelope = {
     ...config.envelope,
     ...(lookups != null ? { [ESCALATION_ENVELOPE_KEYS.LOOKUPS]: lookups } : {}),
     ...(files != null ? { [ESCALATION_ENVELOPE_KEYS.FILES]: files } : {}),
+    ...(formSchema != null ? { [ESCALATION_ENVELOPE_KEYS.FORM_SCHEMA]: formSchema } : {}),
   };
   return {
     ...config,
     ...(schemaVersion != null
       ? { metadata: { ...config.metadata, [ESCALATION_METADATA_KEYS.SCHEMA_VERSION]: schemaVersion } }
       : {}),
-    ...(lookups != null || files != null ? { envelope } : {}),
+    ...(lookups != null || files != null || formSchema != null ? { envelope } : {}),
   };
 }
 

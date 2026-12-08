@@ -5,6 +5,7 @@ import {
   assertLookupRefs,
 } from '../../types/escalation';
 import type { LTOpenWaitInput } from '../../types/durable-provider';
+import { embeddedFormError } from '../../shared/form-validation/embedded-form';
 
 type FoldEscalationConfig = typeof import('@hotmeshio/hotmesh/build/services/escalations').foldEscalationConfig;
 
@@ -24,8 +25,8 @@ const RESERVED_ENVELOPE_PREFIXES = ['batch_', 'accumulate_'];
 
 /**
  * The stored metadata and envelope for a wait, in the shape HotMesh's
- * `conditional()` writes: `schemaVersion` into metadata, `lookups` and
- * `files` into the envelope, then the `batch` or `accumulate` declaration,
+ * `conditional()` writes: `schemaVersion` into metadata, `lookups`, `files`
+ * and `formSchema` into the envelope, then the `batch` or `accumulate` declaration,
  * so every form, item, flag and resolve surface works on the row.
  */
 export function foldWaitDeclaration(input: LTOpenWaitInput): {
@@ -57,7 +58,12 @@ function envelopeOf(input: LTOpenWaitInput): Record<string, unknown> {
   const envelope = input.envelope ?? {};
   const reserved = Object.keys(envelope).find((key) => RESERVED_ENVELOPE_PREFIXES.some((prefix) => key.startsWith(prefix)));
   if (reserved) throw new WaitDeclarationError(`envelope.${reserved} is reserved for batch and accumulate waits`);
-  for (const [field, key] of [['lookups', ESCALATION_ENVELOPE_KEYS.LOOKUPS], ['files', ESCALATION_ENVELOPE_KEYS.FILES]] as const) {
+  const fields = [
+    ['lookups', ESCALATION_ENVELOPE_KEYS.LOOKUPS],
+    ['files', ESCALATION_ENVELOPE_KEYS.FILES],
+    ['formSchema', ESCALATION_ENVELOPE_KEYS.FORM_SCHEMA],
+  ] as const;
+  for (const [field, key] of fields) {
     if (input[field] != null && key in envelope) {
       throw new WaitDeclarationError(`pass ${field} or envelope.${key}, not both`);
     }
@@ -68,9 +74,12 @@ function envelopeOf(input: LTOpenWaitInput): Record<string, unknown> {
   } catch (err) {
     throw new WaitDeclarationError(err instanceof Error ? err.message : String(err), { cause: err });
   }
+  const formError = input.formSchema != null ? embeddedFormError(input.formSchema) : null;
+  if (formError) throw new WaitDeclarationError(formError);
   return {
     ...envelope,
     ...(input.lookups != null ? { [ESCALATION_ENVELOPE_KEYS.LOOKUPS]: input.lookups } : {}),
     ...(input.files != null ? { [ESCALATION_ENVELOPE_KEYS.FILES]: input.files } : {}),
+    ...(input.formSchema != null ? { [ESCALATION_ENVELOPE_KEYS.FORM_SCHEMA]: input.formSchema } : {}),
   };
 }

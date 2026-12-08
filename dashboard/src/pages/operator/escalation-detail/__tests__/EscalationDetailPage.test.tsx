@@ -201,3 +201,33 @@ describe('EscalationDetailPage — per-id state isolation', () => {
     expect(button).toBeDisabled();
   });
 });
+
+describe('EscalationDetailPage: a form embedded in the envelope', () => {
+  const ENVELOPE_ID = 'esc-envelope';
+  const ROLE_FORM = { properties: { plate_ok: { type: 'string', title: 'Plate check' } } };
+  const ENVELOPE_FORM = { properties: { reason: { type: 'string', title: 'Send-home reason' } } };
+
+  beforeEach(() => {
+    state.resolve = { mutateAsync: vi.fn(async () => ({})), isPending: false, isSuccess: false, error: null };
+  });
+
+  it('renders the envelope form in place of the role form', async () => {
+    state.byId = { [ENVELOPE_ID]: makeEsc(ENVELOPE_ID, { envelope: JSON.stringify({ form_schema: ENVELOPE_FORM }), form_schema: ROLE_FORM }) };
+    renderAt([detailPath(ENVELOPE_ID)]);
+    expect(await screen.findByText('Send-home reason')).toBeInTheDocument();
+    expect(screen.queryByText('Plate check')).not.toBeInTheDocument();
+  });
+
+  it('renders metadata.form_schema when a row embeds in both places', async () => {
+    state.byId = {
+      [ENVELOPE_ID]: makeEsc(ENVELOPE_ID, {
+        metadata: { form_schema: { properties: { bag_count: { type: 'string', title: 'Bag facts' } } } },
+        envelope: JSON.stringify({ form_schema: ENVELOPE_FORM }),
+        form_schema: ROLE_FORM,
+      }),
+    };
+    renderAt([detailPath(ENVELOPE_ID)]);
+    expect(await screen.findByText('Bag facts')).toBeInTheDocument();
+    expect(screen.queryByText('Send-home reason')).not.toBeInTheDocument();
+  });
+});

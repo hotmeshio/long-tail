@@ -8,6 +8,7 @@ import { assertReadAccess, assertWriteAccess, getEscalationWriteScope } from './
 import { validationFailure, redactPasswords, resolverIdentity } from './resolve';
 import { restrictScopeRoles } from './metadata';
 import { CLAIM_EXPIRED_OUTCOME } from '../../modules/defaults';
+import { embeddedFormSchema } from '../../shared/form-validation/embedded-form';
 
 /**
  * Submit ONE declared item of a batch escalation (a `conditional` wait created
@@ -77,7 +78,7 @@ export async function resolveBatchItem(
     if (violation) return validationFailure(violation);
 
     const redacted = await redactPasswords(
-      resolverPayload, (escalation.metadata as any)?.form_schema,
+      resolverPayload, embeddedFormSchema(escalation),
     );
 
     // resolved_by merges on every fill; the completing fill's stamp is the
@@ -139,7 +140,7 @@ export async function resolveBatchItemBySignalKey(
     if (violation) return validationFailure(violation);
 
     const redacted = await redactPasswords(
-      resolverPayload, (escalation.metadata as any)?.form_schema,
+      resolverPayload, embeddedFormSchema(escalation),
     );
 
     const result = await escalationService.resolveBatchItemBySignalKey(
@@ -219,7 +220,7 @@ export async function resolveBatchItemByMetadata(
 
     // Phase 2: fill by asserted id. The SDK statement re-checks pending +
     // batch state; a row that went terminal between phases maps to 409.
-    const redacted = await redactPasswords(resolverPayload, (row.metadata as any)?.form_schema);
+    const redacted = await redactPasswords(resolverPayload, embeddedFormSchema(row));
     const result = await escalationService.resolveBatchItem(
       row.id, itemKey, redacted, outcome, undefined, resolvedBy, auth.userId,
     );

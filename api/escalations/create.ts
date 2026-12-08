@@ -6,6 +6,7 @@ import { ESCALATION_METADATA_KEYS, ESCALATION_ENVELOPE_KEYS, assertLookupRefs, a
 import { mayBuild } from '../../modules/capabilities';
 import { assertQueueManageAccess } from './helpers';
 import type { LTApiResult, LTApiAuth } from '../../types/sdk';
+import { embeddedFormError } from '../../shared/form-validation/embedded-form';
 
 const SIGNAL_KEY_MAX = 255;
 
@@ -72,8 +73,8 @@ export async function createEscalation(
     const denied = await refuseQueueAccess(role, auth);
     if (denied) return denied;
 
-    // Lookup and file refs ride the envelope under reserved keys with fixed
-    // contracts, checked before the row exists.
+    // Lookup refs, file refs and an embedded form ride the envelope under
+    // reserved keys with fixed contracts, checked before the row exists.
     let carriesFiles = false;
     if (input.envelope) {
       try {
@@ -85,6 +86,10 @@ export async function createEscalation(
           if (envelopeObj[ESCALATION_ENVELOPE_KEYS.FILES] !== undefined) {
             assertFileRefs(envelopeObj[ESCALATION_ENVELOPE_KEYS.FILES]);
             carriesFiles = true;
+          }
+          if (envelopeObj[ESCALATION_ENVELOPE_KEYS.FORM_SCHEMA] !== undefined) {
+            const formError = embeddedFormError(envelopeObj[ESCALATION_ENVELOPE_KEYS.FORM_SCHEMA]);
+            if (formError) return { status: 400, error: formError };
           }
         }
       } catch (refErr: any) {
