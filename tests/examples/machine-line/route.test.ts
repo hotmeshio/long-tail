@@ -36,7 +36,7 @@ describe('unit route: hops', () => {
     const [entry, , exit] = planHops(INPUT.steps);
     expect(hopRow(INPUT, entry, 1)).toMatchObject({ role: 'line-bond', type: 'handoff', subtype: 'bond' });
     expect(hopRow(INPUT, exit, 1)).toMatchObject({ role: 'line-exit', subtype: 'exit' });
-    expect(hopRow(INPUT, exit, 1).description).toMatch(/U1, U2 from cut-01/);
+    expect(hopRow(INPUT, exit, 1).description).toMatch(/U1, U2 need receiving from cut-01/);
   });
 });
 

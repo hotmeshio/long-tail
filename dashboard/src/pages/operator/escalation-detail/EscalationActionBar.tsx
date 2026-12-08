@@ -17,7 +17,7 @@ export function EscalationActionBar(props: EscalationActionBarProps) {
   const {
     mode, activeView, onActiveViewChange,
     onClaim, claimPending, claimNudge, claimError,
-    workflowType, json, onResolve, resolvePending, resolveError,
+    workflowType, acknowledges, json, onResolve, resolvePending, resolveError,
     requestTriage, triageNotes,
     onRelease, releasePending,
     onCancel,
@@ -35,6 +35,7 @@ export function EscalationActionBar(props: EscalationActionBarProps) {
     onUnassign,
     unassignPending,
   } = props;
+  const acks = acknowledges ?? !workflowType;
 
   const claimDurations = useClaimDurations();
   const [duration, setDuration] = useState('30');
@@ -195,7 +196,7 @@ export function EscalationActionBar(props: EscalationActionBarProps) {
                 onClick={() => onActiveViewChange('resolve')}
                 className={tabClass(activeView === 'resolve')}
               >
-                {workflowType ? 'Resolve' : 'Acknowledge'}
+                {acks ? 'Acknowledge' : 'Resolve'}
               </button>
               <button
                 onClick={() => onActiveViewChange('release')}
@@ -244,9 +245,9 @@ export function EscalationActionBar(props: EscalationActionBarProps) {
                   className="btn-primary text-xs"
                 >
                   {resolvePending
-                    ? (workflowType ? 'Submitting...' : 'Acknowledging...')
+                    ? (acks ? 'Acknowledging...' : 'Submitting...')
                     : requestTriage ? 'Send to Triage'
-                    : (labels.submit ?? (workflowType ? 'Submit' : 'Acknowledge'))}
+                    : (labels.submit ?? (acks ? 'Acknowledge' : 'Submit'))}
                 </button>
               </div>
             )}

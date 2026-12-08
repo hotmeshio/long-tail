@@ -53,7 +53,7 @@ export function planAlarm(state: GatewayState, parsed: ParsedTopic, alarmId: str
     kind: 'createAlarmRow', machineId: m, alarmId, paused: stopping ? notePause(state, track, b) : [],
     row: {
       type: ROW_TYPE.ALARM, subtype: b.level, role: LINE_ROLE.OPERATOR, priority: b.level === LEVEL.EMERGENCY ? 1 : 2,
-      description: `${m}: ${b.text}`,
+      description: `${m} alarms: ${b.text}`,
       metadata: {
         siteId, lineId, machineId: m, alarmId, code: b.code, level: b.level, raisedAt: b.raisedAt,
         zone: b.zone ?? null, autoClears: b.autoClears ?? false, action: b.action ?? null, jobId: b.jobId ?? null,

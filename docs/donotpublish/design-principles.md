@@ -156,9 +156,10 @@ The reference implementation is `examples/workflows/acme-stations` — mimic it.
 
 ## 7. Copy — the economist tone
 
-The escalation `description` is the detail page's title: a short noun
-phrase naming the artifact — "Final QA — ACME-1042 · wgt-8127" —
-never a sentence, never an instruction, never a status report.
+The escalation `description` is the detail page's title: a short sentence
+that leads with the id a person scans for. A need reads "T-8407 needs
+edging"; a machine or capability reads its state, "PRN-001 is printing
+T-8407". A few words, never an instruction.
 
 Say what to do. Speak to the actor, in the imperative, always: "Pick Reject
 to file a report" — never "Reject files a report." The system is never the

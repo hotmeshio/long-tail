@@ -137,9 +137,12 @@ economist: say what to do, to the actor, and stop.
   to final QA" tells the actor what to do and what happens, in one
   breath. A second sentence is almost always the start of a paragraph nobody
   reads.
-- **The escalation `description` is a title, not a sentence.** It names the
-  artifact — "Addons — ACME-1042 · wgt-8127" — because it becomes the detail
-  page's heading and the list's summary line.
+- **The escalation `description` is a short sentence.** It becomes the
+  detail page's heading and the list's summary line, so the list reads as
+  what is happening. A need names who needs what: "T-8407 needs edging". A
+  machine or capability names its state: "PRN-001 is printing T-8407",
+  "PRN-001 is idling". Lead with the id a person scans for, keep it to a few
+  words, and leave instructions to the form.
 - **The WHY lives in `x-lt-help`.** Reference tables, vocabulary, and
   decision consequences belong in the side panel, in markdown, where the
   resolver can consult them without the form carrying paragraphs. Keep it

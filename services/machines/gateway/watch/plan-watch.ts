@@ -7,10 +7,11 @@
  * watch takes its kind, folded into the aggregates, and checked against
  * `until` and `max`. An item carries the aggregates when they changed, and
  * the resolution returns them. A watch the line cannot serve is resolved at
- * once with the reason.
+ * once with the reason. Presence reaches a watch only when it changes, so a
+ * machine's heartbeat is not an event to it.
  */
 
-import { WATCH_KIND, WATCH_MATCH, WATCH_SEED, type WatchResolution } from '../../watch';
+import { WATCH_KIND, WATCH_MATCH, WATCH_SEED, WATCH_STATE, type WatchResolution } from '../../watch';
 import { machineById, machineRole, type LineDef } from '../../../../lib/machines/line';
 import type { Envelope, ParsedTopic } from '../../../../lib/machines/protocol';
 import type { EscalationEvent } from '../../../../lib/machines/transport';
@@ -105,10 +106,18 @@ export function planWatchRow(state: GatewayState, line: LineDef, event: Escalati
 }
 
 /** One message from machine `m`, through every watch open on it. */
+/** A presence event is news only when it changes what the gateway knew; a heartbeat repeats it. */
+function presenceChanged(e: WatchEvent, wasOnline: boolean | undefined): boolean {
+  if (e.kind !== WATCH_KIND.PRESENCE) return true;
+  return wasOnline === undefined || (e.body.state === WATCH_STATE.ONLINE) !== wasOnline;
+}
+
 export function planWatchEvents(state: GatewayState, m: string, parsed: ParsedTopic, env: Envelope | null): Action[] {
-  const events = watchEventsOf(parsed, env);
   const view = state.watches.view(m);
-  updateView(view, parsed, env, events);
+  const wasOnline = view.online;
+  const heard = watchEventsOf(parsed, env);
+  updateView(view, parsed, env, heard);
+  const events = heard.filter((e) => presenceChanged(e, wasOnline));
   const now = Date.now();
   const heardAt = new Map(events.map((e) => [e.id, state.watches.firstHeard(m, e.id, now)]));
   const actions: Action[] = [];

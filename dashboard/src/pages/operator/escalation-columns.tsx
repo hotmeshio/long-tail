@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Circle, Bell, Clock, ListFilter, Search, History } from 'lucide-react';
+import { Circle, Bell, Clock, Eye, ListFilter, Search, History } from 'lucide-react';
 import { EntityTimelinePanel } from '../../components/escalation/EntityTimelinePanel';
 import { useShellPanelOptional } from '../../hooks/useShellPanel';
 import type { Column } from '../../components/common/data/DataTable';
@@ -14,6 +14,7 @@ import { formatAgoCompact } from '../../lib/format';
 import { isEffectivelyClaimed, isAckEscalation } from '../../lib/escalation';
 import { metadataFacetUrl } from '../../lib/facet-url';
 import type { LTEscalationRecord } from '../../api/types';
+import { MACHINE_ROW_TYPE } from '../machines/history-kinds';
 
 export interface EscalationColumnOpts {
   highlightKeys?: string[];
@@ -23,6 +24,26 @@ export interface EscalationColumnOpts {
 // the primary text colour when the row is hovered. Cells (and pills via their
 // `inherit` tone) all read this single source so the whole row darkens as one.
 const CELL_TEXT = 'text-text-secondary transition-colors group-hover/row:text-text-primary';
+
+/** The account a machine watch is open to, when no one holds it: the gateway watching for its machine. */
+function watcherOf(row: LTEscalationRecord): string | null {
+  if (row.type !== MACHINE_ROW_TYPE.WATCH || row.assigned_to) return null;
+  const by = (row.metadata as Record<string, unknown> | null)?.resolved_by;
+  return typeof by === 'string' && by ? by : null;
+}
+
+/** Who holds the row; an unclaimed watch shows who is watching it. */
+function AssigneeCell({ row }: { row: LTEscalationRecord }) {
+  if (row.assigned_to) return <UserName userId={row.assigned_to} className={`block truncate text-xs ${CELL_TEXT}`} />;
+  const watcher = watcherOf(row);
+  if (!watcher) return <span className="text-xs text-text-quaternary">—</span>;
+  return (
+    <span className="flex items-center gap-1 text-xs text-text-tertiary" title="Watching, unclaimed">
+      <Eye className="w-3 h-3 shrink-0" strokeWidth={1.5} />
+      <UserName userId={watcher} className="block truncate" />
+    </span>
+  );
+}
 
 /** Status dot — rendered inline before summary. */
 function StatusDot({ row }: { row: LTEscalationRecord }) {
@@ -184,9 +205,7 @@ export function makeEscalationColumns(opts: EscalationColumnOpts = {}): Column<L
       key: 'assigned_to',
       label: 'Assignee',
       priority: 2,
-      render: (row) => (row.assigned_to
-        ? <UserName userId={row.assigned_to} className={`block truncate text-xs ${CELL_TEXT}`} />
-        : <span className="text-xs text-text-quaternary">—</span>),
+      render: (row) => <AssigneeCell row={row} />,
       className: 'w-36 max-w-[9rem]',
     },
     {

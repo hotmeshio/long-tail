@@ -71,10 +71,6 @@ export function isMcpWorkflow(workflowType: string): boolean {
   return workflowType.startsWith('mcp') || workflowType.startsWith('Mcp');
 }
 
-export function isAckEscalation(esc: LTEscalationRecord): boolean {
-  return !esc.workflow_type;
-}
-
 export function middleTruncate(str: string, maxLen: number): string {
   if (str.length <= maxLen) return str;
   const keep = Math.floor((maxLen - 1) / 2);
@@ -213,3 +209,5 @@ export function buildLanes(
 
   return { lanes, timeMin, timeMax };
 }
+
+export { isAckEscalation } from '../../../lib/escalation';

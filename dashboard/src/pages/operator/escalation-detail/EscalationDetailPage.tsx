@@ -26,7 +26,7 @@ import { ConfirmCancelModal } from '../../../components/common/modal/ConfirmCanc
 import { ScanConfirmModal } from '../../../components/scan/ScanConfirmModal';
 import { PageHeader } from '../../../components/common/layout/PageHeader';
 import { ListToolbar } from '../../../components/common/data/ListToolbar';
-import { isEffectivelyClaimed } from '../../../lib/escalation';
+import { isAckEscalation, isEffectivelyClaimed } from '../../../lib/escalation';
 import { seedFormJson } from '../../../lib/seed-form-json';
 import { useWorkflowConfigs } from '../../../api/workflows';
 import { useSettings } from '../../../api/settings';
@@ -897,6 +897,7 @@ function EscalationDetailView({ id }: { id: string }) {
           claimPending={claim.isPending || (submitOnClaim && resolve.isPending)}
           claimNudge={claimNudge}
           workflowType={esc.workflow_type}
+          acknowledges={isAckEscalation(esc)}
           json={json}
           onResolve={handleResolve}
           resolvePending={resolve.isPending || resolve.isSuccess}

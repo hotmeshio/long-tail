@@ -29,6 +29,8 @@ export interface EscalationActionBarProps {
   claimNudge?: number;
   // Resolve — JSON lives in viewport, bar reads it for submit
   workflowType: string | null;
+  /** The row is a notification: resolving it acknowledges. Defaults to having no workflow type. */
+  acknowledges?: boolean;
   json: string;
   onResolve: (payload: Record<string, unknown>) => void;
   resolvePending: boolean;

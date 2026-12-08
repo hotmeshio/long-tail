@@ -28,13 +28,13 @@ describe('commandTarget', () => {
 describe('commandRow', () => {
   it('builds a machine-command row on the machine role', () => {
     const row = commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.PAUSE);
-    expect(row).toMatchObject({ role: 'line-bond', type: ROW_TYPE.MACHINE_COMMAND, subtype: 'pause', description: 'pause press-01' });
+    expect(row).toMatchObject({ role: 'line-bond', type: ROW_TYPE.MACHINE_COMMAND, subtype: 'pause', description: 'press-01 runs pause' });
     expect(row.metadata).toEqual({ siteId: DEMO_FLEET.siteId, lineId: DEMO_FLEET.lineId, machineId: 'press-01', op: 'pause', args: {} });
   });
 
   it('names the recipe in a changeover description', () => {
     const row = commandRow(commandTarget(DEMO_FLEET, 'press-01'), OP.CHANGEOVER, { recipe: { id: 'R1', version: '2' } });
-    expect(row.description).toBe('changeover press-01 to R1 v2');
+    expect(row.description).toBe('press-01 runs changeover to R1 v2');
   });
 });
 

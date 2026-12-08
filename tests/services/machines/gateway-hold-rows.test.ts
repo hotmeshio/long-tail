@@ -16,7 +16,7 @@ const hold = (machineId = 'press-01') => rig.lt.parkRow(holdRow(commandTarget(DE
 describe('a machine-hold row', () => {
   it('names its machine, line and reason', () => {
     expect(holdRow(commandTarget(DEMO_FLEET, 'press-01'), 'fresh plate')).toMatchObject({
-      type: ROW_TYPE.MACHINE_HOLD, role: 'line-bond', description: 'press-01 held: fresh plate',
+      type: ROW_TYPE.MACHINE_HOLD, role: 'line-bond', description: 'press-01 is held: fresh plate',
       metadata: { siteId: 'site-1', lineId: 'line-1', machineId: 'press-01', reason: 'fresh plate' },
     });
   });

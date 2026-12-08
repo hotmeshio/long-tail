@@ -38,7 +38,7 @@ export function commandRow(target: CommandTarget, op: string, args: Record<strin
     role: target.role,
     type: ROW_TYPE.MACHINE_COMMAND,
     subtype: op,
-    description: recipe?.id ? `${op} ${target.machineId} to ${recipe.id} v${recipe.version}` : `${op} ${target.machineId}`,
+    description: recipe?.id ? `${target.machineId} runs ${op} to ${recipe.id} v${recipe.version}` : `${target.machineId} runs ${op}`,
     priority: 2,
     metadata: metadata as unknown as Record<string, unknown>,
   };
@@ -49,7 +49,7 @@ export function holdRow(target: CommandTarget, reason: string) {
   return {
     role: target.role,
     type: ROW_TYPE.MACHINE_HOLD,
-    description: `${target.machineId} held: ${reason}`,
+    description: `${target.machineId} is held: ${reason}`,
     priority: 2,
     metadata: { siteId: target.siteId, lineId: target.lineId, machineId: target.machineId, reason } as Record<string, unknown>,
   };
@@ -60,7 +60,7 @@ export function readyRow(target: CommandTarget, reason: string) {
   return {
     role: target.role,
     type: ROW_TYPE.MACHINE_READY,
-    description: `${target.machineId} ready: ${reason}`,
+    description: `${target.machineId} is ready: ${reason}`,
     priority: 2,
     metadata: { siteId: target.siteId, lineId: target.lineId, machineId: target.machineId, reason } as Record<string, unknown>,
   };

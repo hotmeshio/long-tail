@@ -18,7 +18,7 @@ export async function approvalWorkflow(envelope: LTEnvelope) {
     type: 'approval',
     subtype: 'budget-request',
     priority: 2,
-    description: `Budget approval needed: $${envelope.data.amount}`,
+    description: `${envelope.data.requestId} needs budget approval ($${envelope.data.amount})`,
     metadata: {
       form_schema: {
         title: 'Budget Approval',
@@ -83,7 +83,7 @@ Declare `batch` item keys and the escalation becomes an accumulator: it resolves
 ```typescript
 const parts = await conditional<Record<'cut' | 'weld' | 'paint', StationResultV1>>(signalId, {
   role: 'assembly',
-  description: 'Each station submits its result',
+  description: `${orderId} needs cut, weld and paint`,
   metadata: { orderId },
   batch: ['cut', 'weld', 'paint'],
   timeout: '24h',   // one SLA covers the whole collection
@@ -151,7 +151,7 @@ import { conditionalAccumulator } from '@hotmeshio/long-tail';
 
 const bin = await conditionalAccumulator<BagV1, { shippedBy?: string }>(signalId, {
   role: 'bin',
-  description: 'Scan each bag into the bin',
+  description: `${binKey} is collecting bags`,
   metadata: { binKey },
   accumulate: { max: 12 },   // count trigger; omit for an unbounded window
   timeout: '4h',             // the window
@@ -254,7 +254,7 @@ export async function approveSpendWorkflow(envelope: LTEnvelope) {
     {
       role: 'finance-reviewer',
       type: 'approval',
-      description: `Approve spend of $${envelope.data.amount} for ${envelope.data.vendor}`,
+      description: `${envelope.data.vendor} needs spend approval ($${envelope.data.amount})`,
       priority: 2,
       metadata: {
         form_schema: {
@@ -303,7 +303,7 @@ export async function stationCheckWorkflow(envelope: LTEnvelope) {
     {
       role: 'station-operator',
       type: 'station-check',
-      description: 'Complete all station checks before releasing',
+      description: `${envelope.data.stationId} needs its checks`,
       priority: 1,
       envelope: {
         checklist_items: steps,
