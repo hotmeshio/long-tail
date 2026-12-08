@@ -53,6 +53,15 @@ describe('POST /escalations/waits: envelope, assignment and lineage', () => {
     expect(typeof envelope === 'string' ? JSON.parse(envelope) : envelope).toMatchObject({ formDefaults: { notes: 'draft' } });
   });
 
+  it('stores formSchema as envelope.form_schema, off the indexed metadata', async () => {
+    const form = { properties: { action: { type: 'string', enum: ['send-home'] } } };
+    const opened = await openWait(`${RUN}-form`, { envelope: { formDefaults: { action: 'send-home' } }, formSchema: form, metadata: { machineId: 'p-1' } });
+    expect(opened.status).toBe(201);
+    const row = await storedRow(opened.data.escalationId);
+    expect(row.envelope).toEqual({ formDefaults: { action: 'send-home' }, form_schema: form });
+    expect(row.metadata).toEqual({ machineId: 'p-1' });
+  });
+
   it('keeps the envelope beside a batch declaration', async () => {
     const opened = await openWait(`${RUN}-batch`, { envelope: { formDefaults: { a: 1 } }, batch: ['left', 'right'] });
     const row = await storedRow(opened.data.escalationId);
@@ -74,6 +83,9 @@ describe('POST /escalations/waits: envelope, assignment and lineage', () => {
     [{ files: [{ path: 'a.pdf' }] }, /as/],
     [{ schemaVersion: 0 }, /schemaVersion/],
     [{ envelope: 'x' }, /envelope/],
+    [{ envelope: { form_schema: {} }, formSchema: { properties: {} } }, /not both/],
+    [{ formSchema: { title: 'no fields' } }, /needs properties/],
+    [{ formSchema: 'x' }, /formSchema/],
   ])('answers 400 for an invalid envelope field', async (body, message) => {
     const opened = await openWait(`${RUN}-bad-${Math.random()}`, body);
     expect(opened.status).toBe(400);

@@ -167,6 +167,36 @@ describe('conditional', () => {
     expect(mockCondition).not.toHaveBeenCalled();
   });
 
+  // ── Embedded form (envelope.form_schema fold) ─────────────────────────────
+
+  it('folds formSchema into the envelope, leaving metadata to facets', async () => {
+    mockCondition.mockResolvedValue({ action: 'send-home' });
+    const form = { properties: { action: { type: 'string', enum: ['send-home'] } } };
+    await conditional('sig-form', {
+      role: 'printer',
+      metadata: { machineId: 'p1s-01' },
+      envelope: { formDefaults: { action: 'send-home' } },
+      formSchema: form,
+    });
+    expect(mockCondition).toHaveBeenCalledWith('sig-form', {
+      role: 'printer',
+      metadata: { machineId: 'p1s-01' },
+      envelope: { formDefaults: { action: 'send-home' }, form_schema: form },
+    });
+  });
+
+  it('leaves a metadata.form_schema config exactly as written', async () => {
+    mockCondition.mockResolvedValue({ ok: true });
+    const config = { role: 'reviewer', metadata: { form_schema: { properties: { ok: { type: 'boolean' } } } } };
+    await conditional('sig-legacy', config);
+    expect(mockCondition).toHaveBeenCalledWith('sig-legacy', config);
+  });
+
+  it('rejects a malformed formSchema before the engine write', async () => {
+    await expect(conditional('sig-bad-form', { role: 'printer', formSchema: { title: 'no fields' } })).rejects.toThrow(/needs properties/);
+    expect(mockCondition).not.toHaveBeenCalled();
+  });
+
   // ── Batch accumulation (hotmesh 0.28.0) ─────────────────────────────────────
 
   it('forwards batch to the SDK verbatim — the SDK owns the accumulator fold', async () => {

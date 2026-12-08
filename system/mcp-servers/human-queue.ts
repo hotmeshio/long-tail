@@ -13,6 +13,17 @@ import { assessResolverPayload, toValidationErrorBody } from '../../services/esc
 import type { ReviewFacets } from '../../shared/form-validation';
 import { getEnforcingRoles } from '../../services/role/enforcement-cache';
 import { ESCALATION_METADATA_KEYS } from '../../types/escalation';
+import { embeddedFormSchema } from '../../shared/form-validation/embedded-form';
+
+/** The form an agent should fill: a form embedded in the envelope, else the role's. Rows embedding in metadata keep the role's form here. */
+function formForAgent(
+  row: { metadata?: unknown; envelope?: unknown },
+  roleForm: Record<string, any> | null,
+): Record<string, any> | null {
+  const md = row.metadata as Record<string, unknown> | null | undefined;
+  if (md?.[ESCALATION_METADATA_KEYS.FORM_SCHEMA]) return roleForm;
+  return embeddedFormSchema({ envelope: row.envelope }) ?? roleForm;
+}
 import {
   escalateSchema,
   checkResolutionSchema,
@@ -161,9 +172,9 @@ export async function createHumanQueueServer(options?: {
           result.resolver_payload = escalation.resolver_payload;
         }
         result.resolved_at = escalation.resolved_at;
-      } else if (escalation.status === 'pending' && detail.form_schema) {
+      } else if (escalation.status === 'pending' && formForAgent(escalation, detail.form_schema)) {
         // The shape the resolver payload should take (fields + x-lt-bind paths).
-        result.form_schema = detail.form_schema;
+        result.form_schema = formForAgent(escalation, detail.form_schema);
         // Tell the agent when this role ENFORCES the form: an incomplete or
         // mis-typed payload will be rejected with a schema_validation error.
         if ((await getEnforcingRoles()).has(escalation.role)) {

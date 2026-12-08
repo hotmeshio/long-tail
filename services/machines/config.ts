@@ -34,7 +34,7 @@ export interface MachineLineConfig {
   dispatchTtlMs: number;
   /** How long confirmed message ids gather before a receipt goes out. */
   receiptDelayMs: number;
-  /** @deprecated A handoff's `metadata.watch` with `lifecycleTake()` keeps the same items. */
+  /** @deprecated A handoff's watch with `lifecycleTake()` keeps the same items. */
   lifecycle: boolean;
   /** With lifecycle notes, progress is noted each time it crosses this many percent; 0 notes none. */
   progressStep: number;

@@ -211,4 +211,13 @@ describe('resolveAllOrNone — path guard and delegation', () => {
       { id: 'broker-1', email: 'b1@example.com' },
     );
   });
+
+  it('redacts password fields by a form embedded in the row envelope', async () => {
+    mockRows.mockResolvedValue([
+      makeRow('e-1', { envelope: JSON.stringify({ form_schema: { properties: { apiKey: { format: 'password' } } } }) }),
+    ]);
+    mockResolve.mockResolvedValue({ ok: true, escalations: [] });
+    await resolveAllOrNone({ items: [{ id: 'e-1', resolverPayload: { apiKey: 'plaintext-secret' } }] }, AUTH);
+    expect(mockResolve.mock.calls[0][0]).toEqual([{ id: 'e-1', resolverPayload: { apiKey: 'eph:uuid-1:apiKey' } }]);
+  });
 });

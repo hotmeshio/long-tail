@@ -19,6 +19,7 @@
  */
 import {
   buildReviewFacets,
+  embeddedFormSchema,
   mapPayloadToForm,
   validateResolverPayload,
   type ReviewFacets,
@@ -116,11 +117,8 @@ export async function assessResolverPayload(
   const metadata = (escalation.metadata ?? {}) as Record<string, any>;
   const pin = pinnedVersionOf(metadata);
 
-  const embedded = metadata[ESCALATION_METADATA_KEYS.FORM_SCHEMA];
   const schema: Record<string, any> | null =
-    embedded && typeof embedded === 'object'
-      ? (embedded as Record<string, any>)
-      : await getEnforcedFormSchema(role, pin);
+    embeddedFormSchema(escalation) ?? await getEnforcedFormSchema(role, pin);
   if (!schema) return PASS;
 
   const envelope = loadEnvelope

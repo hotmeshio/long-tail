@@ -39,9 +39,11 @@ Enforcement is per-role config: set `enforce_schema: true` on the role
 editor). The schema validated against is resolved per escalation, most
 specific first:
 
-1. `metadata.form_schema` — a full form embedded on the row
+1. a full form embedded on the row: `metadata.form_schema`, then `envelope.form_schema`
 2. the `lt_role_schemas` snapshot pinned by `metadata.schema_version`
 3. the role's live (latest) `form_schema`
+
+Password fields (`format: 'password'`) in an embedded form are replaced with ephemeral tokens before the payload is signalled or stored, wherever the form is embedded.
 
 A role that enforces but declares no schema has no contract to enforce, and
 its resolves proceed unchanged.

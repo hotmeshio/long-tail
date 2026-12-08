@@ -139,6 +139,7 @@ The other fields match what HotMesh's `conditional()` writes:
 | `envelope` | Render-only data for the form: `formDefaults` prefills it, `confidence` drives `x-lt-confidence`, and any key is readable as `envelope.*`. Keys starting `batch_` or `accumulate_` are reserved |
 | `lookups` | Knowledge entries the form reads, stored as `envelope.lookups`. Pass it here or in `envelope`, not both |
 | `files` | Stored files the form shows, stored as `envelope.files` |
+| `formSchema` | A form for this row in place of the role's, stored as `envelope.form_schema`. Pass it here or in `envelope`, not both |
 | `schemaVersion` | The role form version the resolve UI renders, stored as `metadata.schema_version` |
 | `assignee` | Assigns the escalation when it is created; others can still claim it |
 | `durationMinutes` | With `assignee`, claims the escalation for that many minutes, timed by the database clock |

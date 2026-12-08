@@ -141,4 +141,19 @@ describe('resolve-batch-item enforcement', () => {
     expect(submitted.secret).toBe('eph:v1:secret:eph-uuid-1');
     expect(submitted.status).toBe('done');
   });
+
+  it('redacts password fields via a form embedded in the envelope before the fill', async () => {
+    mockGetEnforcingRoles.mockResolvedValue(new Set());
+    mockGet.mockResolvedValue(makeBatchEscalation({
+      metadata: { batch_pending: ['cut'], batch_count: 1, batch_keys: ['cut'] },
+      envelope: JSON.stringify({ form_schema: SCHEMA }),
+    }));
+    mockBatchItem.mockResolvedValue({
+      outcome: 'accepted', remaining: 0, escalation: makeBatchEscalation(),
+    } as any);
+    await resolveBatchItem(
+      { id: 'esc-batch', itemKey: 'cut', resolverPayload: { status: 'done', secret: 'hunter2' } }, AUTH,
+    );
+    expect(mockBatchItem.mock.calls[0][2].secret).toBe('eph:v1:secret:eph-uuid-1');
+  });
 });

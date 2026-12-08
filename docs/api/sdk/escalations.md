@@ -564,7 +564,7 @@ When a reviewer claims an escalation in the dashboard, a typed form is rendered 
 
 **Option 1 — Role `form_schema` (versioned):** The escalation form is owned by the target role as a versioned `form_schema`. A workflow pins a version through `conditional`'s `schemaVersion`; unpinned escalations resolve against the role's latest. Fields may carry `x-lt-bind` to map a form value to a path in the resolver payload. The deprecated workflow-config `resolver_schema` remains only as a legacy fallback.
 
-**Option 2 — Escalation metadata (dynamic):** Pass `form_schema` inside `metadata` when creating an escalation. This overrides any role-level schema.
+**Option 2: a form embedded on the row (dynamic).** Embed a full form when it depends on context the role cannot know: `conditional()`'s `formSchema` field, or `envelope.form_schema` on create. It is stored in the unindexed envelope and overrides the role's form. `metadata.form_schema` works as it always has and wins when a row carries both.
 
 ### Schema shape
 
@@ -601,7 +601,7 @@ Keys prefixed with `_` are stored in the payload but hidden from the form. `_for
 
 ### Priority
 
-The form is resolved by precedence: `metadata.form_schema` (legacy inline on the row) > the role's `form_schema` (resolved to the escalation's pinned `metadata.schema_version`, or the role's latest when unpinned) > the deprecated workflow-config `resolver_schema` legacy fallback.
+The form is resolved by precedence: a form embedded on the row (`metadata.form_schema`, then `envelope.form_schema`) > the role's `form_schema` (resolved to the escalation's pinned `metadata.schema_version`, or the role's latest when unpinned) > the deprecated workflow-config `resolver_schema` legacy fallback.
 
 ---
 
@@ -1046,7 +1046,7 @@ if (result.status === 409) {
 
 **Returns:** `LTApiResult<{ resolved: number; escalationIds: string[] }>` on success. On 409 the data carries `{ error, failedIds, failed: [{ id, reason }] }` — only the rows that blocked the batch are listed; resolvable members stay pending, untouched.
 
-Rows that resolve through legacy signal routing (`metadata.signal_id` / `metadata.signal_routing`) require the single `resolve` path, which delivers their workflow signal; including one blocks the batch with reason `unsupported-resolution-path`. Password-format fields are redacted per row against that row's own `form_schema` before the payload enters the signal store.
+Rows that resolve through legacy signal routing (`metadata.signal_id` / `metadata.signal_routing`) require the single `resolve` path, which delivers their workflow signal; including one blocks the batch with reason `unsupported-resolution-path`. Password-format fields are redacted per row against that row's embedded form before the payload enters the signal store.
 
 **Auth:** Required
 

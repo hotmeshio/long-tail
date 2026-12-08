@@ -91,9 +91,9 @@ export function presence(rig: WatchRig, online: boolean): void {
 
 export const keysOf = (row: FakeRow) => row.items.map((i) => i.itemKey);
 
-/** A handoff into the press, with `metadata` beside its facets, once the press has accepted and claimed it. */
-export async function runningHandoff(rig: WatchRig, metadata: Record<string, unknown> = {}): Promise<FakeRow> {
-  const row = rig.lt.park(PRESS_ROLE, { ...facetsFor('U1', null, PRESS), ...metadata } as ReturnType<typeof facetsFor>);
+/** A handoff into the press, with `metadata` beside its facets and an optional envelope, once the press has accepted and claimed it. */
+export async function runningHandoff(rig: WatchRig, metadata: Record<string, unknown> = {}, envelope?: Record<string, unknown>): Promise<FakeRow> {
+  const row = rig.lt.park(PRESS_ROLE, { ...facetsFor('U1', null, PRESS), ...metadata } as ReturnType<typeof facetsFor>, envelope);
   await until(() => rig.lt.rows.get(row.id)?.assigned_to === FLEET);
   return row;
 }

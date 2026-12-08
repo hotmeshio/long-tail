@@ -4,6 +4,7 @@ import { WATCH_MATCH, WATCH_SEED } from '../../../services/machines/watch';
 import { until } from '../../../services/machines/testing/wait';
 import { PRESS, alarm, job, keysOf, parkWatch, startWatchRig, type WatchRig } from '../../helpers/machine-watch-rig';
 import { FLEET } from '../../../services/machines/testing/fake-long-tail';
+import { lastItemAggregate } from '../../../services/machines/gateway/watch/spec-of';
 
 let rig: WatchRig | undefined;
 afterEach(async () => {
@@ -14,11 +15,12 @@ afterEach(async () => {
 const opened = async (r: WatchRig, id: string) => until(() => r.lt.rows.get(id)?.items.some((i) => i.itemKey === WATCH_SEED));
 
 describe('a machine watch', () => {
-  it('is claimed by the fleet account and takes the events it names, under its keys', async () => {
+  it('stays unclaimed and takes the events it names, under its keys, as the fleet account', async () => {
     rig = await startWatchRig();
     const row = parkWatch(rig, { take: { started: { key: 'started' }, stage: { key: 'stage:{stage}' } } });
     await opened(rig, row.id);
-    expect(row.assigned_to).toBe(FLEET);
+    expect(row.assigned_to).toBeUndefined();
+    expect(rig.lt.calls.some((c) => c.verb === 'claim' && c.id === row.id)).toBe(false);
     job(rig, 'started');
     job(rig, 'progress', { stage: 'heating' });
     job(rig, 'progress', { percent: 40 });
@@ -37,7 +39,7 @@ describe('a machine watch', () => {
     expect(row.items[1].payload).toEqual({ percent: 26, detail: { layer: 26 }, kind: 'progress' });
   });
 
-  it('writes its aggregates beside each item and resolves with them when its until holds', async () => {
+  it('keeps its aggregates on its items, off metadata, and resolves with them when its until holds', async () => {
     rig = await startWatchRig();
     const row = parkWatch(rig, {
       take: { finished: { key: 'finished' } },
@@ -51,7 +53,9 @@ describe('a machine watch', () => {
     const ended = await rig.lt.ended(row.id);
     expect(ended.resolver_payload).toEqual({ machineId: PRESS, matched: 'on:finished', aggregate: { percent: 80, peak: 61 } });
     expect(ended.resolved_by).toBe(FLEET);
-    expect(ended.metadata.aggregate).toEqual({ percent: 80, peak: 61 });
+    expect(lastItemAggregate(ended.items)).toEqual({ percent: 80, peak: 61 });
+    expect(ended.metadata).not.toHaveProperty('aggregate');
+    expect(ended.metadata).not.toHaveProperty('watch');
   });
 
   it('resolves at max items', async () => {
@@ -86,7 +90,7 @@ describe('a machine watch', () => {
     job(rig, 'started');
     await until(() => row.items.length === 2);
     expect(rig.lt.calls.filter((c) => c.verb === 'accumulate' && c.id === row.id).length).toBe(2);
-    expect(row.metadata.aggregate).toEqual({ arrivals: 1 });
+    expect(lastItemAggregate(row.items)).toEqual({ arrivals: 1 });
   });
 
   it('bound to a job, reads only that job’s events', async () => {
@@ -124,6 +128,19 @@ describe('a machine watch', () => {
     job(rig, 'started');
     await new Promise((r) => setTimeout(r, 40));
     expect(keysOf(row)).toEqual([WATCH_SEED]);
+  });
+
+  it('resolved by a person from its form, keeps their payload and takes nothing more', async () => {
+    rig = await startWatchRig();
+    const row = parkWatch(rig, { take: { started: {} }, until: { on: 'finished' } });
+    await opened(rig, row.id);
+    rig.lt.personResolves(row.id, { action: 'send-home', reason: 'spaghetti' });
+    job(rig, 'started');
+    job(rig, 'finished', { result: 'ok' });
+    await new Promise((r) => setTimeout(r, 40));
+    expect(keysOf(row)).toEqual([WATCH_SEED]);
+    expect(row.resolver_payload).toEqual({ action: 'send-home', reason: 'spaghetti' });
+    expect(rig.lt.calls.some((c) => c.verb === 'resolve' && c.id === row.id)).toBe(false);
   });
 
   it('resolves on after, swept by the gateway', async () => {

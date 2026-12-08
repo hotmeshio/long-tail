@@ -130,4 +130,11 @@ describe('runRosterAction', () => {
     } as any);
     expect((await runRosterAction(base, station)).status).toBe(200);
   });
+
+  it('reads a form embedded in the envelope before the role form', async () => {
+    vi.mocked(escalationService.getEscalationWithFormSchema).mockResolvedValue({
+      escalation: { ...host, envelope: JSON.stringify({ form_schema: batchSchema }) }, form_schema: { properties: {} },
+    } as any);
+    expect((await runRosterAction(base, station)).status).toBe(200);
+  });
 });

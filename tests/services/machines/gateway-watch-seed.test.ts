@@ -4,6 +4,7 @@ import { WATCH_MATCH, WATCH_SEED } from '../../../services/machines/watch';
 import { sleep, until } from '../../../services/machines/testing/wait';
 import { PRESS, alarm, job, keysOf, parkRaw, parkWatch, presence, startWatchRig, type WatchRig } from '../../helpers/machine-watch-rig';
 import { FLEET } from '../../../services/machines/testing/fake-long-tail';
+import { lastItemAggregate } from '../../../services/machines/gateway/watch/spec-of';
 
 let rig: WatchRig | undefined;
 afterEach(async () => {
@@ -33,7 +34,7 @@ describe('a watch opens with the machine as the gateway knows it', () => {
       aggregate: { percent: { from: 'progress.percent', reduce: 'latest' }, reports: { from: 'progress', reduce: 'count' } },
     });
     await until(() => row.items.length === 1);
-    expect(row.metadata.aggregate).toEqual({ percent: 63 });
+    expect(lastItemAggregate(row.items)).toEqual({ percent: 63 });
   });
 
   it('resolves at once when an is condition already holds', async () => {

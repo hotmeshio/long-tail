@@ -11,7 +11,7 @@ export function registerWaitRoutes(router: Router): void {
    * Body: { workflowId, runScope?, workflowType?, waitKey, role, type, subtype?,
    *         description?, priority?, metadata?, data?, expiresAt?,
    *         batch?, filled?, wakeOnFill?, wakeOnFlag?, partialOnTimeout?, accumulate?,
-   *         envelope?, lookups?, files?, schemaVersion?, assignee?, durationMinutes?,
+   *         envelope?, lookups?, files?, formSchema?, schemaVersion?, assignee?, durationMinutes?,
    *         originId?, parentId?, signalKey? }
    */
   router.post('/waits', async (req, res) => {
@@ -39,6 +39,7 @@ export function registerWaitRoutes(router: Router): void {
         envelope: body.envelope,
         lookups: body.lookups,
         files: body.files,
+        formSchema: body.formSchema,
         schemaVersion: body.schemaVersion,
         assignee: body.assignee,
         durationMinutes: body.durationMinutes,

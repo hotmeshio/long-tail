@@ -96,6 +96,29 @@ describe('MachinePage', () => {
     expect(screen.queryByRole('region', { name: /History/ })).not.toBeInTheDocument();
   });
 
+  it('tells a watch whose spec rides the envelope and whose values ride its items', () => {
+    const until = { any: [{ on: 'finished' }, { after: '1d' }] };
+    mocks.now.data = {
+      escalations: [{
+        ...watch('w3', 'printing', 'pending'),
+        metadata: { plateId: 'PL-8' },
+        envelope: JSON.stringify({
+          watch: { until },
+          accumulate_items: {
+            seed: { at: '2026-12-04T10:00:01.000Z', payload: { kind: 'seed', aggregate: { percent: 10 } } },
+            'progress:50': { at: '2026-12-04T10:02:00.000Z', payload: { kind: 'progress', aggregate: { percent: 55 } } },
+          },
+        }),
+      }],
+      total: 1, limit: 50, offset: 0,
+    };
+    render(<MachinePage />, { wrapper });
+    const now = screen.getByRole('region', { name: 'Now · 1' });
+    expect(within(now).getByText('PL-8')).toBeInTheDocument();
+    expect(within(now).getByText('a job finishes')).toBeInTheDocument();
+    expect(within(now).getByText(', now 55')).toBeInTheDocument();
+  });
+
   it('shows the watch JSON on request', () => {
     render(<MachinePage />, { wrapper });
     const now = screen.getByRole('region', { name: 'Now · 1' });

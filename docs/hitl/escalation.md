@@ -218,8 +218,18 @@ Save a new version: `PATCH /api/roles/:role` with `form_schema` (+ optional `cha
 
 The resolver form uses the most specific schema available for each escalation row:
 
-1. **`metadata.form_schema`** — a full JSON Schema embedded on the row. Use when different escalation points in the same workflow need different forms.
-2. **The role's versioned `form_schema`** — when `metadata.schema_version` is set, the snapshot at that version renders; otherwise the role's latest applies.
+1. **A form embedded on the row**, a full JSON Schema read from `metadata.form_schema` first, then `envelope.form_schema`. Use it when the form depends on context the role cannot know, such as a digital twin's current state.
+2. **The role's versioned `form_schema`**: when `metadata.schema_version` is set, the snapshot at that version renders; otherwise the role's latest applies.
+
+The role's versioned form is the default: one schema, stored once, pinned per row. When a row needs its own form, embed it in the envelope with `conditional()`'s `formSchema` field (or `envelope.form_schema` on create). The envelope is not indexed, so the form adds nothing to the metadata index. `metadata.form_schema` keeps working exactly as before and wins when a row carries both.
+
+```typescript
+await conditional('send-home-p1s-01', {
+  role: 'printer',
+  metadata: { machineId: 'p1s-01' },
+  formSchema: { properties: { action: { type: 'string', enum: ['send-home', 'pause'] } } },
+});
+```
 
 ---
 

@@ -87,7 +87,10 @@ describe('watch a machine (workflow + gateway + mock line)', () => {
       args: [{ data: { ...commandTarget(LINE, 'press-01'), requestKey, spec } }],
       taskQueue: TASK_QUEUE, workflowName: 'watchMachine', workflowId: `wm-${requestKey}`, expire: 300,
     });
-    await eventually(async () => !!(await escalationService.getEscalationBySignalKey(watchSignalKey(requestKey)))?.assigned_to, 15_000);
+    await eventually(async () => {
+      const row = await escalationService.getEscalationBySignalKey(watchSignalKey(requestKey));
+      return ((row?.metadata as Record<string, any> | undefined)?.accumulate_keys ?? []).includes('seed') || row?.status === 'resolved';
+    }, 15_000);
     return { requestKey, result: async () => ((await handle.result()) as { data: Record<string, any> }).data };
   }
 
@@ -106,7 +109,11 @@ describe('watch a machine (workflow + gateway + mock line)', () => {
     const data = await watch.result();
     expect(data).toEqual({ machineId: 'press-01', trigger: 'resolve', matched: 'on:finished', aggregate: { percent: 90 }, items: ['seed', 'started', 'pct:50'] });
     const row = await escalationService.getEscalationBySignalKey(watchSignalKey(watch.requestKey));
-    expect(row).toMatchObject({ type: 'machine-watch', role: 'line-bond', status: 'resolved', assigned_to: fleetUserId });
+    expect(row).toMatchObject({ type: 'machine-watch', role: 'line-bond', status: 'resolved' });
+    expect(row!.assigned_to).toBeFalsy();
+    expect(row!.metadata).not.toHaveProperty('watch');
+    expect(row!.metadata).not.toHaveProperty('aggregate');
+    expect(JSON.parse(row!.envelope as string).watch).toMatchObject({ until: { on: 'finished' } });
   }, 60_000);
 
   it('wakes at once on an alarm already raised', async () => {

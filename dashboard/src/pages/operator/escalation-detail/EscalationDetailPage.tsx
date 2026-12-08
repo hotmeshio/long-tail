@@ -62,6 +62,7 @@ import { TransitionWaitModal } from '../../../components/escalation/TransitionWa
 import { StationWriteChallenge } from '../../../components/scan/station/StationWriteChallenge';
 import { apiFetch } from '../../../api/client';
 import { useFormScanSink } from '../../../hooks/useFormScanSink';
+import { embeddedFormSchema } from '../../../lib/embedded-form';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -234,12 +235,12 @@ function EscalationDetailView({ id }: { id: string }) {
     } catch { /* leave errors unchanged on parse failure */ }
   }, [json, submitAttempted, esc]);
   // Schema resolution, most specific first:
-  //   1. metadata.form_schema — a full form embedded on the row (legacy records)
+  //   1. a form embedded on the row: metadata.form_schema, then envelope.form_schema
   //   2. esc.form_schema — the role's form the single-escalation GET already
   //      JOINed in, resolved to the row's pinned version (metadata.schema_version)
   //      or the role's latest when unpinned. No second call.
   //   3. workflow-level resolver_schema (legacy fallback)
-  const metadataFormSchema = (esc?.metadata as any)?.form_schema ?? null;
+  const metadataFormSchema = embeddedFormSchema(esc);
   const resolverSchema =
     (esc?.form_schema ?? wfConfig?.resolver_schema ?? null) as Record<string, any> | null;
   const effectiveSchema = metadataFormSchema ?? resolverSchema;

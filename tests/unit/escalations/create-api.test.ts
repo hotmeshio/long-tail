@@ -102,3 +102,27 @@ describe('createEscalation — metadata validation', () => {
     expect(res.error).toContain('b');
   });
 });
+
+describe('createEscalation: a form embedded in the envelope', () => {
+  beforeEach(() => mockSchema.mockResolvedValue(null as any));
+
+  it('stores a well-formed envelope.form_schema as written', async () => {
+    const envelope = JSON.stringify({ form_schema: { properties: { reason: { type: 'string' } } } });
+    const res = await createEscalation({ type: 'watch', role: 'printer', envelope }, AUTH);
+    expect(res.status).toBe(201);
+    expect(mockCreate.mock.calls[0][0].envelope).toBe(envelope);
+  });
+
+  it('answers 400 for a malformed envelope.form_schema before the row exists', async () => {
+    const envelope = JSON.stringify({ form_schema: { title: 'no fields' } });
+    const res = await createEscalation({ type: 'watch', role: 'printer', envelope }, AUTH);
+    expect(res.status).toBe(400);
+    expect(res.error).toMatch(/needs properties/);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('leaves metadata.form_schema unchecked, as before', async () => {
+    const res = await createEscalation({ type: 'review', role: 'reviewer', metadata: { form_schema: { title: 'legacy' } } }, AUTH);
+    expect(res.status).toBe(201);
+  });
+});

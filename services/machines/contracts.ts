@@ -36,6 +36,9 @@ export const ROW_TYPE = {
   MACHINE_WATCH: 'machine-watch',
 } as const;
 
+/** The envelope key a watch row or handoff carries its watch spec under; metadata keeps only facets. */
+export const WATCH_ENVELOPE_KEY = 'watch';
+
 export const LINE_ROLE = {
   /** People who clear alarms, bring machines back and decide failed handoffs. */
   OPERATOR: DEFAULT_OPERATOR_ROLE,

@@ -150,12 +150,13 @@ Every event carries its message's fields plus `kind`, `at` and `machineId`. Alar
 
 How a watch runs:
 
-- **It starts from what the gateway knows.** The gateway claims the watch and adds a first item, `seed`: whether the machine is online, its open alarms, whether it is ready, and its last job event. Aggregates that read a state (`latest`, `first`, `max`, `min`) start from the last job event; counts and sums start at nothing. An `is` condition that already holds ends the watch at once.
+- **It starts from what the gateway knows.** The gateway adds a first item, `seed`: whether the machine is online, its open alarms, whether it is ready, and its last job event. Aggregates that read a state (`latest`, `first`, `max`, `min`) start from the last job event; counts and sums start at nothing. An `is` condition that already holds ends the watch at once.
 - **`on` waits for news; `is` reads the present.** `on` holds only for an event heard after the watch opened, so a watch parked right after a job is sent never matches the previous job's `finished`. `is` holds whenever the state is true, including the moment the watch opens.
-- **Running values are stored with each item.** They are written to the escalation's `metadata.aggregate` in the same statement as each item, and returned when it resolves.
+- **The spec and running values stay off the indexed metadata.** `machineWatch()` puts the spec in the escalation's envelope and keeps only the machine's facets (`siteId`, `lineId`, `machineId`) in metadata. An item carries the running values (`aggregate`) whenever they changed, and the resolution returns them. Rows parked with `metadata.watch` and `metadata.aggregate` are read from there.
 - **It resolves** with `{ machineId, matched, aggregate }`. `matched` names what held: `on:finished`, `is:alarm=raised`, `aggregate:stops>=1`, `after:6h`, or `max`.
 - **It survives a restart.** A new leader reads open watches back with their items and running values, so `max` keeps counting and nothing is seeded twice. `after` counts from when the watch was parked. A `latest`, `max` or `min` picks up again from the next event. A `count` or `sum` is exact when its events are also kept as items.
-- **It stays open as long as it needs to.** A watch may outlast the gateway's claim on it, as an idle printer's day-long watch does; the gateway claims it again when it next acts. A watch ends at its `until`, its `max`, the workflow's `timeout`, or when a person cancels it, and then the workflow's wait returns `null`.
+- **It stays unclaimed.** The gateway adds items and resolves as the machine without a claim, so anyone on the machine's role can resolve the watch from its form. A workflow that embeds a form (`conditional()`'s `formSchema`) gives that person a vocabulary of their own: the wait returns their payload, with `matched` unset.
+- **It stays open as long as it needs to,** as an idle printer's day-long watch does. A watch ends at its `until`, its `max`, the workflow's `timeout`, a person's resolve, or a cancel; on a cancel or timeout the workflow's wait returns `null`.
 - **A watch the fleet cannot serve ends at once,** with `{ matched: 'refused', refused: true, reason }`: a field the machines' events do not carry, a reducer nobody registered, a machine not in the fleet, or a role other than the machine's. `machineWatch()` throws on a malformed watch before anything is parked.
 
 Any number of watches may read one machine at once. Each keeps its own items and running values.
@@ -226,16 +227,16 @@ The gateway sends the job to `toMachine` when the escalation is parked, and clai
 { received: true, receiver: 'cut-01', units: ['U1', 'U2'] }
 ```
 
-To keep the job's progress on the same escalation, give it `metadata.watch`. The gateway reads the machine's events for that job and adds the ones the watch takes. `Machines.lifecycleTake(step)` takes the job's start, each progress step, each named stage, and every alarm raised and cleared while it runs:
+To keep the job's progress on the same escalation, give it a watch in its envelope (`envelope.watch`). The gateway reads the machine's events for that job and adds the ones the watch takes. `Machines.lifecycleTake(step)` takes the job's start, each progress step, each named stage, and every alarm raised and cleared while it runs:
 
 ```typescript
-metadata: {
-  ...facets,
+metadata: { ...facets },
+envelope: {
   watch: {
     take: Machines.lifecycleTake(25),   // started:U1, progress:U1:25, stage:U1:heating, alarm:A-7:raised:<at>, alarm:A-7:cleared:<at>
     aggregate: { percent: { from: 'progress.percent', reduce: 'latest' }, peakBedC: { from: 'progress.detail.bedC', reduce: 'max' } },
   },
-}
+},
 ```
 
 The job still ends when its units arrive, so this watch has no `until` or `max`. A watch the fleet cannot serve adds one `watch-refused` item with the reason, and the job carries on.

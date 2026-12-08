@@ -79,13 +79,17 @@ export class FakeLongTail implements LineEscalations {
   }
 
   /** What the unit workflow's conditionalAccumulator does: park a handoff row. */
-  park(role: string, facets: HandoffFacets): FakeRow {
-    return this.add({ type: ROW_TYPE.HANDOFF, role, metadata: { ...facets } });
+  park(role: string, facets: HandoffFacets, envelope?: Record<string, any>): FakeRow {
+    return this.add({ type: ROW_TYPE.HANDOFF, role, metadata: { ...facets }, ...(envelope ? { envelope: JSON.stringify(envelope) } : {}) });
   }
 
-  /** Park any row, as a host workflow parks its own. */
-  parkRow(input: { type: string; role: string; subtype?: string; metadata: Record<string, any> }): FakeRow {
-    return this.add({ ...input, metadata: { ...input.metadata } });
+  /** Park any row, as a host workflow parks its own; the envelope is stored serialized, as Long Tail keeps it. */
+  parkRow(input: { type: string; role: string; subtype?: string; metadata: Record<string, any>; envelope?: Record<string, any> | string }): FakeRow {
+    const { envelope, ...fields } = input;
+    return this.add({
+      ...fields, metadata: { ...input.metadata },
+      ...(envelope ? { envelope: typeof envelope === 'string' ? envelope : JSON.stringify(envelope) } : {}),
+    });
   }
 
   /** A person resolving a row on the dashboard. */
@@ -181,6 +185,7 @@ export class FakeLongTail implements LineEscalations {
     return {
       id: row.id, type: row.type, subtype: row.subtype, role: row.role, status: row.status,
       assigned_to: row.assigned_to ?? null, resolved_by: row.resolved_by ?? null, metadata: { ...row.metadata }, created_at: row.created_at ?? null,
+      envelope: row.envelope ?? '{}',
       // Stored serialized, as Long Tail returns it.
       resolver_payload: row.resolver_payload ? JSON.stringify(row.resolver_payload) : null,
     };
@@ -192,6 +197,8 @@ export class FakeLongTail implements LineEscalations {
       .map((r) => ({
         id: r.id, type: r.type, subtype: r.subtype, role: r.role, status: r.status, assigned_to: r.assigned_to ?? null, metadata: r.metadata,
         created_at: r.created_at ?? null,
+        // Long Tail lists envelopes only when asked.
+        ...(query.include === 'envelope' ? { envelope: r.envelope ?? '{}' } : {}),
       }));
   }
 

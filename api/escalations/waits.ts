@@ -59,6 +59,7 @@ function invalidWaitInput(input: Partial<LTOpenWaitInput>): string | null {
   if (input.envelope !== undefined && !isPlainObject(input.envelope)) return 'envelope must be an object';
   if (input.lookups !== undefined && !Array.isArray(input.lookups)) return 'lookups must be an array';
   if (input.files !== undefined && !Array.isArray(input.files)) return 'files must be an array';
+  if (input.formSchema !== undefined && !isPlainObject(input.formSchema)) return 'formSchema must be an object';
   if (input.schemaVersion !== undefined && !(Number.isInteger(input.schemaVersion) && input.schemaVersion! > 0)) return 'schemaVersion must be a positive integer';
   if (input.assignee !== undefined && !nonEmpty(input.assignee, WAIT_LIMITS.KEY_MAX)) return 'assignee must be a non-empty string';
   if (input.durationMinutes !== undefined) {
