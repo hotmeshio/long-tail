@@ -6,7 +6,7 @@
 
 import { ESCALATION_FEED, MACHINE_TRANSPORT, type MachineLineConfig, type MqttEndpoint } from './config';
 import { controllerId, type LineDef } from '../../lib/machines/line';
-import { genericCodec, lineFilter, type LineCodec } from '../../lib/machines/protocol';
+import { genericCodec, inboundFilters, lineFilter, type LineCodec } from '../../lib/machines/protocol';
 import { MqttMachineBus } from '../../lib/machines/transport/mqtt-bus';
 import { MqttMachineLink } from '../../lib/machines/transport/mqtt-link';
 import { NatsMachineBus } from '../../lib/machines/transport/nats-bus';
@@ -52,7 +52,9 @@ export function createMachineBus(
       return new StreamMachineBus({ streams: messaging.streams, pubsub: messaging.pubsub, ...where });
     }
     case MACHINE_TRANSPORT.MQTT:
-      return new MqttMachineBus(mqttOf(config), controllerId(line), lineFilter(codec.root, line.siteId, line.lineId));
+      return new MqttMachineBus(
+        mqttOf(config), controllerId(line), inboundFilters(codec, line.siteId, line.lineId), undefined, [lineFilter(codec.root, line.siteId, line.lineId)],
+      );
     default:
       throw new Error(`MACHINE_TRANSPORT=${config.transport} ${IN_PROCESS_ONLY}`);
   }

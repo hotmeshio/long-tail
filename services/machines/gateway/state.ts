@@ -136,6 +136,8 @@ export class GatewayState {
   lifecycle = false;
   /** Active alarms are retained on the broker; otherwise snapshots list them (codec.ts retainedAlarms). */
   retainedAlarms = false;
+  /** A machine's finish hands its unit on to a handoff out of it (codec.ts finishedHandsOff). */
+  finishedHandsOff = true;
   /** What an alarm id names, from the codec (codec.ts alarmIds). */
   alarmIds: AlarmIds = ALARM_IDS.RECURRING;
   /** Reading the broker's retained messages on taking the line; a snapshot read back may be older than its alarms. */
@@ -473,7 +475,7 @@ export class GatewayState {
     const copy = new GatewayState();
     Object.assign(copy, {
       unitsPerDispatch: this.unitsPerDispatch, dispatchOnArrival: this.dispatchOnArrival, controlOps: this.controlOps, readyPaced: this.readyPaced, rowOps: this.rowOps, opArgs: this.opArgs, settleMs: this.settleMs, oneWayOps: this.oneWayOps, lifecycle: this.lifecycle,
-      retainedAlarms: this.retainedAlarms, alarmIds: this.alarmIds, readingRetained: this.readingRetained, takenAt: this.takenAt, progressStep: this.progressStep, holdDispatch: this.holdDispatch,
+      retainedAlarms: this.retainedAlarms, finishedHandsOff: this.finishedHandsOff, alarmIds: this.alarmIds, readingRetained: this.readingRetained, takenAt: this.takenAt, progressStep: this.progressStep, holdDispatch: this.holdDispatch,
       watches: this.watches.clone(), watchVocabulary: this.watchVocabulary, reducers: this.reducers,
     });
     copyInto(this.held, copy.held, (units) => new Map(units));

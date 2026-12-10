@@ -24,6 +24,13 @@ describe('transport selection', () => {
     expect(createEscalationFeed(config, DEMO_FLEET)).toBeInstanceOf(CoreEscalationFeed);
   });
 
+  it('mqtt: subscribes to the machines’ event and telemetry channels and retires the whole-line filter', () => {
+    const bus = createMachineBus(loadMachineLineConfig(MQTT), DEMO_FLEET) as unknown as { filters: string[]; retired: string[] };
+    expect(bus.filters).toContain('line/v1/site-1/line-1/+/job');
+    expect(bus.filters.some((f) => f.endsWith('/cmd'))).toBe(false);
+    expect(bus.retired).toEqual(['line/v1/site-1/line-1/#']);
+  });
+
   it('hands the bus every codec on the site, so the streams keep all their subjects', () => {
     const config = loadMachineLineConfig(NATS);
     const codec = genericCodec({ root: 'line/v1' });

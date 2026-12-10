@@ -110,6 +110,12 @@ export interface LineCodec {
    */
   readonly retainedAlarms?: boolean;
   /**
+   * Whether a machine's `finished` hands its unit on to a handoff out of the machine (the default).
+   * False for machines whose next hop is not a machine handoff, such as a printer emptied by a
+   * gantry need: the gateway records the finish and waits for no handoff.
+   */
+  readonly finishedHandsOff?: boolean;
+  /**
    * What an alarm id names. `recurring` (the default): the id comes back, and each raise is told apart
    * by its `raisedAt`. `occurrence`: the id names one occurrence, so a raise for an id whose row
    * exists, open or ended, raises nothing.
@@ -180,6 +186,15 @@ export const GENERIC_CHANNELS: CodecChannels = {
   telemetry: [CHANNEL.TELEMETRY],
   commands: [CHANNEL.CMD],
 };
+
+/**
+ * The filters a line's gateway subscribes to: each machine's event and telemetry channels. The
+ * command channels are left out, so the gateway never hears the commands it sends.
+ */
+export function inboundFilters(codec: Pick<LineCodec, 'root' | 'topicFor' | 'channels'>, siteId: string, lineId: string): string[] {
+  const channels = [...codec.channels.events, ...codec.channels.telemetry];
+  return [...new Set(channels.map((channel) => topicOf(codec, { siteId, lineId }, channel)))];
+}
 
 /** The topic of one machine channel under the codec's layout. */
 export function topicOf(codec: Pick<LineCodec, 'root' | 'topicFor'>, scope: TopicScope, channel: string): string {

@@ -351,6 +351,7 @@ interface LineCodec {
   strict?: boolean;                                       // a broken message goes to a person, never acted on
   snapshotOnStart?: boolean;                              // ask every machine for a snapshot on taking the fleet
   retainedAlarms?: boolean;                               // active alarms stay retained on the broker until they clear
+  finishedHandsOff?: boolean;                             // false: a machine's finished hands its unit to no machine handoff
   alarmIds?: 'recurring' | 'occurrence';                  // what an alarm id names
   controlOps?: readonly Op[];                             // the standard commands the machines have
   rowOps?: readonly (string | { op: string; reply?: boolean; args?: JSONSchema; settleMs?: number })[]; // the machines' own commands
@@ -371,6 +372,8 @@ interface LineCodec {
 - **`receipt`** confirms the messages the gateway is done with, for machines that resend a message until it is confirmed. The ids go out in batches of up to 100.
 - **`snapshotOnStart: true`** is for machines that keep no retained state: the gateway asks each one for a snapshot when it takes the fleet.
 - **`retainedAlarms: true`** says active alarms stay retained until they clear, so a gateway taking the fleet reads them back. Otherwise, the machine's snapshot lists its active alarms.
+- **`finishedHandsOff: false`** is for machines whose next hop is not a machine handoff, such as a printer that a gantry need empties. The gateway records the machine's `finished` once and waits for no handoff out of it. By default a `finished` waits for the handoff that carries the unit on.
+- **`channels`** names what the gateway hears: over MQTT it subscribes to each machine's `events` and `telemetry` channels on its line, so it never hears the commands it sends on `commands`. A gateway that subscribed to the whole line before removes that subscription from its persistent session.
 - **`alarmIds`**: under `recurring` (the default) an alarm id can come back, and each raise time is a new alarm. Under `occurrence` each id names one alarm.
 
 Each command reaches `encode` with `attempt`, `retry` (true when the machine may already have it) and `issuedAt`, the same on every send of one `cmdId`. A protocol with a resend flag sets it from `retry`.

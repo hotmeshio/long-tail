@@ -105,6 +105,7 @@ export class MachineGateway {
     this.state.oneWayOps = oneWayOps(this.codec);
     this.state.lifecycle = deps.settings.lifecycle === true;
     this.state.retainedAlarms = this.codec.retainedAlarms === true;
+    this.state.finishedHandsOff = this.codec.finishedHandsOff !== false;
     this.state.alarmIds = alarmIdsOf(this.codec);
     this.state.progressStep = deps.settings.progressStep ?? this.state.progressStep;
     this.state.watchVocabulary = this.codec.vocabulary ?? {};
