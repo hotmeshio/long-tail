@@ -1,6 +1,9 @@
 /**
  * Watch rows to gateway actions. A new watch row opens with a seed, the
- * machine as the gateway knows it, so `is` conditions can hold at once. The
+ * machine as the gateway knows it, so `is` conditions can hold at once. A
+ * watch bound to a job also reads that job's last event when the gateway
+ * heard it before the row opened, so a machine that answers at once is still
+ * heard. The
  * row stays unclaimed: the gateway adds and resolves as the machine, and a
  * person may resolve it from its form. Each message heard from the machine
  * after that passes through every watch open on it: taken as an item if the
@@ -49,6 +52,12 @@ function lineRefusal(state: GatewayState, line: LineDef, machineId: unknown, rol
 function forItsJob(w: WatchTrack, e: WatchEvent): boolean {
   if (!w.spec.jobId || NOT_JOB.includes(e.kind) || typeof e.body.jobId !== 'string') return true;
   return jobOwns(w.spec.jobId, e.body.jobId);
+}
+
+/** The machine's last job event when it names the job the watch is bound to: heard before the row opened. */
+function heardForItsJob(w: WatchTrack, e: WatchEvent | undefined): WatchEvent | undefined {
+  if (!e || !w.spec.jobId || typeof e.body.jobId !== 'string') return undefined;
+  return jobOwns(w.spec.jobId, e.body.jobId) ? e : undefined;
 }
 
 /** The payload with the running values added when they changed since the last item that carried them. */
@@ -102,7 +111,18 @@ export function planWatchRow(state: GatewayState, line: LineDef, event: Escalati
     w.taken.add(WATCH_SEED);
     actions.push({ kind: 'accumulate', rowId: id, itemKey: WATCH_SEED, payload: withAggregate(w, seedPayload(view), true) });
   }
-  return [...actions, ...ending(state, w, { view, aggregate: w.aggregate, ageMs: Date.now() - w.createdAt })];
+  const ctx: UntilContext = { view, aggregate: w.aggregate, ageMs: Date.now() - w.createdAt };
+  const heard = heardForItsJob(w, view.lastJob);
+  if (!heard) return [...actions, ...ending(state, w, ctx)];
+  if (heard.id) state.watches.firstRead(w, heard.id);
+  const take = w.spec.take?.[heard.kind as keyof typeof w.spec.take];
+  const item = take ? itemFor(take, heard, state.progressStep) : null;
+  if (item && !w.taken.has(item.itemKey)) {
+    w.taken.add(item.itemKey);
+    actions.push({ kind: 'accumulate', rowId: id, itemKey: item.itemKey, payload: withAggregate(w, item.payload) });
+  }
+  const ended = ending(state, w, { ...ctx, event: heard });
+  return [...actions, ...(ended.length ? ended : ending(state, w, ctx))];
 }
 
 /** One message from machine `m`, through every watch open on it. */

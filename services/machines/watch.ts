@@ -7,7 +7,8 @@
  *
  *   take       which events become items, under what key, keeping which fields
  *   aggregate  running values, kept on the items and returned on resolve
- *   until      what wakes the workflow: an event after the watch opens (`on`),
+ *   until      what wakes the workflow: an event after the watch opens, or its
+ *              job's last event heard before (`on`),
  *              a state true now (`is`), an aggregate, or a time (`after`)
  */
 
