@@ -142,6 +142,8 @@ function planJob(state: GatewayState, m: string, b: Record<string, any>, at: str
 
   if (b.event === JOB_EVENT.FINISHED) {
     const row = state.openFor(unitId, fromHere);
+    // A finish that hands nothing on is recorded and needs no row.
+    if (!row && !state.finishedHandsOff) return ack();
     if (!row) {
       if (!state.closedFor(unitId, fromHere)) state.rememberFinish(m, unitId, b);
       return missing(state, unitId, fromHere, `handoff out of ${m}`);

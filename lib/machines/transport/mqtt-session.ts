@@ -107,6 +107,12 @@ export class MqttSession {
     for (const m of ready) handler(m);
   }
 
+  /** Stop the broker sending the filter to this session, and forget its handler. */
+  async unsubscribe(filter: string): Promise<void> {
+    this.handlers = this.handlers.filter((h) => h.filter !== filter);
+    await this.client.unsubscribeAsync(filter);
+  }
+
   async publish(topic: string, payload: string, qos: 0 | 1, retain = false): Promise<void> {
     await this.client.publishAsync(topic, payload, { qos, retain });
   }

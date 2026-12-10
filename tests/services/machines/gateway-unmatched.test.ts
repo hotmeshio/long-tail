@@ -97,3 +97,19 @@ describe('a message no row claims after every delivery', () => {
     expect(waits.some((d) => d.endsWith(': no open handoff out of press-01 carries U9'))).toBe(true);
   });
 });
+
+describe('a finish that hands nothing on', () => {
+  it('is taken on its first delivery when the codec says finishes hand off to no machine', async () => {
+    const log = new RecordingLog();
+    const codec = { ...genericCodec({ root: ROOT }), finishedHandsOff: false };
+    rig = await startRig({ autoArriveAtEntry: false }, {}, DEMO_FLEET, { log, codec });
+    scan({ event: JOB_EVENT.FINISHED, unitId: 'U9', jobId: 'U9-press-01', result: 'ok' });
+    await until(() => rig.gateway.window.read({ machine: 'press-01' }).length > 0);
+    await sleep(1_500);
+    const records = rig.gateway.window.read({ machine: 'press-01' }).filter((e) => e.summary?.includes('finished'));
+    expect(records).toHaveLength(1);
+    expect(records[0].actions.map((a) => a.verb)).toEqual(['ack']);
+    expect(log.of(GATEWAY_LOG.UNMATCHED)).toEqual([]);
+  });
+});
+
