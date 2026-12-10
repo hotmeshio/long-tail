@@ -107,6 +107,38 @@ describe('a machine watch', () => {
     expect(keysOf(row)).toEqual([WATCH_SEED, 'started:J2']);
   });
 
+  it('bound to a job, reads that job’s event heard before the row opened', async () => {
+    rig = await startWatchRig();
+    job(rig, 'withdrawn', { jobId: 'J3', reason: 'INVALID_PAYLOAD' });
+    await new Promise((r) => setTimeout(r, 40));
+    const row = parkWatch(rig, { jobId: 'J3', take: { withdrawn: { key: 'withdrawn', keep: ['reason'] } }, until: { any: [{ on: 'arrived' }, { on: 'withdrawn' }] } });
+    const ended = await rig.lt.ended(row.id);
+    expect(ended.resolver_payload).toMatchObject({ matched: 'on:withdrawn' });
+    expect(keysOf(ended)).toEqual([WATCH_SEED, 'withdrawn']);
+    expect(ended.items[1].payload).toEqual({ reason: 'INVALID_PAYLOAD', kind: 'withdrawn' });
+  });
+
+  it('bound to a job, leaves another job’s last event to the seed', async () => {
+    rig = await startWatchRig();
+    job(rig, 'withdrawn', { jobId: 'J1', reason: 'INVALID_PAYLOAD' });
+    await new Promise((r) => setTimeout(r, 40));
+    const row = parkWatch(rig, { jobId: 'J2', take: { withdrawn: { key: 'withdrawn' } }, until: { on: 'withdrawn' } });
+    await opened(rig, row.id);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(row.status).toBe('pending');
+    expect(keysOf(row)).toEqual([WATCH_SEED]);
+  });
+
+  it('unbound, leaves the last event heard before it opened to the seed', async () => {
+    rig = await startWatchRig();
+    job(rig, 'finished', { jobId: 'J1', result: 'ok' });
+    await new Promise((r) => setTimeout(r, 40));
+    const row = parkWatch(rig, { take: { finished: {} }, until: { on: 'finished' } });
+    await opened(rig, row.id);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(row.status).toBe('pending');
+  });
+
   it('serves several watches on one machine, each with its own items', async () => {
     rig = await startWatchRig();
     const a = parkWatch(rig, { take: { started: {} } });
