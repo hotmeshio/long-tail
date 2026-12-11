@@ -12,6 +12,7 @@ import { DELETE_HOLDER_BROKERS, DELETE_UNDECLARED_BROKERS, LIST_BROKER_STATUS, U
 export interface BrokerSnapshot {
   state: BrokerState;
   roles: string[];
+  governs?: { siteId: string; fleetId: string } | null;
   lastPassAt: Date | null;
   lastOkAt: Date | null;
   lastError: string | null;
@@ -83,7 +84,7 @@ export class BrokerStatusWriter {
       await getPool().query(UPSERT_BROKER_STATUS, [
         name, this.holder, snapshot.state, snapshot.roles, snapshot.lastPassAt, snapshot.lastOkAt,
         snapshot.lastError?.slice(0, LAST_ERROR_MAX_CHARS) ?? null, snapshot.consecutiveFailures,
-        JSON.stringify(snapshot.counts),
+        JSON.stringify(snapshot.counts), snapshot.governs?.siteId ?? null, snapshot.governs?.fleetId ?? null,
       ]);
       publishBrokerUpdated(name, { state: snapshot.state, holder: this.holder });
     } catch (err) {
@@ -128,6 +129,7 @@ export async function listBrokerStatus(): Promise<BrokerStatus[]> {
     holder: r.holder,
     state: r.state,
     roles: r.roles ?? [],
+    governs: r.site_id && r.fleet_id ? { siteId: r.site_id, fleetId: r.fleet_id } : null,
     last_pass_at: iso(r.last_pass_at),
     last_ok_at: iso(r.last_ok_at),
     last_error: r.last_error ?? null,

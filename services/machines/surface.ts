@@ -104,6 +104,7 @@ export function summarizeLine(line: LineDef, codec: Pick<LineCodec, 'rowOps' | '
         machineId: m.machineId, process: m.process, role: machineRole(m),
         address: learned ? null : m.address ?? m.machineId, addressing: learned ? 'learned' : 'declared',
         ...(rowOps.length ? { rowOps } : {}), commandOps, ...(Object.keys(opArgs).length ? { opArgs } : {}),
+        ...(m.line ? { line: m.line } : {}),
       };
     }),
   };

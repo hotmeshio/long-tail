@@ -17,6 +17,8 @@ export type MachineSort = typeof MACHINE_SORT[keyof typeof MACHINE_SORT];
 export interface MachineIndexQuery {
   site?: string;
   fleet?: string;
+  /** The production line the machine names. */
+  line?: string;
   process?: string;
   /** A twin state, or `none` for machines no twin watches. */
   state?: string;
@@ -92,6 +94,7 @@ function filtersOf(query: MachineIndexQuery, params: unknown[], withState: boole
   const add = (clause: (i: number) => string, value: unknown) => clauses.push(clause(params.push(value)));
   if (query.site) add((i) => `site_id = $${i}`, query.site);
   if (query.fleet) add((i) => `line_id = $${i}`, query.fleet);
+  if (query.line) add((i) => `def->>'line' = $${i}`, query.line);
   if (query.process) add((i) => `def->>'process' = $${i}`, query.process);
   if (query.attention !== undefined) add((i) => `attention = $${i}`, query.attention);
   if (query.q) add((i) => `(lower(def::text) LIKE $${i} OR lower(line_id) LIKE $${i})`, likePattern(query.q));
@@ -107,6 +110,7 @@ function toRow(r: any): MachineIndexRow {
   return {
     siteId: r.site_id, fleetId: r.line_id, machineId: def.machineId, process: def.process, role: machineRole(def),
     address: def.address ?? null, description: def.description ?? '', enabled: r.enabled, attributes: def.attributes ?? {},
+    line: def.line ?? null,
     state: r.state ?? null, job: r.job ?? null, definition: r.def,
     health: {
       offline: r.offline > 0, quiet: r.quiet > 0, alarms: r.alarms, people: r.people, waiting: r.waiting, working: r.working,

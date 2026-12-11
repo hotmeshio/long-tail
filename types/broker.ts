@@ -23,6 +23,8 @@ export interface LTBrokerConfig {
   minGap?: string;
   /** External id of the bot the broker acts as. Default `broker-<name>`, created at startup. */
   executeAs?: string;
+  /** The fleet the broker governs. Set for a fleet's `governors`; shown with the broker. */
+  governs?: { siteId: string; fleetId: string };
 }
 
 export interface BrokerContext {
@@ -48,6 +50,8 @@ export interface BrokerStatus {
   holder: string;
   state: BrokerState;
   roles: string[];
+  /** The fleet the broker governs, when it is a fleet's governor. */
+  governs: { siteId: string; fleetId: string } | null;
   last_pass_at: string | null;
   last_ok_at: string | null;
   last_error: string | null;

@@ -13,7 +13,7 @@ import { machineRole, validateLine, type LineDef } from '../../lib/machines/line
 import type { LineHealth, LineSource, SiteSummary } from '../../types/machines-view';
 import {
   APPLY_CODE_LINE, DELETE_LINE, GET_LINE, HEALTH_ROW_TYPES, LINE_ORDER, LINE_SOURCE,
-  LIST_CODE_LINES, LIST_ENABLED_LINES, LIST_SITES, SEED_CODE_LINE, UPSERT_API_LINE, listLinesSql,
+  LIST_CODE_LINES, LIST_ENABLED_LINES, LIST_SITE_LINES, LIST_SITES, SEED_CODE_LINE, UPSERT_API_LINE, listLinesSql,
 } from './registry-sql';
 
 export { LINE_SOURCE };
@@ -40,6 +40,8 @@ export interface LineListQuery {
   site?: string;
   /** One line by id, with `site`. */
   line?: string;
+  /** Lines with a machine on this production line. */
+  machineLine?: string;
   attention?: boolean;
   sort?: keyof typeof LINE_ORDER;
   limit?: number;
@@ -77,7 +79,7 @@ const LOG = '[lt-machines]';
 /** The index's search text: everything a person might type to find the line. */
 export function searchTextOf(line: LineDef): string {
   const words = [line.siteId, line.lineId];
-  for (const m of line.machines) words.push(m.machineId, m.process, machineRole(m), m.address ?? '', ...Object.values(m.attributes ?? {}).map(String));
+  for (const m of line.machines) words.push(m.machineId, m.process, machineRole(m), m.address ?? '', m.line ?? '', ...Object.values(m.attributes ?? {}).map(String));
   return [...new Set(words.filter(Boolean).map((w) => w.toLowerCase()))].join(' ');
 }
 
@@ -121,7 +123,7 @@ export async function declareApiLine(def: LineDef, expectedVersion?: number): Pr
  * and log drift. Code-owned: write when the definition differs, once.
  */
 export async function applyCodeLine(def: LineDef, codeOwned: boolean): Promise<'applied' | 'unchanged' | 'db-owned'> {
-  const line = validateLine(def);
+  const line = validateLine(def, { seed: !codeOwned });
   const params = [line.siteId, line.lineId, JSON.stringify(line), searchTextOf(line)];
   const { rows } = await getPool().query(codeOwned ? APPLY_CODE_LINE : SEED_CODE_LINE, params);
   if (rows.length) return 'applied';
@@ -177,7 +179,7 @@ export async function listLines(query: LineListQuery = {}): Promise<LineListPage
   if (!order) throw new Error(`sort must be one of ${Object.keys(LINE_ORDER).join(', ')}`);
   const { rows } = await getPool().query(listLinesSql(order), [
     [...HEALTH_ROW_TYPES], query.q?.trim() ? likePattern(query.q) : null, query.site || null,
-    query.attention ?? null, limit, offset, query.line || null,
+    query.attention ?? null, limit, offset, query.line || null, query.machineLine || null,
   ]);
   return {
     lines: rows.map((r: any) => ({ ...toRecord(r), health: toHealth(r) })),
@@ -193,6 +195,10 @@ export async function getLineWithHealth(siteId: string, lineId: string): Promise
 }
 
 export async function listSites(): Promise<SiteSummary[]> {
-  const { rows } = await getPool().query(LIST_SITES, [[...HEALTH_ROW_TYPES]]);
-  return rows.map((r: any) => ({ siteId: r.site_id, lines: r.lines, attention: r.attention }));
+  const types = [...HEALTH_ROW_TYPES];
+  const [sites, lines] = await Promise.all([getPool().query(LIST_SITES, [types]), getPool().query(LIST_SITE_LINES, [types])]);
+  return sites.rows.map((r: any) => ({
+    siteId: r.site_id, lines: r.lines, attention: r.attention,
+    machineLines: lines.rows.filter((l: any) => l.site_id === r.site_id).map((l: any) => ({ line: l.line, fleets: l.fleets, attention: l.attention })),
+  }));
 }

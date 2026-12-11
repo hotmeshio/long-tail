@@ -4,6 +4,7 @@
  * lib/machines and services/machines.
  */
 
+import type { LTBrokerConfig } from './broker';
 import type { Delivery } from './messaging';
 import type { FleetCodecSource } from '../lib/machines/protocol/codec';
 
@@ -92,6 +93,11 @@ export interface MachineDef {
   enabled?: boolean;
   /** Anything the host records about the machine (model, nozzle, material, bay), shown and searchable. */
   attributes?: Record<string, string | number | boolean>;
+  /**
+   * The production line the machine serves, a topic level. The dashboard draws its site as lines of
+   * fleets from these tags; a fleet whose machines name two lines appears under both.
+   */
+  line?: string;
 }
 
 export interface LineDef {
@@ -111,6 +117,8 @@ export interface LineDef {
    * claims its station, and a contested claim waits for a person to approve it.
    */
   addressing?: 'declared' | 'learned';
+  /** Where the fleet stands along its line, for display: lower first. */
+  stage?: number;
 }
 
 /**
@@ -137,6 +145,13 @@ export interface FleetDef {
    * runtime through the API).
    */
   reset?: boolean;
+  /** Where the fleet stands along its line, for display: lower first. */
+  stage?: number;
+  /**
+   * The brokers that govern the fleet: the same objects `start({ brokers })` takes, declared
+   * beside the fleet they serve. Each runs as the fleet's account unless it names `executeAs`.
+   */
+  governors?: LTBrokerConfig[];
 }
 
 export interface InboundMessage {

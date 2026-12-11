@@ -24,36 +24,77 @@ export function lineTone(row: LineIndexRow): LineTone {
 
 export const SORT_OPTIONS: { value: LineSort; label: string }[] = [
   { value: 'attention', label: 'Attention first' },
-  { value: 'site', label: 'Site and line' },
+  { value: 'site', label: 'Site, line and stage' },
   { value: 'updated', label: 'Recently changed' },
 ];
 
-export interface SiteGroup {
-  siteId: string;
-  lines: LineIndexRow[];
+/** One production line on a site, or the site-wide cells (`line` null), with the fleets on it. */
+export interface LineGroup {
+  line: string | null;
+  /** Each fleet narrowed to its machines on this line. */
+  cells: LineIndexRow[];
   attention: number;
 }
 
-/** Rows grouped under their site, in the order the page delivered them. */
-export function groupBySite(lines: LineIndexRow[]): SiteGroup[] {
-  const groups = new Map<string, SiteGroup>();
-  for (const line of lines) {
-    const group = groups.get(line.siteId) ?? { siteId: line.siteId, lines: [], attention: 0 };
-    group.lines.push(line);
-    if (line.health.attention) group.attention += 1;
-    groups.set(line.siteId, group);
-  }
-  return [...groups.values()];
+export interface SiteGroup {
+  siteId: string;
+  /** Site-wide first, then each line by name. */
+  lines: LineGroup[];
+  /** Fleets on the site, once each. */
+  fleets: number;
+  attention: number;
 }
 
-/** The starting point for a new declaration: three stations, the fields a line needs. */
+const byStage = (a: LineIndexRow, b: LineIndexRow) =>
+  (a.stage ?? Number.MAX_SAFE_INTEGER) - (b.stage ?? Number.MAX_SAFE_INTEGER) || a.lineId.localeCompare(b.lineId);
+
+/** The fleet as a cell of one line: only its machines there, counted. */
+function cellOf(row: LineIndexRow, line: string | null): LineIndexRow {
+  const machines = row.machines.filter((m) => (m.line ?? null) === line);
+  return machines.length === row.machines.length ? row : { ...row, machines, health: { ...row.health, machines: machines.length } };
+}
+
+/**
+ * Sites, in the order the page delivered them, each drawn as its lines of
+ * cells: a fleet sits under every line its machines name, holding only its
+ * machines there, and machines that name no line sit site-wide. Cells run in
+ * stage order.
+ */
+export function groupBySiteLine(rows: LineIndexRow[]): SiteGroup[] {
+  const sites = new Map<string, { rows: LineIndexRow[]; attention: number }>();
+  for (const row of rows) {
+    const site = sites.get(row.siteId) ?? { rows: [], attention: 0 };
+    site.rows.push(row);
+    if (row.health.attention) site.attention += 1;
+    sites.set(row.siteId, site);
+  }
+  return [...sites.entries()].map(([siteId, site]) => {
+    const lines = new Map<string | null, LineIndexRow[]>();
+    for (const row of site.rows) {
+      const names = [...new Set(row.machines.map((m) => m.line ?? null))];
+      for (const line of names.length ? names : [null]) lines.set(line, [...(lines.get(line) ?? []), cellOf(row, line)]);
+    }
+    const order = [...lines.keys()].sort((a, b) => (a === null ? -1 : b === null ? 1 : a.localeCompare(b)));
+    return {
+      siteId,
+      fleets: site.rows.length,
+      attention: site.attention,
+      lines: order.map((line) => {
+        const cells = [...(lines.get(line) ?? [])].sort(byStage);
+        return { line, cells, attention: cells.filter((c) => c.health.attention).length };
+      }),
+    };
+  });
+}
+
+/** The starting point for a new declaration: a cell of presses on two lines, the fields a fleet needs. */
 export const EXAMPLE_DEFINITION: LineDefinition = {
   siteId: 'site-2',
-  fleetId: 'line-1',
+  fleetId: 'presses',
+  stage: 2,
   machines: [
-    { machineId: 'print-01', process: 'print', cycleSec: 12 },
-    { machineId: 'press-01', process: 'bond', cycleSec: 8 },
-    { machineId: 'inspect-01', process: 'inspect', cycleSec: 5 },
+    { machineId: 'press-01', process: 'bond', cycleSec: 8, line: 'line-1' },
+    { machineId: 'press-02', process: 'bond', cycleSec: 8, line: 'line-2' },
   ],
 };
 

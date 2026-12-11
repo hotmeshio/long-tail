@@ -10,7 +10,7 @@ import { declareLine, retireLine } from '../services/machines/registry-sync';
 import { FleetOwnedByCode, MachineHoldsWork, NoSuchFleet, putMachine, removeMachine } from '../services/machines/fleet-machines';
 import { machineHistory } from '../services/machines/history';
 import { MACHINE_SORT, listMachines, type MachineSort } from '../services/machines/machine-index';
-import { emptyLineHealth, lineSummaryOf, toLineIndexRow, wirePayloadOf } from '../services/machines/line-index';
+import { emptyLineHealth, governorsByFleet, lineSummaryOf, toLineIndexRow, wirePayloadOf } from '../services/machines/line-index';
 import { isTopicLevel } from '../lib/machines/protocol/topics';
 import { fleetLine } from '../lib/machines/line-roles';
 import { viewerFor } from '../lib/events/browser-view';
@@ -76,11 +76,12 @@ router.get('/lines', requireRoleManager, async (req, res) => {
   }
   const query: LineListQuery = {
     q: queryString(req.query.q), site: queryString(req.query.site), attention: queryBoolean(req.query.attention),
+    machineLine: queryString(req.query.machineLine),
     sort: sort as LineListQuery['sort'], limit: queryInt(req.query.limit), offset: queryInt(req.query.offset),
   };
-  const [page, sites] = await Promise.all([listLines(query), listSites()]);
+  const [page, sites, governors] = await Promise.all([listLines(query), listSites(), governorsByFleet()]);
   const body: LineIndex = {
-    lines: page.lines.map((record) => toLineIndexRow(surface, record)),
+    lines: page.lines.map((record) => toLineIndexRow(surface, record, governors.get(`${record.siteId}/${record.lineId}`))),
     total: page.total, sites, limit: page.limit, offset: page.offset,
   };
   res.status(200).json(body);
@@ -99,7 +100,7 @@ router.get('/machines', requireRoleManager, async (req, res) => {
     return;
   }
   res.status(200).json(await listMachines({
-    site: queryString(req.query.site), fleet: queryString(req.query.fleet), process: queryString(req.query.process),
+    site: queryString(req.query.site), fleet: queryString(req.query.fleet), line: queryString(req.query.line), process: queryString(req.query.process),
     state: queryString(req.query.state), attention: queryBoolean(req.query.attention), q: queryString(req.query.q),
     sort: sort as MachineSort | undefined, limit: queryInt(req.query.limit), offset: queryInt(req.query.offset),
   }));

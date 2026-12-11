@@ -112,7 +112,7 @@ export function LineDeclarePanel({
             rows={16}
             className="input w-full mt-1 font-mono text-2xs"
           />
-          <p className="text-2xs text-text-quaternary mt-1">siteId, fleetId and the machines, each with a machineId and a process.</p>
+          <p className="text-2xs text-text-quaternary mt-1">siteId, fleetId and the machines, each with a machineId and a process; a machine names its production line in line, and stage orders the fleet along it.</p>
         </div>
         {initial && (
           <div>

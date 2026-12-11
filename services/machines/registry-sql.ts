@@ -115,14 +115,14 @@ const HEALTH_CTE = `
 /** The index's order, by name; attention first within each. */
 export const LINE_ORDER: Record<string, string> = {
   attention: 'attention DESC, (offline + alarms + people) DESC, site_id, line_id',
-  site: 'site_id, line_id',
+  site: "site_id, (definition->>'stage')::int NULLS LAST, line_id",
   updated: 'updated_at DESC, site_id, line_id',
 };
 
 /**
  * One page of the index: $1 row types, $2 search pattern or null, $3 site
- * or null, $4 attention or null, $5 limit, $6 offset, $7 line or null. The
- * total rides every row as a window count.
+ * or null, $4 attention or null, $5 limit, $6 offset, $7 line or null, $8
+ * a production line its machines name or null. The total rides every row as a window count.
  */
 export function listLinesSql(order: string): string {
   return `
@@ -133,6 +133,7 @@ export function listLinesSql(order: string): string {
     AND ($3::text IS NULL OR site_id = $3)
     AND ($4::boolean IS NULL OR attention = $4)
     AND ($7::text IS NULL OR line_id = $7)
+    AND ($8::text IS NULL OR definition->'machines' @> jsonb_build_array(jsonb_build_object('line', $8::text)))
   ORDER BY ${order}
   LIMIT $5 OFFSET $6`;
 }
@@ -144,3 +145,13 @@ export const LIST_SITES = `
   FROM lines
   GROUP BY site_id
   ORDER BY site_id`;
+
+/** Every production line machines name, per site, with its fleets and how many need attention: $1 row types. */
+export const LIST_SITE_LINES = `
+  WITH ${HEALTH_CTE}
+  SELECT site_id, m->>'line' AS line, COUNT(DISTINCT line_id)::int AS fleets,
+    COUNT(DISTINCT line_id) FILTER (WHERE attention)::int AS attention
+  FROM lines, jsonb_array_elements(definition->'machines') AS m
+  WHERE m ? 'line'
+  GROUP BY 1, 2
+  ORDER BY 1, 2`;

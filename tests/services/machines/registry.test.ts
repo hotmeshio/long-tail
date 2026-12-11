@@ -84,7 +84,7 @@ describe('line registry', () => {
     expect(page).toMatchObject({ total: 4, limit: 2, offset: 2 });
 
     const site = (await listSites()).find((s) => s.siteId === SITE);
-    expect(site).toEqual({ siteId: SITE, lines: 4, attention: 0 });
+    expect(site).toEqual({ siteId: SITE, lines: 4, attention: 0, machineLines: [] });
   });
 
   it('counts pending rows that name their fleet as fleetId', async () => {
@@ -103,5 +103,28 @@ describe('line registry', () => {
   it('deletes a line and says when there was none', async () => {
     expect((await deleteLine(SITE, 'code-old'))!.lineId).toBe('code-old');
     expect(await deleteLine(SITE, 'code-old')).toBeNull();
+  });
+
+  it('seeds an empty db-owned fleet for its machines to join through the API', async () => {
+    expect(await applyCodeLine(line('cell-0', { machines: [] }), false)).toBe('applied');
+    expect((await getLine(SITE, 'cell-0'))!.definition.machines).toEqual([]);
+    await expect(applyCodeLine(line('cell-x', { machines: [] }), true)).rejects.toThrow('line has no machines');
+  });
+
+  it('filters by the production line a machine names, orders cells by stage, and lists each site\'s lines', async () => {
+    const [press] = DEMO_FLEET.machines;
+    await declareApiLine(line('cell-b', { stage: 2, machines: [{ ...press, line: 'line-1' }] }));
+    await declareApiLine(line('cell-a', { stage: 1, machines: [{ ...press, line: 'line-1' }, { ...press, machineId: 'press-02', line: 'line-2' }] }));
+    await declareApiLine(line('cell-c', { machines: [{ ...press, line: 'line-2' }] }));
+    const onLine2 = await listLines({ site: SITE, machineLine: 'line-2', sort: 'site' });
+    expect(onLine2.lines.map((l) => l.lineId)).toEqual(['cell-a', 'cell-c']);
+    const staged = await listLines({ site: SITE, machineLine: 'line-1', sort: 'site' });
+    expect(staged.lines.map((l) => l.lineId)).toEqual(['cell-a', 'cell-b']);
+    expect((await listLines({ site: SITE, q: 'line-2' })).lines.map((l) => l.lineId).sort()).toEqual(['cell-a', 'cell-c']);
+    const site = (await listSites()).find((s) => s.siteId === SITE)!;
+    expect(site.machineLines).toEqual([
+      { line: 'line-1', fleets: 2, attention: 0 },
+      { line: 'line-2', fleets: 2, attention: 0 },
+    ]);
   });
 });

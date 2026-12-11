@@ -86,6 +86,18 @@ export function lineColumns(onEdit: ((row: LineIndexRow) => void) | null): Colum
       ),
     },
     {
+      key: 'governors',
+      label: 'Governors',
+      showFrom: 'wall',
+      className: 'w-40',
+      priority: 2,
+      render: (row) => (row.governors?.length ? (
+        <Link to="/brokers" onClick={(e) => e.stopPropagation()} className="text-2xs font-mono text-accent hover:underline truncate block" title={row.governors.join(', ')}>
+          {row.governors.join(', ')}
+        </Link>
+      ) : null),
+    },
+    {
       key: 'source',
       label: 'Source',
       showFrom: 'wall',

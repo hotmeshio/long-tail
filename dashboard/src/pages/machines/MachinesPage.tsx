@@ -89,7 +89,7 @@ function GroupHeading({ group }: { group: MachineGroup }) {
 export function MachinesPage() {
   const navigate = useNavigate();
   const { filters, setFilter, pagination } = useFilterParams({
-    filters: { q: '', fleet: '', process: '', state: '', attention: '', sort: '' },
+    filters: { q: '', fleet: '', line: '', process: '', state: '', attention: '', sort: '' },
     pageSize: PAGE_SIZE,
   });
   const q = useDebouncedValue(filters.q);
@@ -99,10 +99,10 @@ export function MachinesPage() {
 
   const params = useMemo(
     () => ({
-      q: q || undefined, site, fleet, process: filters.process || undefined, state: filters.state || undefined,
+      q: q || undefined, site, fleet, line: filters.line || undefined, process: filters.process || undefined, state: filters.state || undefined,
       attention: attention || undefined, sort, limit: pagination.pageSize, offset: pagination.offset,
     }),
-    [q, site, fleet, filters.process, filters.state, attention, sort, pagination.pageSize, pagination.offset],
+    [q, site, fleet, filters.line, filters.process, filters.state, attention, sort, pagination.pageSize, pagination.offset],
   );
   const { data, isLoading, error } = useMachineIndex(params);
   const { data: fleets = [] } = useLines();
@@ -112,6 +112,10 @@ export function MachinesPage() {
     () => fleets.map((f) => ({ value: `${f.siteId}/${f.lineId}`, label: `${f.siteId} · ${f.lineId} · ${f.machines.length}` })),
     [fleets],
   );
+  const lineOptions = useMemo(
+    () => [...new Set(fleets.flatMap((f) => f.machines.flatMap((m) => (m.line ? [m.line] : []))))].sort().map((l) => ({ value: l, label: l })),
+    [fleets],
+  );
   const processOptions = useMemo(
     () => [...new Set(fleets.flatMap((f) => f.machines.map((m) => m.process)))].sort().map((p) => ({ value: p, label: p })),
     [fleets],
@@ -119,7 +123,7 @@ export function MachinesPage() {
   const columns = useMemo(() => machineColumns(), []);
   const groups = useMemo(() => (!q && data ? groupMachines(data.machines, sort) : null), [q, data, sort]);
   const total = data?.total ?? 0;
-  const activeFilters = [filters.q, filters.fleet, filters.process, filters.state, filters.attention].filter(Boolean).length;
+  const activeFilters = [filters.q, filters.fleet, filters.line, filters.process, filters.state, filters.attention].filter(Boolean).length;
   const emptyMessage = data && !data.declared ? COPY.undeclared : activeFilters > 0 ? COPY.noMatch : COPY.none;
   const openRow = (row: MachineIndexRow) => navigate(machinePath(row));
   const keyFn = (row: MachineIndexRow) => `${row.siteId}/${row.fleetId}/${row.machineId}`;
@@ -134,6 +138,9 @@ export function MachinesPage() {
       >
         <FilterInput label="Search" value={filters.q} onChange={(v) => setFilter('q', v)} placeholder="machine, address, attribute" />
         <FilterSelect label="Fleet" value={filters.fleet} onChange={(v) => setFilter('fleet', v)} options={fleetOptions} placeholder="every fleet" />
+        {lineOptions.length > 0 && (
+          <FilterSelect label="Line" value={filters.line} onChange={(v) => setFilter('line', v)} options={lineOptions} placeholder="every line" />
+        )}
         <FilterSelect label="Process" value={filters.process} onChange={(v) => setFilter('process', v)} options={processOptions} placeholder="every process" />
         <FilterSelect label="Group" value={sort} onChange={(v) => setFilter('sort', v)} options={MACHINE_SORT_OPTIONS} required />
         <button

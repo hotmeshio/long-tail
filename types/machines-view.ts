@@ -18,6 +18,8 @@ export interface LineSummaryMachine {
   commandOps: readonly string[];
   /** The JSON Schema each op's `args` must satisfy, for the ops that declare one. */
   opArgs?: Record<string, Record<string, unknown>>;
+  /** The production line the machine serves, when it names one. */
+  line?: string;
 }
 
 export interface LineSummary {
@@ -186,6 +188,18 @@ export interface LineIndexRow extends LineSummary {
   health: LineHealth;
   /** The fleet as the registry stores it, every field, to edit and declare again. */
   definition: Record<string, unknown>;
+  /** Where the fleet stands along its line, for display: lower first. */
+  stage: number | null;
+  /** The brokers that govern the fleet, by name. */
+  governors: string[];
+}
+
+/** A production line on a site: the fleets with a machine on it. */
+export interface SiteLineSummary {
+  line: string;
+  fleets: number;
+  /** Fleets on the line that need attention. */
+  attention: number;
 }
 
 export interface SiteSummary {
@@ -193,6 +207,8 @@ export interface SiteSummary {
   lines: number;
   /** Lines on the site that need attention. */
   attention: number;
+  /** The production lines its machines name, each with the fleets on it. */
+  machineLines: SiteLineSummary[];
 }
 
 export interface LineIndex {
@@ -237,6 +253,8 @@ export interface MachineIndexRow {
   description: string;
   enabled: boolean;
   attributes: Record<string, string | number | boolean>;
+  /** The production line the machine serves, when it names one. */
+  line: string | null;
   health: MachineHealth;
   /** The state its twin last parked a watch for (the watch's subtype), when a twin watches it. */
   state: string | null;

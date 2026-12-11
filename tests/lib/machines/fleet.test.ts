@@ -104,7 +104,7 @@ describe('resolveFleets', () => {
   });
 
   it('resolves an empty configuration to no gateways', () => {
-    expect(resolveFleets({})).toEqual({ lines: [], resets: {} });
+    expect(resolveFleets({})).toEqual({ lines: [], resets: {}, governors: [] });
   });
 });
 
@@ -122,5 +122,33 @@ describe('machines in service', () => {
     expect(() => validateLine(withAttrs({ nested: { a: 1 } }))).toThrow(/attributes/);
     expect(() => validateLine(withAttrs(['a']))).toThrow(/attributes/);
     expect(() => validateLine({ ...DEMO_FLEET, machines: [{ ...DEMO_FLEET.machines[0], enabled: 'no' }] } as any)).toThrow(/enabled/);
+  });
+});
+
+describe('fleet governors, lines and stage', () => {
+  const run = async () => undefined;
+
+  it('binds each governor to its fleet and keeps governors out of the stored fleet', () => {
+    const governed: FleetDef = { ...printers, stage: 1, governors: [{ name: 'printing', run, roles: ['printing'] }] };
+    const resolved = resolveFleets({ fleets: [governed, { ...printers, fleetId: 'spares' }] });
+    expect(resolved.governors).toEqual([{ name: 'printing', run, roles: ['printing'], governs: { siteId: 'shop', fleetId: 'printers' } }]);
+    expect(resolved.lines[0]).toMatchObject({ lineId: 'printers', stage: 1 });
+    expect(resolved.lines[0]).not.toHaveProperty('governors');
+    expect(resolveFleets({ fleets: [] }).governors).toEqual([]);
+  });
+
+  it('takes a machine\'s line as a topic level, and a whole stage', () => {
+    const onLine = (line: unknown) => ({ ...DEMO_FLEET, machines: [{ ...DEMO_FLEET.machines[0], line }] }) as any;
+    expect(() => validateLine(onLine('line-1'))).not.toThrow();
+    expect(() => validateLine(onLine('line/1'))).toThrow(/line "line\/1" is not a valid topic level/);
+    expect(() => validateLine({ ...DEMO_FLEET, stage: 2 })).not.toThrow();
+    expect(() => validateLine({ ...DEMO_FLEET, stage: 1.5 })).toThrow(/stage/);
+  });
+
+  it('lets code seed an empty fleet for its machines to join, but not declare one', () => {
+    const empty = { ...DEMO_FLEET, machines: [] };
+    expect(() => validateLine(empty, { seed: true })).not.toThrow();
+    expect(() => validateLine(empty)).toThrow('line has no machines');
+    expect(servedLine(empty)).toBeNull();
   });
 });

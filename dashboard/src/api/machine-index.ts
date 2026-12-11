@@ -35,6 +35,8 @@ export interface MachineIndexRow {
   description: string;
   enabled: boolean;
   attributes: MachineAttributes;
+  /** The production line the machine serves, when it names one; older servers leave it out. */
+  line?: string | null;
   health: MachineHealth;
   /** The state its twin is watching in, when a twin watches it. */
   state: string | null;
@@ -74,6 +76,8 @@ export interface MachineIndexParams {
   q?: string;
   site?: string;
   fleet?: string;
+  /** Machines on this production line. */
+  line?: string;
   process?: string;
   state?: string;
   attention?: boolean;
@@ -102,7 +106,7 @@ function emptyIndex(params: MachineIndexParams, declared: boolean): MachineIndex
 /** Every machine across every fleet; a deployment without a surface answers 404 and reads as undeclared. */
 export async function fetchMachineIndex(params: MachineIndexParams): Promise<MachineIndex> {
   const query = new URLSearchParams();
-  for (const key of ['q', 'site', 'fleet', 'process', 'state', 'sort'] as const) {
+  for (const key of ['q', 'site', 'fleet', 'line', 'process', 'state', 'sort'] as const) {
     const value = params[key];
     if (value) query.set(key, value);
   }

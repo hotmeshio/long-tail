@@ -108,7 +108,7 @@ export async function start(startConfig: LTStartConfig): Promise<LTInstance> {
   registerMachineSurface(machines);
 
   // 5c. Brokers, after roles are seeded; one container across the deployment runs them.
-  await startDeclaredBrokers(startConfig);
+  await startDeclaredBrokers(startConfig, machinesConfig?.governors);
 
   // 6. Start embedded server (if enabled)
   const serverEnabled = startConfig.server?.enabled !== false;

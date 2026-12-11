@@ -52,6 +52,14 @@ describe('BrokerStatusWriter', () => {
     expect(events[0]).toMatchObject({ type: `system.broker.${name('a')}.updated`, data: { name: name('a'), state: 'running' } });
   });
 
+  it('records the fleet a governor governs, and none for a plain broker', async () => {
+    writer = new BrokerStatusWriter(HOLDER, 5_000);
+    writer.report(name('gov'), snapshot({ governs: { siteId: 'site-1', fleetId: 'printer' } }), { now: true });
+    writer.report(name('plain'), snapshot(), { now: true });
+    expect((await waitRow(name('gov')))!.governs).toEqual({ siteId: 'site-1', fleetId: 'printer' });
+    expect((await waitRow(name('plain')))!.governs).toBeNull();
+  });
+
   it('writes once per gap with the latest snapshot', async () => {
     let writes = 0;
     const callbacks = new CallbackEventAdapter();
