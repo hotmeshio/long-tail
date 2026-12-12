@@ -63,7 +63,7 @@ The **codec** reads the fleet's protocol: it turns each MQTT message into events
 
 The start config holds only what is true for every workflow: which machines exist, where they are on the wire, the protocol they speak, the roles their escalations land on, and the settings in [Configuration](#configuration), such as the broker's address and certificates. Everything a single workflow wants of a machine, what to listen for, when to stop and what to send, goes on the escalation it parks.
 
-`mqtt` is a peer dependency; install it in the host. Declaring `machines` also opens the dashboard's [Machines and Fleets](#on-the-dashboard) pages.
+`mqtt` is a peer dependency; install it in the host. Declaring `machines` also opens the dashboard's [Machines](#on-the-dashboard) page.
 
 ### Fleet file fields
 
@@ -83,7 +83,7 @@ The start config holds only what is true for every workflow: which machines exis
 | `machines[].materials`, `measurements`, `faults` | What it consumes, what it measures, and what its fault codes mean |
 | `machines[].enabled` | `false` takes it out of service: the gateway neither hears it nor sends it work, and escalations for it wait on its role. It keeps its role and account |
 | `machines[].attributes` | Anything you record about it (model, nozzle, bay), as strings, numbers or booleans. Shown on the dashboard and searchable |
-| `machines[].line` | The production line it serves, a topic level. The Fleets page draws each site as lines of fleets from it. See [Lines and cells](#lines-and-cells) |
+| `machines[].line` | The production line it serves, a topic level, and one of the machine's tags. See [Lines and cells](#lines-and-cells) |
 | `stage` | Where the fleet stands along its line, for display: lower first |
 | `roles.operator` | The role that receives alarms, offline and quiet machines, and failed jobs. Default `line-operator` |
 | `roles.quality` | The role that decides what happens to units a machine finished on hold. Default `line-quality` |
@@ -96,7 +96,7 @@ The start config holds only what is true for every workflow: which machines exis
 
 ### Lines and cells
 
-A fleet is a cell: machines of one kind that speak one protocol, such as a site's printers or its gantry. A production line is a tag on each machine (`line`), so a cell sits on the line its machines name, and a cell whose machines name two lines sits on both. The Fleets page draws each site as its lines, each line as its cells in `stage` order, and each cell with only its machines on that line. Machines that name no line sit site-wide.
+A fleet is a cell: machines of one kind that speak one protocol, such as a site's printers or its gantry. Fleet and machine are the two things Long Tail runs; everything else about a machine is a tag. A machine's tags are its site, its production line (`line`), its process and each of its attributes, so a fleet usually sits on one line, and a fleet whose machines name two lines sits on both. The Machines page filters by any combination of tags: every `line-1` machine across fleets, or every printer across sites.
 
 ```typescript
 fleets: [
@@ -423,9 +423,9 @@ Each command reaches `encode` with `attempt`, `retry` (true when the machine may
 
 ## On the dashboard
 
-Machines and Fleets appear under Monitor when the start config declares `machines`. Reading them takes the ops tier (superadmin, admin or engineer); changing machines takes an administrator.
+Machines appears under Monitor when the start config declares `machines`. Reading them takes the ops tier (superadmin, admin or engineer); changing machines takes an administrator.
 
-**Machines** (`/machines`) lists every machine in every fleet: its state as its twin sees it, its condition (offline, quiet, alarms, a hold, escalations waiting on a person, out of service), the job it holds and what waits for it. A strip above counts machines by state, and each count is a filter. Search covers machine ids, addresses and attributes.
+**Machines** (`/machines`) lists every machine on every site in one table, in a band per fleet (with its governors) by default; Group switches the bands to site, line, process or state, or to none. Each row shows the machine's state as its twin sees it, its condition (offline, quiet, alarms, a hold, escalations waiting on a person, out of service) and its tags, and opens its fleet or its machine page. A row that needs attention reads warm with an alarm icon. Tags narrow the page in any combination: add one from the Tag picker, which suggests every key and value the machines carry, or click a tag in a row. A strip above counts machines by state, and each count is a filter. Search covers machine ids, addresses and every tag. **Declare fleet** is here for administrators.
 
 **A machine** (`/machines/:siteId/:fleetId/:machineId`) has four sections:
 
@@ -436,7 +436,7 @@ Machines and Fleets appear under Monitor when the start config declares `machine
 | Wire | The machine's own messages, in and out |
 | Definition | Each field of its definition, its value and what it does, beside the definition as declared |
 
-**Fleets** (`/fleets`) draws each site as its lines and each line as its cells (see [Lines and cells](#lines-and-cells)), each with its health: machines offline or quiet, active alarms, escalations waiting on a person, jobs and commands in flight, and its governors. A Line filter narrows the page to one line. **A fleet** (`/fleets/:siteId/:fleetId`) shows its machines above and its messages beneath. **Add a machine** starts from a machine already in the fleet, so its process, recipes and timings come with it.
+**A fleet** (`/fleets/:siteId/:fleetId`) says what the fleet is (its site, stage, governors, the tags its machines carry, each a link to Machines filtered on it, and its definition's version), reads its definition (addressing, the roles its machines hand to, the commands they take), links to its machines on the Machines page, and shows every message its machines send and receive, live, on a capped tape. **Edit fleet** changes or retires its definition. **Add a machine** starts from a machine already in the fleet, so its process, recipes and timings come with it.
 
 ## Reference
 
@@ -463,14 +463,15 @@ interface WireEvent {
 
 | Route | Answer |
 |---|---|
-| `GET /api/machines/machines?q=&site=&fleet=&line=&process=&state=&attention=&sort=&limit=&offset=` | The machine index: one page of machines with their definition, attributes, twin state, condition and job, and counts by state. `people` counts unmatched arrivals, protocol violations, registrations and every escalation a twin parks with `machineState` |
+| `GET /api/machines/machines?q=&tags=&state=&attention=&sort=&limit=&offset=` | The machine index: one page of machines with their definition, tags, twin state, condition and job, and counts by state. `tags` is a JSON object of tag names to values (site, fleet, line, process or any attribute), all of which must match; `site`, `fleet`, `line` and `process` also work alone. `people` counts unmatched arrivals, protocol violations, registrations and every escalation a twin parks with `machineState` |
 | `GET /api/machines/lines/:siteId/:fleetId/machines/:machineId/history?status=&type=&limit=&offset=` | Every escalation that named the machine, newest first |
 | `POST /api/machines/lines/:siteId/:fleetId/machines/:machineId/commands` `{ op, args }` | Parks a `machine-command` escalation on the machine's role as the caller and answers `{ rowId }` |
 | `PUT /api/machines/lines/:siteId/:fleetId/machines/:machineId` `{ machine, version? }` | Adds or replaces a machine (administrators). Refused (409) when `version` is stale |
 | `DELETE /api/machines/lines/:siteId/:fleetId/machines/:machineId` | Removes a machine (administrators). Refused (409) while it has an open escalation |
 | `GET /api/machines/lines?q=&site=&machineLine=&attention=&sort=&limit=&offset=` | The fleet index: each fleet with its machines, health, `stage` and `governors`, and each site with the production lines its machines name. `machineLine` keeps fleets with a machine on that line; `sort=site` orders by site, stage, fleet |
 | `GET /api/machines/lines/:siteId/:fleetId` | The fleet as its leading replica sees it: each machine's presence, software, held units, open escalations and alarms |
-| `PUT /api/machines/lines/:siteId/:fleetId` `{ definition, version? }` | Writes the fleet's stored definition (administrators); the Fleets page's edit panel |
+| `GET /api/machines/machines/tags` | Every tag the machines carry, each with its values |
+| `PUT /api/machines/lines/:siteId/:fleetId` `{ definition, version? }` | Writes the fleet's stored definition (administrators); the edit panel on Machines and on the fleet page |
 | `DELETE /api/machines/lines/:siteId/:fleetId` | Removes the fleet from the registry, with its learned addresses (administrators). Its roles and its account stay |
 | `GET /api/machines/lines/:siteId/:fleetId/wire?limit=&machine=&direction=&kind=&since=` | The fleet's last wire events from its leader, newest first (`MACHINE_WIRE_WINDOW`, 500 by default) |
 | `POST /api/machines/lines/:siteId/:fleetId/inspect` `{ topic, payload, retained? }` | A dry run on the leader: what the codec reads and what the gateway would do. Nothing is applied |

@@ -243,6 +243,8 @@ export type LineSort = (typeof LINE_SORTS)[number];
 export interface LineIndexParams {
   q?: string;
   site?: string;
+  /** One fleet by id, with `site`. */
+  fleet?: string;
   /** Fleets with a machine on this production line. */
   machineLine?: string;
   attention?: boolean;
@@ -339,6 +341,7 @@ export async function fetchLineIndex(params: LineIndexParams): Promise<LineIndex
   const query = new URLSearchParams();
   if (params.q) query.set('q', params.q);
   if (params.site) query.set('site', params.site);
+  if (params.fleet) query.set('fleet', params.fleet);
   if (params.machineLine) query.set('machineLine', params.machineLine);
   if (params.attention) query.set('attention', 'true');
   if (params.sort) query.set('sort', params.sort);

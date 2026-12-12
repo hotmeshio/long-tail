@@ -1,4 +1,4 @@
-import { Zap, Bot, Radio, Gauge, TrendingUp, Factory, Cpu, Repeat } from 'lucide-react';
+import { Zap, Bot, Radio, Gauge, TrendingUp, Cpu, Repeat } from 'lucide-react';
 import { SidebarNav, type NavEntry } from './SidebarNav';
 import type { ViewAsRole } from '../../lib/view-as';
 
@@ -44,7 +44,7 @@ export function ChoreographySidebar({
     { to: '/trends', label: 'Trend Board', icon: TrendingUp },
   ];
   const lineEntries: NavEntry[] = showLines
-    ? [{ to: '/fleets', label: 'Fleets', icon: Factory }, { to: '/machines', label: 'Machines', icon: Cpu }]
+    ? [{ to: '/machines', label: 'Machines', icon: Cpu }]
     : [];
   const brokerEntries: NavEntry[] = showBrokers ? [{ to: '/brokers', label: 'Brokers', icon: Repeat }] : [];
 

@@ -58,9 +58,23 @@ export function partitionColumns<T>(columns: Column<T>[]): {
   return { identity, meta, dropped };
 }
 
+/** A band of rows under one heading, inside the one table and beneath its one header. */
+export interface TableGroup<T> {
+  key: string;
+  /** The group's name, for assistive tech and tests. */
+  label: string;
+  /** What the band row shows: the name and its counts. */
+  header: ReactNode;
+  rows: T[];
+  /** 0 for a top band; 1 for a band nested under the one before it. */
+  level?: 0 | 1;
+}
+
 interface DataTableProps<T> {
   columns: Column<T>[];
   data: T[];
+  /** Rows in bands: one header for the table, a band row before each group. `data` is ignored. */
+  groups?: TableGroup<T>[];
   keyFn: (row: T) => string;
   onRowClick?: (row: T) => void;
   /** Highlight the row whose keyFn matches this value. */
@@ -179,7 +193,10 @@ export function DataTable<T>({
   fold = 'auto',
   density = 'default',
   renderExpansion,
+  groups,
 }: DataTableProps<T>) {
+  const bands: TableGroup<T>[] = groups ?? [{ key: '', label: '', header: null, rows: data }];
+  const allRows = bands.flatMap((band) => band.rows);
   const [wrapRef, width] = useContainerWidth<HTMLDivElement>();
   const cardMode = forceCardMode
     ?? (fold === 'always' ? true : fold === 'never' ? false : width !== null && width < CARD_FOLD_REM * rootFontPx());
@@ -209,9 +226,12 @@ export function DataTable<T>({
     );
   }
 
-  if (!data.length) {
+  if (!allRows.length && !groups?.length) {
     return emptyMessage ? <EmptyState title={emptyMessage} /> : null;
   }
+  const bandClass = (band: TableGroup<T>) => `bg-surface-sunken/50 ${band.level === 1 ? 'pl-10' : 'pl-6'} pr-6 py-2 text-left font-normal`;
+  // Under a band, a row's first cell sits one step in, so the row reads as part of its group; the header follows.
+  const rowIndent = (band: TableGroup<T>) => (!groups ? '' : band.level === 1 ? 'pl-14' : 'pl-10');
 
   if (cardMode) {
     // A table row IS a dictionary: identity columns form the title line, the
@@ -225,14 +245,17 @@ export function DataTable<T>({
     return (
       <div ref={wrapRef} className="@container/table">
         {onSort && <CardSortControl columns={columns} sort={sort} onSort={onSort} />}
+        {bands.map((band) => (
+        <div key={band.key} role={groups ? 'group' : undefined} aria-label={groups ? band.label : undefined}>
+        {band.header != null && <div className={bandClass(band)} data-testid="table-band">{band.header}</div>}
         <div className="divide-y divide-surface-border">
-          {data.map((row, index) => {
+          {band.rows.map((row, index) => {
             const isActive = activeRowKey != null && keyFn(row) === activeRowKey;
             return (
               <div
                 key={keyFn(row)}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={`py-3 px-4 transition-colors duration-100 ${
+                className={`py-3 px-4 ${groups ? (band.level === 1 ? 'pl-14' : 'pl-10') : ''} transition-colors duration-100 ${
                   onRowClick ? 'cursor-pointer row-hover' : ''
                 } ${isActive ? 'border-l-2 border-l-accent' : ''} ${rowClassName ? rowClassName(row) : ''}`}
               >
@@ -260,6 +283,8 @@ export function DataTable<T>({
             );
           })}
         </div>
+        </div>
+        ))}
       </div>
     );
   }
@@ -278,7 +303,7 @@ export function DataTable<T>({
                   key={col.key}
                   onClick={isSortable ? () => onSort(col.key) : undefined}
                   style={col.width ? { width: col.width } : undefined}
-                  className={`${inline ? '' : 'sticky top-[var(--lt-sticky-top,60px)] z-10 '}bg-surface ${headPad} text-left text-2xs font-semibold uppercase tracking-widest text-text-tertiary whitespace-nowrap ${discloseClass(col, colIndex)} ${col.className ?? ''} ${
+                  className={`${inline ? '' : 'sticky top-[var(--lt-sticky-top,60px)] z-10 '}bg-surface ${headPad} ${groups && colIndex === 0 ? 'pl-10' : ''} text-left text-2xs font-semibold uppercase tracking-widest text-text-tertiary whitespace-nowrap ${discloseClass(col, colIndex)} ${col.className ?? ''} ${
                     isSortable ? 'cursor-pointer select-none group/sorthead hover:text-text-secondary transition-colors' : ''
                   }`}
                 >
@@ -293,8 +318,14 @@ export function DataTable<T>({
             })}
           </tr>
         </thead>
-        <tbody>
-          {data.map((row, index) => {
+        {bands.map((band) => (
+        <tbody key={band.key} aria-label={groups ? band.label : undefined}>
+          {band.header != null && (
+            <tr className="border-b" data-testid="table-band">
+              <th colSpan={columns.length} scope="rowgroup" className={bandClass(band)}>{band.header}</th>
+            </tr>
+          )}
+          {band.rows.map((row, index) => {
             const isActive = activeRowKey != null && keyFn(row) === activeRowKey;
             const expansion = renderExpansion?.(row) ?? null;
             return (
@@ -308,7 +339,7 @@ export function DataTable<T>({
               {columns.map((col, colIndex) => (
                 <td
                   key={col.key}
-                  className={`${cellPad} overflow-hidden ${discloseClass(col, colIndex)} ${col.className ?? ''}`}
+                  className={`${cellPad} ${colIndex === 0 ? rowIndent(band) : ''} overflow-hidden ${discloseClass(col, colIndex)} ${col.className ?? ''}`}
                 >
                   {col.render(row, index)}
                 </td>
@@ -323,6 +354,7 @@ export function DataTable<T>({
             );
           })}
         </tbody>
+        ))}
       </table>
     </div>
   );

@@ -44,10 +44,12 @@ export function attributesLine(attributes: MachineIndexRow['attributes']): strin
 }
 
 export const MACHINE_SORT_OPTIONS: { value: MachineSort; label: string }[] = [
-  { value: 'fleet', label: 'By fleet' },
-  { value: 'process', label: 'By process' },
-  { value: 'state', label: 'By state' },
-  { value: 'attention', label: 'Attention first' },
+  { value: 'fleet', label: 'Fleet' },
+  { value: 'site', label: 'Site' },
+  { value: 'line', label: 'Line' },
+  { value: 'process', label: 'Process' },
+  { value: 'state', label: 'State' },
+  { value: 'attention', label: 'None' },
 ];
 
 export interface MachineGroup {
@@ -59,6 +61,8 @@ export interface MachineGroup {
 
 const GROUP_KEY: Partial<Record<MachineSort, (row: MachineIndexRow) => { key: string; label: string }>> = {
   fleet: (r) => ({ key: `${r.siteId}/${r.fleetId}`, label: `${r.siteId} · ${r.fleetId}` }),
+  site: (r) => ({ key: r.siteId, label: r.siteId }),
+  line: (r) => ({ key: r.line ?? '', label: r.line ?? 'Site-wide' }),
   process: (r) => ({ key: r.process, label: r.process }),
   state: (r) => ({ key: r.state ?? NO_STATE, label: r.state ?? 'no twin' }),
 };

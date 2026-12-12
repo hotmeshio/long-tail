@@ -192,9 +192,6 @@ const MachinesPage = lazy(() =>
 const MachinePage = lazy(() =>
   import('./pages/machines/MachinePage').then((m) => ({ default: m.MachinePage })),
 );
-const LinesPage = lazy(() =>
-  import('./pages/lines/LinesPage').then((m) => ({ default: m.LinesPage })),
-);
 const LinePage = lazy(() =>
   import('./pages/lines/LinePage').then((m) => ({ default: m.LinePage })),
 );
@@ -462,9 +459,9 @@ const router = createBrowserRouter([
             children: [
               { path: 'machines', element: <Lazy><MachinesPage /></Lazy> },
               { path: 'machines/:siteId/:fleetId/:machineId', element: <Lazy><MachinePage /></Lazy> },
-              { path: 'fleets', element: <Lazy><LinesPage /></Lazy> },
+              { path: 'fleets', element: <Navigate to="/machines" replace /> },
               { path: 'fleets/:siteId/:lineId', element: <Lazy><LinePage /></Lazy> },
-              { path: 'lines', element: <Navigate to="/fleets" replace /> },
+              { path: 'lines', element: <Navigate to="/machines" replace /> },
               { path: 'lines/:siteId/:lineId', element: <FleetRedirect /> },
             ],
           },
