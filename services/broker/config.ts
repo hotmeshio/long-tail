@@ -5,6 +5,7 @@ import {
   BROKER_MIN_GAP,
   BROKER_TIMEOUT,
 } from '../../modules/defaults';
+import { controllerName } from '../../lib/machines/line-roles';
 import { durationMs } from '../machines/watch';
 import type { BrokerContext, BrokerPass, LTBrokerConfig } from '../../types/broker';
 
@@ -21,6 +22,8 @@ export interface ResolvedBroker {
   timeoutMs: number;
   minGapMs: number;
   executeAs: string;
+  /** The fleet the broker governs, when it is a fleet's governor. */
+  governs: { siteId: string; fleetId: string } | null;
 }
 
 function duration(broker: string, field: string, value: unknown, fallback: string): number {
@@ -51,7 +54,9 @@ function resolveBroker(config: LTBrokerConfig): ResolvedBroker {
     backoffMaxMs,
     timeoutMs: duration(name, 'timeout', config.timeout, BROKER_TIMEOUT),
     minGapMs: duration(name, 'minGap', config.minGap, BROKER_MIN_GAP),
-    executeAs: config.executeAs?.trim() || brokerBotName(name),
+    // A governor acts as its fleet's account unless it names another.
+    executeAs: config.executeAs?.trim() || (config.governs ? controllerName(config.governs.siteId, config.governs.fleetId) : brokerBotName(name)),
+    governs: config.governs ? { siteId: config.governs.siteId, fleetId: config.governs.fleetId } : null,
   };
 }
 
@@ -60,7 +65,10 @@ export function resolveBrokers(configs: LTBrokerConfig[]): ResolvedBroker[] {
   const seen = new Set<string>();
   return configs.map((config) => {
     const broker = resolveBroker(config);
-    if (seen.has(broker.name)) throw new Error(`broker "${broker.name}" is declared twice`);
+    if (seen.has(broker.name)) {
+      const where = broker.governs ? ` (again as a governor of ${broker.governs.siteId}/${broker.governs.fleetId})` : '';
+      throw new Error(`broker "${broker.name}" is declared twice${where}`);
+    }
     seen.add(broker.name);
     return broker;
   });

@@ -156,6 +156,7 @@ export class BrokerRunner {
       {
         state,
         roles: this.broker.roles,
+        governs: this.broker.governs,
         lastPassAt: this.lastPassAt,
         lastOkAt: this.lastOkAt,
         lastError: this.lastError,

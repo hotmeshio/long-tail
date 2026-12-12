@@ -83,13 +83,39 @@ The start config holds only what is true for every workflow: which machines exis
 | `machines[].materials`, `measurements`, `faults` | What it consumes, what it measures, and what its fault codes mean |
 | `machines[].enabled` | `false` takes it out of service: the gateway neither hears it nor sends it work, and escalations for it wait on its role. It keeps its role and account |
 | `machines[].attributes` | Anything you record about it (model, nozzle, bay), as strings, numbers or booleans. Shown on the dashboard and searchable |
+| `machines[].line` | The production line it serves, a topic level. The Fleets page draws each site as lines of fleets from it. See [Lines and cells](#lines-and-cells) |
+| `stage` | Where the fleet stands along its line, for display: lower first |
 | `roles.operator` | The role that receives alarms, offline and quiet machines, and failed jobs. Default `line-operator` |
 | `roles.quality` | The role that decides what happens to units a machine finished on hold. Default `line-quality` |
 | `roles.exit`, `roles.receivers` | Roles of people who take units straight from a machine. Default exit `line-exit` |
 | `addressing` | `learned`: a machine with no `address` is bound to the first address that claims its station. See [Learned addresses](#learned-addresses) |
-| `reset` | `false`: the start config seeds the fleet once, and machines then join and change from the dashboard. `true`: every boot writes the start config's fleet over the stored one |
+| `reset` | `false`: the start config seeds the fleet once, and machines then join and change from the dashboard. `true`: every boot writes the start config's fleet over the stored one. A fleet with `reset: false` may start with no machines and fill as they join |
+| `governors` | Brokers that govern the fleet, declared beside it. Start config only. See [Governors](#governors) |
 
 `start({ machines })` declares each fleet's machine, exit and operator roles unless `roles` already declares them.
+
+### Lines and cells
+
+A fleet is a cell: machines of one kind that speak one protocol, such as a site's printers or its gantry. A production line is a tag on each machine (`line`), so a cell sits on the line its machines name, and a cell whose machines name two lines sits on both. The Fleets page draws each site as its lines, each line as its cells in `stage` order, and each cell with only its machines on that line. Machines that name no line sit site-wide.
+
+```typescript
+fleets: [
+  { siteId: 'site-1', fleetId: 'printers-1', stage: 1, codec, machines: printersOf('line-1') },
+  { siteId: 'site-1', fleetId: 'printers-2', stage: 1, codec, machines: printersOf('line-2') },
+  { siteId: 'site-1', fleetId: 'gantry', stage: 2, codec, machines: [{ ...gantry1, line: 'line-1' }, { ...gantry2, line: 'line-2' }] },
+]
+```
+
+### Governors
+
+A governor is a broker declared on the fleet it governs: the same object `start({ brokers })` takes. It runs with the deployment's other [brokers](brokers.md), as the fleet's account unless it names `executeAs`, and the dashboard shows it on the fleet and the fleet on it.
+
+```typescript
+{
+  siteId: 'site-1', fleetId: 'printers-1', stage: 1, codec, machines,
+  governors: [{ name: 'printing-1', roles: ['printing', 'printer'], run: bindPrinters }],
+}
+```
 
 ### The fleet keeps running
 
@@ -405,12 +431,12 @@ Machines and Fleets appear under Monitor when the start config declares `machine
 
 | Section | Shows |
 |---|---|
-| Now | What the twin is watching for, in words: the state, what ends it, and the values kept so far. When the twin waits on a person, who and for what. Beside it, the other open escalations and a form to send a command, with examples |
+| Now | What the twin is watching for, in words: the state, what ends it, and the values kept so far. When the twin waits on a person, who and for what. Beside it, the other open escalations a person acts on; the gateway's own readies, jobs and commands fold under Machine bookkeeping. Then a form to send a command, with examples |
 | History | Every escalation that named the machine, newest first, with how each ended |
 | Wire | The machine's own messages, in and out |
 | Definition | Each field of its definition, its value and what it does, beside the definition as declared |
 
-**Fleets** (`/fleets`) lists every fleet with its health: machines offline or quiet, active alarms, escalations waiting on a person, jobs and commands in flight. **A fleet** (`/fleets/:siteId/:fleetId`) shows its machines above and its messages beneath. **Add a machine** starts from a machine already in the fleet, so its process, recipes and timings come with it.
+**Fleets** (`/fleets`) draws each site as its lines and each line as its cells (see [Lines and cells](#lines-and-cells)), each with its health: machines offline or quiet, active alarms, escalations waiting on a person, jobs and commands in flight, and its governors. A Line filter narrows the page to one line. **A fleet** (`/fleets/:siteId/:fleetId`) shows its machines above and its messages beneath. **Add a machine** starts from a machine already in the fleet, so its process, recipes and timings come with it.
 
 ## Reference
 
@@ -437,12 +463,12 @@ interface WireEvent {
 
 | Route | Answer |
 |---|---|
-| `GET /api/machines/machines?q=&site=&fleet=&process=&state=&attention=&sort=&limit=&offset=` | The machine index: one page of machines with their definition, attributes, twin state, condition and job, and counts by state. `people` counts unmatched arrivals, protocol violations, registrations and every escalation a twin parks with `machineState` |
+| `GET /api/machines/machines?q=&site=&fleet=&line=&process=&state=&attention=&sort=&limit=&offset=` | The machine index: one page of machines with their definition, attributes, twin state, condition and job, and counts by state. `people` counts unmatched arrivals, protocol violations, registrations and every escalation a twin parks with `machineState` |
 | `GET /api/machines/lines/:siteId/:fleetId/machines/:machineId/history?status=&type=&limit=&offset=` | Every escalation that named the machine, newest first |
 | `POST /api/machines/lines/:siteId/:fleetId/machines/:machineId/commands` `{ op, args }` | Parks a `machine-command` escalation on the machine's role as the caller and answers `{ rowId }` |
 | `PUT /api/machines/lines/:siteId/:fleetId/machines/:machineId` `{ machine, version? }` | Adds or replaces a machine (administrators). Refused (409) when `version` is stale |
 | `DELETE /api/machines/lines/:siteId/:fleetId/machines/:machineId` | Removes a machine (administrators). Refused (409) while it has an open escalation |
-| `GET /api/machines/lines?q=&site=&attention=&sort=&limit=&offset=` | The fleet index: each fleet with its machines and health |
+| `GET /api/machines/lines?q=&site=&machineLine=&attention=&sort=&limit=&offset=` | The fleet index: each fleet with its machines, health, `stage` and `governors`, and each site with the production lines its machines name. `machineLine` keeps fleets with a machine on that line; `sort=site` orders by site, stage, fleet |
 | `GET /api/machines/lines/:siteId/:fleetId` | The fleet as its leading replica sees it: each machine's presence, software, held units, open escalations and alarms |
 | `PUT /api/machines/lines/:siteId/:fleetId` `{ definition, version? }` | Writes the fleet's stored definition (administrators); the Fleets page's edit panel |
 | `DELETE /api/machines/lines/:siteId/:fleetId` | Removes the fleet from the registry, with its learned addresses (administrators). Its roles and its account stay |

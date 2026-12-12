@@ -8,7 +8,7 @@ import { DateValue } from '../../components/common/display/DateValue';
 import { Band } from '../../components/common/layout/Band';
 import { SectionLabel } from '../../components/common/layout/SectionLabel';
 import { CommandForm, type CommandExample } from '../lines/CommandForm';
-import { MACHINE_ROW_TYPE } from './history-kinds';
+import { MACHINE_ROW_TYPE, splitByActor } from './history-kinds';
 import { RecordList } from './MachineHistory';
 import { MACHINE_STATE_FACET, twinAwaiting } from './MachineStrip';
 import { endingOf, keptOf, trackedOf, type Clause } from './watch-story';
@@ -207,7 +207,8 @@ export function NowSection({ open, machine, onOpen }: {
 }) {
   const watch = open.find((r) => r.type === MACHINE_ROW_TYPE.WATCH) ?? null;
   const awaiting = watch ? null : twinAwaiting(open);
-  const rest = open.filter((r) => r !== watch && r !== awaiting);
+  const { people, machine: kept } = splitByActor(open.filter((r) => r !== watch && r !== awaiting));
+  const [showKept, setShowKept] = useState(false);
   return (
     <section aria-label={`Now · ${open.length}`} className="@container animate-page-enter">
       <div className="grid grid-cols-1 @wall:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-x-10 gap-y-8 items-start">
@@ -219,11 +220,27 @@ export function NowSection({ open, machine, onOpen }: {
           )}
         </div>
         <div className="min-w-0">
-          <Band title={`Also open on ${machine.machineId} · ${rest.length}`}>
-            {rest.length ? <RecordList records={rest} onOpen={onOpen} label="Open escalations" /> : (
-              <p className="text-xs text-text-tertiary">Handoffs, commands and holds on {machine.machineId} appear here while they are open.</p>
+          <div className="space-y-6">
+            <Band title={`Also open on ${machine.machineId} · ${people.length}`}>
+              {people.length ? <RecordList records={people} onOpen={onOpen} label="Open escalations" /> : (
+                <p className="text-xs text-text-tertiary">Holds, alarms and rows waiting on a person about {machine.machineId} appear here while they are open.</p>
+              )}
+            </Band>
+            {kept.length > 0 && (
+              <Band
+                title={`Machine bookkeeping · ${kept.length}`}
+                aside={(
+                  <button type="button" className="text-xs text-accent hover:underline" aria-expanded={showKept} onClick={() => setShowKept((v) => !v)}>
+                    {showKept ? 'Hide' : 'Show'}
+                  </button>
+                )}
+              >
+                {showKept
+                  ? <RecordList records={kept} onOpen={onOpen} label="Machine bookkeeping" />
+                  : <p className="text-xs text-text-tertiary">The gateway&apos;s readies, jobs and commands for {machine.machineId}; it opens and settles them itself.</p>}
+              </Band>
             )}
-          </Band>
+          </div>
         </div>
       </div>
     </section>

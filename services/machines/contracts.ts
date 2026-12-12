@@ -36,6 +36,9 @@ export const ROW_TYPE = {
   MACHINE_WATCH: 'machine-watch',
 } as const;
 
+/** Rows the gateway opens and settles itself: a machine's readies, jobs and commands. A person reads them, but acts elsewhere. */
+export const MACHINE_ROW_TYPES: readonly string[] = [ROW_TYPE.MACHINE_READY, ROW_TYPE.HANDOFF, ROW_TYPE.MACHINE_COMMAND];
+
 /** The envelope key a watch row or handoff carries its watch spec under; metadata keeps only facets. */
 export const WATCH_ENVELOPE_KEY = 'watch';
 

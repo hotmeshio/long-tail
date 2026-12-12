@@ -111,7 +111,7 @@ describe('machines routes', () => {
     expect(body.lines[0].leading).toBe(true);
     expect(body.lines[1]).toMatchObject({ leading: false, health: { machines: 3 } });
     expect(body.lines[1].machines[0]).not.toHaveProperty('rowOps');
-    expect(body.sites).toEqual([{ siteId, lines: 1, attention: 0 }, { siteId: OTHER_SITE, lines: 2, attention: 0 }]);
+    expect(body.sites).toEqual([{ siteId, lines: 1, attention: 0, machineLines: [] }, { siteId: OTHER_SITE, lines: 2, attention: 0, machineLines: [] }]);
 
     const searched = await (await fetch(`${ctx.BASE}/machines/lines?q=cut-01&site=${OTHER_SITE}`, { headers: authHeaders(ctx.builderToken) })).json();
     expect(searched.lines.map((l: any) => l.lineId)).toEqual(['a']);
@@ -134,7 +134,7 @@ describe('machines routes', () => {
     expect(row.status).toBe(201);
     const body = await (await fetch(`${ctx.BASE}/machines/lines`, { headers: authHeaders(ctx.builderToken) })).json();
     expect(body.lines[0]).toMatchObject({ siteId: OTHER_SITE, lineId: 'b', health: { people: 1, attention: true } });
-    expect(body.sites.find((s: any) => s.siteId === OTHER_SITE)).toEqual({ siteId: OTHER_SITE, lines: 2, attention: 1 });
+    expect(body.sites.find((s: any) => s.siteId === OTHER_SITE)).toEqual({ siteId: OTHER_SITE, lines: 2, attention: 1, machineLines: [] });
     const only = await (await fetch(`${ctx.BASE}/machines/lines?attention=true`, { headers: authHeaders(ctx.builderToken) })).json();
     expect(only.lines.map((l: any) => `${l.siteId}/${l.lineId}`)).toEqual([`${OTHER_SITE}/b`]);
     const calm = await (await fetch(`${ctx.BASE}/machines/lines?attention=false`, { headers: authHeaders(ctx.builderToken) })).json();

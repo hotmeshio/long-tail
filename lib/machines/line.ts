@@ -44,10 +44,12 @@ export const CARRIER_ROLE = { BIND: 'bind', RELEASE: 'release', NONE: 'none' } a
 export type CarrierRole = typeof CARRIER_ROLE[keyof typeof CARRIER_ROLE];
 
 /** Reject a line whose identifiers would not survive the topic mapping. */
-export function validateLine(line: LineDef): LineDef {
+export function validateLine(line: LineDef, opts: { seed?: boolean } = {}): LineDef {
   assertTopicLevel('siteId', line.siteId);
   assertTopicLevel('lineId', line.lineId);
-  if (!line.machines?.length) throw new Error('line has no machines');
+  // A fleet code seeds for the registry may start empty: its machines join through the API.
+  if (!Array.isArray(line.machines) || (!line.machines.length && !opts.seed)) throw new Error('line has no machines');
+  if (line.stage !== undefined && !(Number.isInteger(line.stage) && line.stage >= 0)) throw new Error('stage must be a whole number of at least 0');
   if (line.addressing && !Object.values(ADDRESSING).includes(line.addressing)) {
     throw new Error(`addressing must be one of ${Object.values(ADDRESSING).join(', ')}`);
   }
@@ -71,6 +73,7 @@ export function validateLine(line: LineDef): LineDef {
       throw new Error(`${m.machineId}: paceBy must be one of ${Object.values(PACE_BY).join(', ')}`);
     }
     if (m.enabled !== undefined && typeof m.enabled !== 'boolean') throw new Error(`${m.machineId}: enabled must be true or false`);
+    if (m.line !== undefined) assertTopicLevel(`${m.machineId}: line`, m.line);
     if (m.attributes !== undefined) {
       const scalar = (v: unknown) => ['string', 'number', 'boolean'].includes(typeof v);
       if (!m.attributes || typeof m.attributes !== 'object' || Array.isArray(m.attributes) || !Object.values(m.attributes).every(scalar)) {

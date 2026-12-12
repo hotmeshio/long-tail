@@ -11,6 +11,8 @@ export interface BrokerStatus {
   holder: string;
   state: BrokerState;
   roles: string[];
+  /** The fleet the broker governs, when it is a fleet's governor; older servers leave it out. */
+  governs?: { siteId: string; fleetId: string } | null;
   last_pass_at: string | null;
   last_ok_at: string | null;
   last_error: string | null;

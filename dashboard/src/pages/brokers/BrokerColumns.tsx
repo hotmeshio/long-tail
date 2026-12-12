@@ -19,7 +19,18 @@ export function brokerColumns(): Column<BrokerStatus>[] {
       render: (row) => (
         <span className="flex items-center gap-2 min-w-0">
           <span className={`w-2.5 h-2.5 rounded-full dot-ring shrink-0 ${BROKER_STATE_DOT[row.state]}`} title={BROKER_STATE_LABEL[row.state]} />
-          <span className="text-xs font-mono text-text-primary truncate" title={row.name}>{row.name}</span>
+          <span className="min-w-0">
+            <span className="block text-xs font-mono text-text-primary truncate" title={row.name}>{row.name}</span>
+            {row.governs && (
+              <Link
+                to={`/fleets/${encodeURIComponent(row.governs.siteId)}/${encodeURIComponent(row.governs.fleetId)}`}
+                className="block text-2xs text-accent hover:underline truncate"
+                title={`Governs ${row.governs.siteId} · ${row.governs.fleetId}`}
+              >
+                governs {row.governs.siteId} · {row.governs.fleetId}
+              </Link>
+            )}
+          </span>
         </span>
       ),
     },

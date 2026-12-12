@@ -4,6 +4,7 @@
  */
 
 import { asFleet } from '../../lib/machines/fleet';
+import { listBrokers } from '../broker';
 import type { LineDef } from '../../lib/machines/line';
 import type { LineHealth, LineIndexRow, LineSummary } from '../../types/machines-view';
 import type { LineRecordWithHealth } from './registry';
@@ -17,15 +18,28 @@ export function lineSummaryOf(surface: LineSurface, siteId: string, lineId: stri
   return running ?? summarizeLine(stored, {});
 }
 
-/** A registry row as the index shows it. */
-export function toLineIndexRow(surface: LineSurface, record: LineRecordWithHealth): LineIndexRow {
+/** A registry row as the index shows it, with the brokers that govern it. */
+export function toLineIndexRow(surface: LineSurface, record: LineRecordWithHealth, governors: string[] = []): LineIndexRow {
   return {
     ...lineSummaryOf(surface, record.siteId, record.lineId, record.definition),
     source: record.source, version: record.version, enabled: record.enabled, updatedAt: record.updatedAt,
     leading: surface.describeLine(record.siteId, record.lineId) !== null,
     health: record.health,
     definition: asFleet(record.definition) as unknown as Record<string, unknown>,
+    stage: typeof record.definition.stage === 'number' ? record.definition.stage : null,
+    governors,
   };
+}
+
+/** The brokers that govern each fleet, by name, keyed `site/fleet`. */
+export async function governorsByFleet(): Promise<Map<string, string[]>> {
+  const byFleet = new Map<string, string[]>();
+  for (const broker of await listBrokers()) {
+    if (!broker.governs) continue;
+    const key = `${broker.governs.siteId}/${broker.governs.fleetId}`;
+    byFleet.set(key, [...(byFleet.get(key) ?? []), broker.name]);
+  }
+  return byFleet;
 }
 
 /** Health for a line no pending row names yet. */

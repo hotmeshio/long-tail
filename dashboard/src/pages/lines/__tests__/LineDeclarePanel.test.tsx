@@ -24,20 +24,21 @@ beforeEach(() => {
 
 describe('LineDeclarePanel', () => {
   it('declares the typed definition and reports the outcome', async () => {
-    mocks.apiFetch.mockResolvedValue({ line: { ...stored, siteId: 'site-2', version: 1, machines: [stored.machines[0], stored.machines[0], stored.machines[0]] } });
+    mocks.apiFetch.mockResolvedValue({ line: { ...stored, siteId: 'site-2', version: 1, machines: [stored.machines[0], stored.machines[0]] } });
     const onDone = vi.fn();
     render(<LineDeclarePanel initial={null} onClose={vi.fn()} onDone={onDone} />);
     expect(screen.getByText('Declare a fleet')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Declare' }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     const [path, init] = mocks.apiFetch.mock.calls[0];
-    expect(path).toBe('/machines/lines/site-2/line-1');
+    expect(path).toBe('/machines/lines/site-2/presses');
     expect(init.method).toBe('PUT');
     const body = JSON.parse(init.body);
     expect(body.definition.siteId).toBe('site-2');
-    expect(body.definition.machines).toHaveLength(3);
+    expect(body.definition.machines).toHaveLength(2);
+    expect(body.definition.machines.map((m: { line: string }) => m.line)).toEqual(['line-1', 'line-2']);
     expect(body.version).toBeUndefined();
-    expect(screen.getByTestId('declare-outcome')).toHaveTextContent('declared · 3 machines · v1');
+    expect(screen.getByTestId('declare-outcome')).toHaveTextContent('declared · 2 machines · v1');
   });
 
   it('refuses a definition that is not a line before calling the server', async () => {

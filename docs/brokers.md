@@ -46,7 +46,9 @@ await start({
 | `minGap` | `'1s'` | Shortest time between the starts of two passes. Wakes that land inside it fold into the one pass that starts when it ends |
 | `timeout` | `'30s'` | Longest one pass may run. `signal` aborts when it passes |
 | `backoff` | `{ min: '1s', max: '1m' }` | Wait after a failed pass. Doubles from `min` to `max` and resets on the first good pass |
-| `executeAs` | `broker-<name>` | External id of the bot the broker acts as, created at startup |
+| `executeAs` | `broker-<name>` | External id of the bot the broker acts as, created at startup. A fleet's governor defaults to the fleet's account |
+
+A broker that serves one fleet can be declared on the fleet instead, as one of its `governors` ([Governors](machines.md#governors)). It is the same object and runs the same way.
 
 A pass returns `{ again, counts }`, both optional. `again: true` asks for another pass after `minGap`, for a pass that found more work than it took. `counts` are free-form counters shown on the dashboard.
 
@@ -105,7 +107,7 @@ Over HTTP: `POST /api/escalations/bind` with `{ need, offer, assignee }`.
 
 ## Status
 
-The holder reports each broker to `lt_brokers`: holder, state (`running`, `waiting`, `backing-off`), roles, last pass, last good pass, last error, failed passes in a row, and the last counts. Each report publishes `system.broker.<name>.updated`.
+The holder reports each broker to `lt_brokers`: holder, state (`running`, `waiting`, `backing-off`), roles, the fleet it governs (`governs`), last pass, last good pass, last error, failed passes in a row, and the last counts. Each report publishes `system.broker.<name>.updated`.
 
 ```typescript
 const { data } = await lt.brokers.list();   // { brokers: BrokerStatus[] }
@@ -115,7 +117,7 @@ Over HTTP: `GET /api/brokers`, for administrators and the `engineer` role.
 
 ## On the dashboard
 
-A deployment that declares brokers gains a **Brokers** entry for the ops and builder tiers. The page lists each broker with its state, the queues it works as links, its last pass, its last good pass, the last counts and its condition, with a summary of how many are backing off and which container holds the lock. It refreshes on broker events.
+A deployment that declares brokers gains a **Brokers** entry for the ops and builder tiers. The page lists each broker with its state, the fleet it governs, the queues it works as links, its last pass, its last good pass, the last counts and its condition, with a summary of how many are backing off and which container holds the lock. It refreshes on broker events.
 
 ## Writing a pass
 

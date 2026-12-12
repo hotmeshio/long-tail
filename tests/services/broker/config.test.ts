@@ -38,6 +38,19 @@ describe('resolveBrokers', () => {
     expect(() => resolveBrokers([{ name: 'print', run, backoff: { min: '2m', max: '1m' } }])).toThrow('backoff.min is longer than backoff.max');
   });
 
+  it('runs a governor as its fleet\'s account unless it names another', () => {
+    const governs = { siteId: 'site-1', fleetId: 'printer' };
+    const [governor, named] = resolveBrokers([{ name: 'printing', run, governs }, { name: 'prioritizing', run, governs, executeAs: 'floor-bot' }]);
+    expect(governor).toMatchObject({ executeAs: 'line-controller-site-1-printer', governs });
+    expect(named).toMatchObject({ executeAs: 'floor-bot', governs });
+    expect(resolveBrokers([{ name: 'print', run }])[0].governs).toBeNull();
+  });
+
+  it('names the fleet when a governor repeats a broker\'s name', () => {
+    expect(() => resolveBrokers([{ name: 'printing', run }, { name: 'printing', run, governs: { siteId: 'site-1', fleetId: 'printer' } }]))
+      .toThrow('broker "printing" is declared twice (again as a governor of site-1/printer)');
+  });
+
   it('throws on malformed roles and a repeated name', () => {
     expect(() => resolveBrokers([{ name: 'print', run, roles: [''] }])).toThrow('roles must be a list of role names');
     expect(() => resolveBrokers([{ name: 'print', run }, { name: 'print', run }])).toThrow('broker "print" is declared twice');

@@ -4,6 +4,7 @@
  * model of its machines, one gateway each.
  */
 
+import type { LTBrokerConfig } from '../../types/broker';
 import type { FleetDef, LineDef } from '../../types/machines';
 import type { FleetCodecSource } from './protocol/codec';
 import { loadLine, loadLines } from './line';
@@ -38,6 +39,8 @@ export type ResolvedFleets<C> = Omit<C, 'fleets'> & {
   lines: LineDef[];
   /** Fleets that name their owner, keyed by site and id: `true` code, `false` the registry. */
   resets: Record<string, boolean>;
+  /** Every fleet's governors, each bound to its fleet. */
+  governors: LTBrokerConfig[];
 };
 
 /** The gateways a configuration runs: every fleet, with its codec and its owner keyed by site and id. */
@@ -45,10 +48,12 @@ export function resolveFleets<C extends FleetConfig>(config: C): ResolvedFleets<
   const { fleets = [], lines: declared = [], codecs: given, ...rest } = config;
   const codecs: Record<string, FleetCodecSource> = { ...given };
   const resets: Record<string, boolean> = {};
+  const governors: LTBrokerConfig[] = [];
   const lines = [...fleets.map((fleet) => {
     const line = fleetLine(fleet);
     if (fleet.codec) codecs[keyOf(line)] = fleet.codec;
     if (fleet.reset !== undefined) resets[keyOf(line)] = fleet.reset;
+    for (const governor of fleet.governors ?? []) governors.push({ ...governor, governs: { siteId: fleet.siteId, fleetId: fleet.fleetId } });
     return line;
   }), ...declared];
   const seen = new Set<string>();
@@ -56,5 +61,5 @@ export function resolveFleets<C extends FleetConfig>(config: C): ResolvedFleets<
     if (seen.has(keyOf(line))) throw new Error(`fleet ${keyOf(line)} is declared twice`);
     seen.add(keyOf(line));
   }
-  return { ...rest, lines, resets, ...(Object.keys(codecs).length ? { codecs } : {}) } as ResolvedFleets<C>;
+  return { ...rest, lines, resets, governors, ...(Object.keys(codecs).length ? { codecs } : {}) } as ResolvedFleets<C>;
 }

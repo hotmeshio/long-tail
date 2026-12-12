@@ -69,7 +69,8 @@ describe('LinesPage', () => {
     await waitFor(() => expect(screen.getAllByTestId('site-heading')).toHaveLength(2));
     const north = screen.getByRole('region', { name: 'north' });
     expect(within(north).getByText('2 fleets')).toBeInTheDocument();
-    expect(within(north).getByText('1 needs attention')).toBeInTheDocument();
+    expect(within(north).getAllByText('1 needs attention')).toHaveLength(2);
+    expect(within(north).getByTestId('line-heading')).toHaveTextContent('Site-wide');
     const row = within(north).getByText('north · line-2').closest('tr')!;
     expect(within(row).getByTitle('needs attention')).toBeInTheDocument();
     expect(within(row).getByText(/1 offline/)).toHaveClass('text-status-warning');
@@ -91,7 +92,7 @@ describe('LinesPage', () => {
     await waitFor(() => expect(screen.getByText('No fleets declared yet.')).toBeInTheDocument());
   });
 
-  it('sends the search, site and attention filters to the server and stops grouping', async () => {
+  it('sends the search, site and attention filters to the server and keeps the site grouping', async () => {
     mocks.apiFetch.mockResolvedValue(index([line('north', 'line-1')]));
     render(<LinesPage />, { wrapper });
     await waitFor(() => expect(screen.getByText('north · line-1')).toBeInTheDocument());
@@ -99,7 +100,7 @@ describe('LinesPage', () => {
     await waitFor(() => expect(mocks.apiFetch).toHaveBeenLastCalledWith(expect.stringContaining('attention=true')));
     fireEvent.change(screen.getByDisplayValue('every site'), { target: { value: 'north' } });
     await waitFor(() => expect(mocks.apiFetch).toHaveBeenLastCalledWith(expect.stringContaining('site=north')));
-    await waitFor(() => expect(screen.queryByTestId('site-heading')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByTestId('site-heading')).toHaveLength(1));
   });
 
   it('offers the declare panel to ops and opens it prefilled from a row', async () => {
@@ -120,5 +121,21 @@ describe('LinesPage', () => {
     await waitFor(() => expect(screen.getByText('north · line-1')).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Declare fleet' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
+  });
+
+  it('draws a site\'s lines of cells, and a chosen line alone', async () => {
+    const tagged = (lineId: string, ...lines: string[]) => line('north', lineId, {
+      machines: lines.map((l, i) => ({ machineId: `${lineId}-${i + 1}`, process: 'print', role: 'line-print', address: null, addressing: 'declared' as const, line: l })),
+      governors: lineId === 'printer' ? ['printing'] : [],
+    });
+    const page = index([tagged('printer', 'line-1', 'line-2'), tagged('gantry', 'line-1')]);
+    page.sites[0].machineLines = [{ line: 'line-1', fleets: 2, attention: 0 }, { line: 'line-2', fleets: 1, attention: 0 }];
+    mocks.apiFetch.mockResolvedValue(page);
+    render(<LinesPage />, { wrapper });
+    await waitFor(() => expect(screen.getAllByTestId('line-heading').map((h) => h.textContent)).toEqual(['line-12 cells', 'line-21 cell']));
+    expect(screen.getAllByText('printing')).toHaveLength(2);
+    fireEvent.change(screen.getByDisplayValue('every line'), { target: { value: 'line-2' } });
+    await waitFor(() => expect(mocks.apiFetch).toHaveBeenLastCalledWith(expect.stringContaining('machineLine=line-2')));
+    await waitFor(() => expect(screen.getAllByTestId('line-heading').map((h) => h.textContent)).toEqual(['line-21 cell']));
   });
 });

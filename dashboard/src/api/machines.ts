@@ -19,6 +19,8 @@ export interface LineSummaryMachine {
   commandOps?: readonly string[];
   /** The JSON Schema each op's `args` must satisfy, for the ops that declare one. */
   opArgs?: Record<string, Record<string, unknown>>;
+  /** The production line the machine serves, when it names one. */
+  line?: string;
 }
 
 export interface LineSummary {
@@ -204,12 +206,25 @@ export interface LineIndexRow extends LineSummary {
   health: LineHealth;
   /** The fleet as the registry stores it, every field; older servers leave it out. */
   definition?: LineDefinition;
+  /** Where the fleet stands along its line: lower first. */
+  stage?: number | null;
+  /** The brokers that govern the fleet, by name. */
+  governors?: string[];
+}
+
+/** A production line on a site: the fleets with a machine on it. */
+export interface SiteLineSummary {
+  line: string;
+  fleets: number;
+  attention: number;
 }
 
 export interface SiteSummary {
   siteId: string;
   lines: number;
   attention: number;
+  /** The production lines its machines name; older servers leave it out. */
+  machineLines?: SiteLineSummary[];
 }
 
 export interface LineIndex {
@@ -228,6 +243,8 @@ export type LineSort = (typeof LINE_SORTS)[number];
 export interface LineIndexParams {
   q?: string;
   site?: string;
+  /** Fleets with a machine on this production line. */
+  machineLine?: string;
   attention?: boolean;
   sort?: LineSort;
   limit: number;
@@ -322,6 +339,7 @@ export async function fetchLineIndex(params: LineIndexParams): Promise<LineIndex
   const query = new URLSearchParams();
   if (params.q) query.set('q', params.q);
   if (params.site) query.set('site', params.site);
+  if (params.machineLine) query.set('machineLine', params.machineLine);
   if (params.attention) query.set('attention', 'true');
   if (params.sort) query.set('sort', params.sort);
   query.set('limit', String(params.limit));
