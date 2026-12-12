@@ -1,16 +1,22 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Plus } from 'lucide-react';
 import {
   MACHINE_INDEX_QUERY_KEY,
   MACHINE_SORTS,
+  MACHINE_TAGS_QUERY_KEY,
   NO_STATE,
   machinePath,
+  parseTags,
+  tagsText,
   useMachineIndex,
+  useMachineTags,
   type MachineCounts,
   type MachineIndexRow,
   type MachineSort,
 } from '../../api/machine-index';
-import { machineLinePattern, machineLogPattern, useLines } from '../../api/machines';
+import { useBrokers } from '../../api/brokers';
+import { MACHINE_LINE_INDEX_QUERY_KEY, MACHINE_LINES_QUERY_KEY, machineLinePattern, machineLogPattern } from '../../api/machines';
 import { DataTable } from '../../components/common/data/DataTable';
 import { FilterBar, FilterInput, FilterSelect } from '../../components/common/data/FilterBar';
 import { StickyPagination } from '../../components/common/data/StickyPagination';
@@ -18,9 +24,16 @@ import { PageHeader } from '../../components/common/layout/PageHeader';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useEventSubscriptions } from '../../hooks/useEventContext';
 import { useThrottledInvalidation } from '../../hooks/useEventHooks';
+import { useAccess } from '../../hooks/useAccess';
 import { useFilterParams } from '../../hooks/useFilterParams';
+import { useShellPanelOptional } from '../../hooks/useShellPanel';
+import { escalationChangeOf } from '../../lib/escalation-refresh';
 import { escalationPattern } from '../../lib/events/subjects';
-import { machineColumns } from './MachineColumns';
+import { machineIndexAffected } from '../../lib/machine-refresh';
+import type { NatsLTEvent } from '../../lib/nats/types';
+import { DECLARE_PANEL_KEY, DECLARE_PANEL_WIDTH, LineDeclarePanel } from '../lines/LineDeclarePanel';
+import { machineColumns, machineRowClass } from './MachineColumns';
+import { TagChips, TagPicker } from './TagFilter';
 import { MACHINE_SORT_OPTIONS, groupMachines, stateOrder, type MachineGroup } from './machine-display';
 
 const PAGE_SIZE = 100;
@@ -29,16 +42,29 @@ const ATTENTION_ON = 'true';
 
 const COPY = {
   undeclared: 'Machines appear here once a fleet is declared.',
-  none: 'No machines yet. Declare a fleet on the Fleets page.',
+  none: 'No machines yet. Declare a fleet to add them.',
   noMatch: 'No machine matches.',
   loading: 'Loading machines…',
 } as const;
 
-/** The index refreshes when a fleet changes, a gateway logs, or any escalation moves. */
-function useMachineRefresh() {
+/**
+ * Every refresh goes through the shared scheduler (coalesced, floored, never
+ * stacked on a fetch in flight). A fleet's change refetches the index and the
+ * tags; a gateway's log refetches the index; an escalation refetches it only
+ * when it can move the machines shown: a row that names a machine on a site
+ * and fleet the tags allow.
+ */
+function useMachineRefresh(tags: Record<string, string>) {
   const invalidate = useThrottledInvalidation('LIST');
-  const patterns = useMemo(() => [machineLinePattern(), machineLogPattern(), escalationPattern()], []);
-  useEventSubscriptions(patterns, () => invalidate([[MACHINE_INDEX_QUERY_KEY]]));
+  const fleetPatterns = useMemo(() => [machineLinePattern()], []);
+  const logPatterns = useMemo(() => [machineLogPattern()], []);
+  const escalationPatterns = useMemo(() => [escalationPattern()], []);
+  useEventSubscriptions(fleetPatterns, () => invalidate([[MACHINE_INDEX_QUERY_KEY], [MACHINE_TAGS_QUERY_KEY]]));
+  useEventSubscriptions(logPatterns, () => invalidate([[MACHINE_INDEX_QUERY_KEY]]));
+  const onEscalation = useCallback((event: NatsLTEvent) => {
+    if (machineIndexAffected(escalationChangeOf(event), tags)) invalidate([[MACHINE_INDEX_QUERY_KEY]]);
+  }, [invalidate, tags]);
+  useEventSubscriptions(escalationPatterns, onEscalation);
 }
 
 /** Machines by twin state, each count a filter; then the conditions that need someone. */
@@ -70,10 +96,11 @@ function StateStrip({ counts, state, onState }: { counts: MachineCounts; state: 
   );
 }
 
-function GroupHeading({ group }: { group: MachineGroup }) {
+function GroupHeading({ group, governors = [] }: { group: MachineGroup; governors?: string[] }) {
   return (
-    <div className="flex items-baseline gap-3 pt-5 pb-1.5" data-testid="machine-group">
+    <div className="flex items-baseline gap-3" data-testid="machine-group">
       <span className="text-xs font-mono text-text-primary">{group.label}</span>
+      {governors.length > 0 && <span className="text-2xs text-text-tertiary">governed by <span className="font-mono">{governors.join(', ')}</span></span>}
       <span className="text-2xs text-text-quaternary tabular-nums">
         {group.machines.length} machine{group.machines.length === 1 ? '' : 's'}
       </span>
@@ -83,47 +110,75 @@ function GroupHeading({ group }: { group: MachineGroup }) {
 }
 
 /**
- * Every machine in every fleet: its twin state, its condition and its work,
- * grouped by fleet, process or state, searched and paged on the server, live.
+ * Every machine, on every site: one table, grouped into fleet bands by
+ * default, narrowed by any combination of tags (site, fleet, line, process or
+ * any attribute), searched and paged on the server, live. Each row opens its
+ * machine and its fleet.
  */
 export function MachinesPage() {
   const navigate = useNavigate();
+  const { canAdminister } = useAccess();
+  const shell = useShellPanelOptional();
+  const invalidate = useThrottledInvalidation('LIST');
   const { filters, setFilter, pagination } = useFilterParams({
-    filters: { q: '', fleet: '', line: '', process: '', state: '', attention: '', sort: '' },
+    filters: { q: '', tags: '', state: '', attention: '', sort: '' },
     pageSize: PAGE_SIZE,
   });
   const q = useDebouncedValue(filters.q);
   const sort = ((MACHINE_SORTS as readonly string[]).includes(filters.sort) ? filters.sort : DEFAULT_SORT) as MachineSort;
   const attention = filters.attention === ATTENTION_ON;
-  const [site, fleet] = filters.fleet ? filters.fleet.split('/') : [undefined, undefined];
+  const tags = useMemo(() => parseTags(filters.tags), [filters.tags]);
+  const setTags = useCallback((next: Record<string, string>) => setFilter('tags', tagsText(next)), [setFilter]);
+  const addTag = useCallback((key: string, value: string) => setTags({ ...tags, [key]: value }), [setTags, tags]);
+  const removeTag = useCallback((key: string) => setTags(Object.fromEntries(Object.entries(tags).filter(([k]) => k !== key))), [setTags, tags]);
 
   const params = useMemo(
     () => ({
-      q: q || undefined, site, fleet, line: filters.line || undefined, process: filters.process || undefined, state: filters.state || undefined,
+      q: q || undefined, tags, state: filters.state || undefined,
       attention: attention || undefined, sort, limit: pagination.pageSize, offset: pagination.offset,
     }),
-    [q, site, fleet, filters.line, filters.process, filters.state, attention, sort, pagination.pageSize, pagination.offset],
+    [q, tags, filters.state, attention, sort, pagination.pageSize, pagination.offset],
   );
   const { data, isLoading, error } = useMachineIndex(params);
-  const { data: fleets = [] } = useLines();
-  useMachineRefresh();
+  const { data: known = {} } = useMachineTags();
+  // A band's governors come from the brokers' status rows, a small table, not from the fleet index's health counts.
+  const { data: brokers = [] } = useBrokers();
+  useMachineRefresh(tags);
 
-  const fleetOptions = useMemo(
-    () => fleets.map((f) => ({ value: `${f.siteId}/${f.lineId}`, label: `${f.siteId} · ${f.lineId} · ${f.machines.length}` })),
-    [fleets],
+  const governorsOf = useMemo(() => {
+    const byFleet = new Map<string, string[]>();
+    for (const broker of brokers) {
+      if (!broker.governs) continue;
+      const key = `${broker.governs.siteId}/${broker.governs.fleetId}`;
+      byFleet.set(key, [...(byFleet.get(key) ?? []), broker.name]);
+    }
+    return byFleet;
+  }, [brokers]);
+  const groups = useMemo(() => (data ? groupMachines(data.machines, sort) : null), [data, sort]);
+  const columns = useMemo(() => machineColumns(groups ? sort : null, addTag), [groups, sort, addTag]);
+  const bands = useMemo(
+    () => groups?.map((group) => ({
+      key: group.key,
+      label: group.label,
+      header: <GroupHeading group={group} governors={sort === 'fleet' ? governorsOf.get(group.key) : undefined} />,
+      rows: group.machines,
+    })),
+    [groups, sort, governorsOf],
   );
-  const lineOptions = useMemo(
-    () => [...new Set(fleets.flatMap((f) => f.machines.flatMap((m) => (m.line ? [m.line] : []))))].sort().map((l) => ({ value: l, label: l })),
-    [fleets],
-  );
-  const processOptions = useMemo(
-    () => [...new Set(fleets.flatMap((f) => f.machines.map((m) => m.process)))].sort().map((p) => ({ value: p, label: p })),
-    [fleets],
-  );
-  const columns = useMemo(() => machineColumns(), []);
-  const groups = useMemo(() => (!q && data ? groupMachines(data.machines, sort) : null), [q, data, sort]);
+
+  const refresh = useCallback(() => {
+    invalidate([[MACHINE_INDEX_QUERY_KEY], [MACHINE_TAGS_QUERY_KEY], [MACHINE_LINE_INDEX_QUERY_KEY], [MACHINE_LINES_QUERY_KEY]]);
+  }, [invalidate]);
+  const setPanel = shell?.setPanel;
+  const closePanel = shell?.closePanel;
+  const closeDeclare = useCallback(() => closePanel?.(DECLARE_PANEL_KEY), [closePanel]);
+  const openDeclare = useCallback(() => {
+    setPanel?.(<LineDeclarePanel initial={null} onClose={closeDeclare} onDone={refresh} />, { key: DECLARE_PANEL_KEY, width: DECLARE_PANEL_WIDTH });
+  }, [setPanel, closeDeclare, refresh]);
+  useEffect(() => () => closePanel?.(DECLARE_PANEL_KEY), [closePanel]);
+
   const total = data?.total ?? 0;
-  const activeFilters = [filters.q, filters.fleet, filters.line, filters.process, filters.state, filters.attention].filter(Boolean).length;
+  const activeFilters = [filters.q, filters.state, filters.attention].filter(Boolean).length + Object.keys(tags).length;
   const emptyMessage = data && !data.declared ? COPY.undeclared : activeFilters > 0 ? COPY.noMatch : COPY.none;
   const openRow = (row: MachineIndexRow) => navigate(machinePath(row));
   const keyFn = (row: MachineIndexRow) => `${row.siteId}/${row.fleetId}/${row.machineId}`;
@@ -134,14 +189,20 @@ export function MachinesPage() {
       {data && data.counts.total > 0 && <StateStrip counts={data.counts} state={filters.state} onState={(v) => setFilter('state', v)} />}
       <FilterBar
         activeFilterCount={activeFilters}
-        actions={<span className="text-2xs text-text-quaternary tabular-nums whitespace-nowrap">{total} machine{total === 1 ? '' : 's'}</span>}
+        actions={
+          <>
+            <span className="text-2xs text-text-quaternary tabular-nums whitespace-nowrap">{total} machine{total === 1 ? '' : 's'}</span>
+            {canAdminister && (
+              <button type="button" onClick={openDeclare} className="inline-flex items-center gap-1 text-2xs icon-link whitespace-nowrap">
+                <Plus className="w-3 h-3" />
+                Declare fleet
+              </button>
+            )}
+          </>
+        }
       >
-        <FilterInput label="Search" value={filters.q} onChange={(v) => setFilter('q', v)} placeholder="machine, address, attribute" />
-        <FilterSelect label="Fleet" value={filters.fleet} onChange={(v) => setFilter('fleet', v)} options={fleetOptions} placeholder="every fleet" />
-        {lineOptions.length > 0 && (
-          <FilterSelect label="Line" value={filters.line} onChange={(v) => setFilter('line', v)} options={lineOptions} placeholder="every line" />
-        )}
-        <FilterSelect label="Process" value={filters.process} onChange={(v) => setFilter('process', v)} options={processOptions} placeholder="every process" />
+        <FilterInput label="Search" value={filters.q} onChange={(v) => setFilter('q', v)} placeholder="machine, address, any tag" />
+        <TagPicker known={known} onAdd={addTag} />
         <FilterSelect label="Group" value={sort} onChange={(v) => setFilter('sort', v)} options={MACHINE_SORT_OPTIONS} required />
         <button
           type="button"
@@ -154,19 +215,22 @@ export function MachinesPage() {
           Needs attention
         </button>
       </FilterBar>
+      <TagChips tags={tags} onRemove={removeTag} onClear={() => setTags({})} />
 
       {error && <p className="text-2xs text-status-error mb-4">{(error as Error).message}</p>}
       {isLoading ? (
         <p className="text-2xs text-text-tertiary italic">{COPY.loading}</p>
-      ) : groups && groups.length > 0 ? (
-        groups.map((group) => (
-          <section key={group.key} aria-label={group.label}>
-            <GroupHeading group={group} />
-            <DataTable columns={columns} data={group.machines} keyFn={keyFn} onRowClick={openRow} layout="fixed" inline />
-          </section>
-        ))
       ) : (
-        <DataTable columns={columns} data={data?.machines ?? []} keyFn={keyFn} onRowClick={openRow} layout="fixed" emptyMessage={emptyMessage} />
+        <DataTable
+          columns={columns}
+          data={data?.machines ?? []}
+          groups={bands && bands.length > 0 ? bands : undefined}
+          keyFn={keyFn}
+          onRowClick={openRow}
+          rowClassName={machineRowClass}
+          layout="fixed"
+          emptyMessage={emptyMessage}
+        />
       )}
 
       <StickyPagination

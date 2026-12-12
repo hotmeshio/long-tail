@@ -11,10 +11,25 @@ import { machineRole, type MachineDef } from '../../lib/machines/line';
 import type { MachineCounts, MachineIndex, MachineIndexRow } from '../../types/machines-view';
 import { ROW_TYPE } from './contracts';
 
-export const MACHINE_SORT = { FLEET: 'fleet', PROCESS: 'process', STATE: 'state', ATTENTION: 'attention' } as const;
+export const MACHINE_SORT = { FLEET: 'fleet', SITE: 'site', LINE: 'line', PROCESS: 'process', STATE: 'state', ATTENTION: 'attention' } as const;
 export type MachineSort = typeof MACHINE_SORT[keyof typeof MACHINE_SORT];
 
+/** The tags every machine carries from where it is defined; any other tag is one of its attributes. */
+export const MACHINE_TAG = { SITE: 'site', FLEET: 'fleet', LINE: 'line', PROCESS: 'process' } as const;
+/** A tag name a filter may use: letters, digits and underscores. */
+export const TAG_KEY = /^[a-zA-Z0-9_]+$/;
+
+/** A tag name a filter refused. */
+export class BadMachineTag extends Error {
+  constructor(readonly key: string) {
+    super(`tag "${key}" is not a tag name: letters, digits and underscores`);
+    this.name = 'BadMachineTag';
+  }
+}
+
 export interface MachineIndexQuery {
+  /** Machines carrying every one of these tags: site, fleet, line, process, or any attribute. */
+  tags?: Record<string, string>;
   site?: string;
   fleet?: string;
   /** The production line the machine names. */
@@ -39,7 +54,7 @@ const PEOPLE = [ROW_TYPE.HANDOFF_ERROR, ROW_TYPE.CONTRACT_VIOLATION, ROW_TYPE.MA
 
 const MACHINES_CTE = `
   machines AS (
-    SELECT l.site_id, l.line_id, m.value AS def, m.ordinality AS ord
+    SELECT l.site_id, l.line_id, (l.definition->>'stage')::int AS stage, m.value AS def, m.ordinality AS ord
     FROM lt_machine_lines l, jsonb_array_elements(l.definition->'machines') WITH ORDINALITY m
     WHERE l.enabled
   ),
@@ -67,7 +82,7 @@ const MACHINES_CTE = `
     FROM pending GROUP BY 1, 2, 3
   ),
   rows AS (
-    SELECT m.site_id, m.line_id, m.def, m.ord, h.state, h.job,
+    SELECT m.site_id, m.line_id, m.stage, m.def, m.ord, h.state, h.job,
       COALESCE(h.offline, 0) AS offline, COALESCE(h.quiet, 0) AS quiet, COALESCE(h.alarms, 0) AS alarms,
       COALESCE(h.people, 0) AS people, COALESCE(h.waiting, 0) AS waiting, COALESCE(h.working, 0) AS working,
       COALESCE(h.commands, 0) AS commands, COALESCE(h.watches, 0) AS watches, COALESCE(h.holds, 0) AS holds, h.held_for,
@@ -77,10 +92,13 @@ const MACHINES_CTE = `
     LEFT JOIN health h ON h.site_id = m.site_id AND h.line_id = m.line_id AND h.machine_id = m.def->>'machineId'
   )`;
 
+// Within each group, machines that need attention come first.
 const ORDER: Record<MachineSort, string> = {
-  fleet: 'site_id, line_id, ord',
-  process: "def->>'process', site_id, line_id, ord",
-  state: 'state NULLS LAST, site_id, line_id, ord',
+  fleet: 'site_id, stage NULLS LAST, line_id, attention DESC, ord',
+  site: 'site_id, attention DESC, line_id, ord',
+  line: "def->>'line' NULLS LAST, attention DESC, site_id, line_id, ord",
+  process: "def->>'process', attention DESC, site_id, line_id, ord",
+  state: 'state NULLS LAST, attention DESC, site_id, line_id, ord',
   attention: 'attention DESC, (offline + alarms + people + holds) DESC, site_id, line_id, ord',
 };
 
@@ -88,16 +106,34 @@ function likePattern(q: string): string {
   return `%${q.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
+/** Where each tag lives on a machine's row: its fleet's site and id, its line and process, else its attributes. */
+const TAG_COLUMN: Record<string, string> = {
+  [MACHINE_TAG.SITE]: 'site_id',
+  [MACHINE_TAG.FLEET]: 'line_id',
+  [MACHINE_TAG.LINE]: "def->>'line'",
+  [MACHINE_TAG.PROCESS]: "def->>'process'",
+};
+
+/** Every tag a query asks for, the named params folded in. */
+function tagsOf(query: MachineIndexQuery): Record<string, string> {
+  const named = { [MACHINE_TAG.SITE]: query.site, [MACHINE_TAG.FLEET]: query.fleet, [MACHINE_TAG.LINE]: query.line, [MACHINE_TAG.PROCESS]: query.process };
+  const tags: Record<string, string> = { ...query.tags };
+  for (const [key, value] of Object.entries(named)) if (value) tags[key] = value;
+  return tags;
+}
+
 /** The WHERE clauses over `rows`; the counts leave out the state filter so every state keeps its count. */
 function filtersOf(query: MachineIndexQuery, params: unknown[], withState: boolean): string[] {
   const clauses: string[] = [];
   const add = (clause: (i: number) => string, value: unknown) => clauses.push(clause(params.push(value)));
-  if (query.site) add((i) => `site_id = $${i}`, query.site);
-  if (query.fleet) add((i) => `line_id = $${i}`, query.fleet);
-  if (query.line) add((i) => `def->>'line' = $${i}`, query.line);
-  if (query.process) add((i) => `def->>'process' = $${i}`, query.process);
+  for (const [key, value] of Object.entries(tagsOf(query))) {
+    if (!TAG_KEY.test(key)) throw new BadMachineTag(key);
+    const column = TAG_COLUMN[key];
+    if (column) add((i) => `${column} = $${i}`, String(value));
+    else add((i) => `def->'attributes'->>$${params.push(key)} = $${i}`, String(value));
+  }
   if (query.attention !== undefined) add((i) => `attention = $${i}`, query.attention);
-  if (query.q) add((i) => `(lower(def::text) LIKE $${i} OR lower(line_id) LIKE $${i})`, likePattern(query.q));
+  if (query.q) add((i) => `(lower(def::text) LIKE $${i} OR lower(line_id) LIKE $${i} OR lower(site_id) LIKE $${i})`, likePattern(query.q));
   if (withState && query.state === NO_STATE) clauses.push('state IS NULL');
   else if (withState && query.state) add((i) => `state = $${i}`, query.state);
   return clauses;
@@ -105,12 +141,39 @@ function filtersOf(query: MachineIndexQuery, params: unknown[], withState: boole
 
 const where = (clauses: string[]) => (clauses.length ? `WHERE ${clauses.join(' AND ')}` : '');
 
+/** A machine's tags: its site, line and process, and every attribute, as text. */
+export function machineTags(siteId: string, def: MachineDef): Record<string, string> {
+  const tags: Record<string, string> = { [MACHINE_TAG.SITE]: siteId };
+  if (def.line) tags[MACHINE_TAG.LINE] = def.line;
+  if (def.process) tags[MACHINE_TAG.PROCESS] = def.process;
+  for (const [key, value] of Object.entries(def.attributes ?? {})) tags[key] = String(value);
+  return tags;
+}
+
+const ENABLED_MACHINES = `
+  SELECT l.site_id, l.line_id, m AS def
+  FROM lt_machine_lines l, jsonb_array_elements(l.definition->'machines') AS m
+  WHERE l.enabled`;
+
+/** Every tag the enabled fleets' machines carry, each with its values, sorted: what a filter can ask for. */
+export async function listMachineTags(): Promise<Record<string, string[]>> {
+  const { rows } = await getPool().query(ENABLED_MACHINES);
+  const values = new Map<string, Set<string>>();
+  const note = (key: string, value: string) => values.set(key, (values.get(key) ?? new Set()).add(value));
+  for (const r of rows) {
+    note(MACHINE_TAG.FLEET, r.line_id);
+    for (const [key, value] of Object.entries(machineTags(r.site_id, r.def as MachineDef))) note(key, value);
+  }
+  return Object.fromEntries([...values.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, set]) => [key, [...set].sort()]));
+}
+
 function toRow(r: any): MachineIndexRow {
   const def = r.def as MachineDef;
   return {
     siteId: r.site_id, fleetId: r.line_id, machineId: def.machineId, process: def.process, role: machineRole(def),
     address: def.address ?? null, description: def.description ?? '', enabled: r.enabled, attributes: def.attributes ?? {},
     line: def.line ?? null,
+    tags: machineTags(r.site_id, def),
     state: r.state ?? null, job: r.job ?? null, definition: r.def,
     health: {
       offline: r.offline > 0, quiet: r.quiet > 0, alarms: r.alarms, people: r.people, waiting: r.waiting, working: r.working,

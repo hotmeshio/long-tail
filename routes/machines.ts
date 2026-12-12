@@ -9,7 +9,7 @@ import { LineVersionConflict, getLineWithHealth, listLines, listSites, type Line
 import { declareLine, retireLine } from '../services/machines/registry-sync';
 import { FleetOwnedByCode, MachineHoldsWork, NoSuchFleet, putMachine, removeMachine } from '../services/machines/fleet-machines';
 import { machineHistory } from '../services/machines/history';
-import { MACHINE_SORT, listMachines, type MachineSort } from '../services/machines/machine-index';
+import { BadMachineTag, MACHINE_SORT, listMachineTags, listMachines, type MachineSort } from '../services/machines/machine-index';
 import { emptyLineHealth, governorsByFleet, lineSummaryOf, toLineIndexRow, wirePayloadOf } from '../services/machines/line-index';
 import { isTopicLevel } from '../lib/machines/protocol/topics';
 import { fleetLine } from '../lib/machines/line-roles';
@@ -41,6 +41,19 @@ function lineOf(req: { params: Record<string, string | string[]> }) {
 const SORTS = new Set(['attention', 'site', 'updated']);
 /** The longest search a person types; anything past it is cut, never an error. */
 const QUERY_MAX_CHARS = 200;
+
+/** `tags` as a JSON object of tag names to text values; undefined when absent, null when malformed. */
+function queryTags(v: unknown): Record<string, string> | undefined | null {
+  if (v === undefined || v === '') return undefined;
+  try {
+    const parsed = JSON.parse(String(v));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (!Object.values(parsed).every((value) => ['string', 'number', 'boolean'].includes(typeof value))) return null;
+    return Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key, String(value)]));
+  } catch {
+    return null;
+  }
+}
 
 function queryString(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim() ? v.trim().slice(0, QUERY_MAX_CHARS) : undefined;
@@ -75,11 +88,12 @@ router.get('/lines', requireRoleManager, async (req, res) => {
     return;
   }
   const query: LineListQuery = {
-    q: queryString(req.query.q), site: queryString(req.query.site), attention: queryBoolean(req.query.attention),
+    q: queryString(req.query.q), site: queryString(req.query.site), line: queryString(req.query.fleet), attention: queryBoolean(req.query.attention),
     machineLine: queryString(req.query.machineLine),
     sort: sort as LineListQuery['sort'], limit: queryInt(req.query.limit), offset: queryInt(req.query.offset),
   };
-  const [page, sites, governors] = await Promise.all([listLines(query), listSites(), governorsByFleet()]);
+  // One fleet asked for by id needs no site summaries: each costs a pass over the pending rows.
+  const [page, sites, governors] = await Promise.all([listLines(query), query.line ? Promise.resolve([]) : listSites(), governorsByFleet()]);
   const body: LineIndex = {
     lines: page.lines.map((record) => toLineIndexRow(surface, record, governors.get(`${record.siteId}/${record.lineId}`))),
     total: page.total, sites, limit: page.limit, offset: page.offset,
@@ -99,11 +113,31 @@ router.get('/machines', requireRoleManager, async (req, res) => {
     res.status(400).json({ error: `sort must be one of ${[...MACHINE_SORTS].join(', ')}` });
     return;
   }
-  res.status(200).json(await listMachines({
-    site: queryString(req.query.site), fleet: queryString(req.query.fleet), line: queryString(req.query.line), process: queryString(req.query.process),
-    state: queryString(req.query.state), attention: queryBoolean(req.query.attention), q: queryString(req.query.q),
-    sort: sort as MachineSort | undefined, limit: queryInt(req.query.limit), offset: queryInt(req.query.offset),
-  }));
+  const tags = queryTags(req.query.tags);
+  if (tags === null) {
+    res.status(400).json({ error: 'tags must be a JSON object of tag names to text values' });
+    return;
+  }
+  try {
+    res.status(200).json(await listMachines({
+      tags,
+      site: queryString(req.query.site), fleet: queryString(req.query.fleet), line: queryString(req.query.line), process: queryString(req.query.process),
+      state: queryString(req.query.state), attention: queryBoolean(req.query.attention), q: queryString(req.query.q),
+      sort: sort as MachineSort | undefined, limit: queryInt(req.query.limit), offset: queryInt(req.query.offset),
+    }));
+  } catch (err) {
+    if (!(err instanceof BadMachineTag)) throw err;
+    res.status(400).json({ error: err.message });
+  }
+});
+
+/** Every tag the machines carry, each with its values: what the Machines page's tag filter suggests. */
+router.get('/machines/tags', requireRoleManager, async (_req, res) => {
+  if (!getMachineSurface()) {
+    res.status(404).json({ error: NO_LINES });
+    return;
+  }
+  res.status(200).json({ tags: await listMachineTags() });
 });
 
 router.put('/lines/:siteId/:lineId', requireAdmin, async (req, res) => {

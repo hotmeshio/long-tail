@@ -37,6 +37,8 @@ export interface MachineIndexRow {
   attributes: MachineAttributes;
   /** The production line the machine serves, when it names one; older servers leave it out. */
   line?: string | null;
+  /** Its tags: site, line, process and every attribute, as text; older servers leave it out. */
+  tags?: Record<string, string>;
   health: MachineHealth;
   /** The state its twin is watching in, when a twin watches it. */
   state: string | null;
@@ -66,7 +68,7 @@ export interface MachineIndex {
   declared: boolean;
 }
 
-export const MACHINE_SORTS = ['fleet', 'process', 'state', 'attention'] as const;
+export const MACHINE_SORTS = ['fleet', 'site', 'line', 'process', 'state', 'attention'] as const;
 export type MachineSort = (typeof MACHINE_SORTS)[number];
 
 /** The state filter for machines no twin watches. */
@@ -74,6 +76,8 @@ export const NO_STATE = 'none';
 
 export interface MachineIndexParams {
   q?: string;
+  /** Machines carrying every one of these tags: site, fleet, line, process, or any attribute. */
+  tags?: Record<string, string>;
   site?: string;
   fleet?: string;
   /** Machines on this production line. */
@@ -110,6 +114,7 @@ export async function fetchMachineIndex(params: MachineIndexParams): Promise<Mac
     const value = params[key];
     if (value) query.set(key, value);
   }
+  if (params.tags && Object.keys(params.tags).length) query.set('tags', JSON.stringify(params.tags));
   if (params.attention) query.set('attention', 'true');
   query.set('limit', String(params.limit));
   query.set('offset', String(params.offset));
@@ -121,6 +126,41 @@ export async function fetchMachineIndex(params: MachineIndexParams): Promise<Mac
     throw err;
   }
 }
+
+export const MACHINE_TAGS_QUERY_KEY = 'machineTags';
+
+/** Every tag the machines carry, each with its values: what the tag filter suggests. */
+export function useMachineTags() {
+  return useQuery<Record<string, string[]>>({
+    queryKey: [MACHINE_TAGS_QUERY_KEY],
+    queryFn: async () => {
+      try {
+        return (await apiFetch<{ tags: Record<string, string[]> }>(`${MACHINES_PATH}/tags`)).tags;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) return {};
+        throw err;
+      }
+    },
+    staleTime: 30_000,
+  });
+}
+
+/** Tags in the URL: one JSON object, so any combination round-trips. */
+export function parseTags(raw: string): Record<string, string> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+export const tagsText = (tags: Record<string, string>): string => (Object.keys(tags).length ? JSON.stringify(tags) : '');
+
+/** The Machines page filtered to one tag, as a link. */
+export const machinesWithTag = (key: string, value: string): string => `/machines?tags=${encodeURIComponent(tagsText({ [key]: value }))}`;
 
 export function useMachineIndex(params: MachineIndexParams) {
   return useQuery<MachineIndex>({

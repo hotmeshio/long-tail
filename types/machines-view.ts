@@ -255,6 +255,8 @@ export interface MachineIndexRow {
   attributes: Record<string, string | number | boolean>;
   /** The production line the machine serves, when it names one. */
   line: string | null;
+  /** Its tags: site, line, process and every attribute, as text. A filter may ask for any of them. */
+  tags: Record<string, string>;
   health: MachineHealth;
   /** The state its twin last parked a watch for (the watch's subtype), when a twin watches it. */
   state: string | null;
