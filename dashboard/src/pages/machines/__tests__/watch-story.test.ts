@@ -23,7 +23,7 @@ describe('watch story', () => {
     expect(ending?.mode).toBe('all');
     expect(ending?.clauses.map((c) => c.text)).toEqual([
       'a job finishes',
-      'its latest job event is started, even before the watch opened',
+      'its last job event is started, including one heard before this state',
       'bay is A or B',
     ]);
     expect(endingOf(undefined)).toBeNull();
@@ -34,7 +34,7 @@ describe('watch story', () => {
     const ending = endingOf({ any: [{ aggregate: 'stops', gte: 1 }, { on: 'progress', when: { stage: ['cooling', 'done'] } }, { is: { ready: true } }] });
     expect(ending?.clauses).toEqual([
       { code: 'aggregate:stops>=1', text: 'stops reaches 1' },
-      { code: 'on:progress when stage=cooling|done', text: 'progress is reported with stage is cooling or done' },
+      { code: 'on:progress when stage=cooling|done', text: 'progress is reported with stage cooling or done' },
       { code: 'is:ready=true', text: 'it is ready for a job' },
     ]);
   });
@@ -79,5 +79,13 @@ describe('watch story', () => {
     expect(clauseKind('on:custom')).toBe('event');
     expect(clauseKind('any')).toBe('group');
     expect(eventKind('alarm')).toBe('alarm');
+  });
+
+  it('reads an alarm filtered on its state as one phrase, and gives an unknown event its article', () => {
+    expect(endingOf({ any: [{ on: 'alarm', when: { state: 'raised' } }, { on: 'alarm', when: { state: ['raised', 'cleared'] } }] })?.clauses.map((c) => c.text))
+      .toEqual(['an alarm is raised', 'an alarm is raised or an alarm clears']);
+    expect(endingOf({ on: 'alarm', when: { code: 'E1' } })?.clauses[0].text).toBe('an alarm event with code E1');
+    expect(endingOf({ on: 'unload' })?.clauses[0].text).toBe('an unload event');
+    expect(endingOf({ on: 'jam' })?.clauses[0].text).toBe('a jam event');
   });
 });
