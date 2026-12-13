@@ -10,6 +10,7 @@ import type { NatsEventHandler } from '../../../lib/nats/types';
 const mocks = vi.hoisted(() => ({
   line: { data: undefined as LineView | undefined, isLoading: false, error: null },
   fleetIndex: { data: undefined as unknown },
+  invocable: { data: undefined as { workflow_type: string }[] | undefined },
   settings: { data: undefined as Record<string, unknown> | undefined },
   access: { isBuilder: false, isOps: true, canBulk: false },
   setPanel: vi.fn(),
@@ -21,9 +22,9 @@ vi.mock('../../../api/machines', async (io) => ({
   useLine: () => mocks.line,
   useLineIndex: () => mocks.fleetIndex,
 }));
-vi.mock('../../../api/machine-index', async (io) => ({
-  ...(await io<typeof import('../../../api/machine-index')>()),
-  useMachineIndex: () => ({ data: undefined }),
+vi.mock('../../../api/workflows', async (io) => ({
+  ...(await io<typeof import('../../../api/workflows')>()),
+  useInvocableWorkflows: () => mocks.invocable,
 }));
 vi.mock('../../../api/settings', () => ({ useSettings: () => mocks.settings }));
 vi.mock('../../../hooks/useAccess', () => ({ useAccess: () => mocks.access }));
@@ -85,6 +86,7 @@ function setLine(count: number) {
 beforeEach(() => {
   localStorage.clear();
   mocks.fleetIndex.data = undefined;
+  mocks.invocable.data = undefined;
   handlers = {};
   mocks.setPanel.mockReset();
   setLine(3);
@@ -111,6 +113,35 @@ describe('LinePage', () => {
     expect(screen.queryByLabelText('Machines region')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /m-2/ })).not.toBeInTheDocument();
     expect(mocks.setPanel).not.toHaveBeenCalled();
+  });
+
+  it('links to the fleet\'s provisioning workflow on Invoke, with the site and fleet filled in, and offers no other way to add a machine', () => {
+    const row = (provision: string | null) => ({ lines: [{
+      siteId: SITE, lineId: LINE, stage: null, governors: [], provision, source: 'code', version: 1, machines: [], definition: { siteId: SITE, fleetId: LINE, machines: [] },
+      health: { machines: 3, offline: 0, quiet: 0, alarms: 0, people: 0, handoff: 0, command: 0, attention: false },
+    }] });
+    mocks.fleetIndex.data = row('provisionMachine');
+    mocks.invocable.data = [{ workflow_type: 'provisionMachine' }];
+    const { unmount } = render(<LinePage />, { wrapper });
+    const link = screen.getByTestId('provision-machine');
+    expect(link).toHaveTextContent('Provision a machine');
+    const url = new URL(link.getAttribute('href')!, 'http://x');
+    expect(url.pathname).toBe('/workflows/durable/invoke');
+    expect(url.searchParams.get('type')).toBe('provisionMachine');
+    expect(JSON.parse(url.searchParams.get('input')!)).toEqual({ siteId: SITE, fleetId: LINE });
+    expect(screen.queryByText(/Add a machine/)).not.toBeInTheDocument();
+    unmount();
+
+    mocks.invocable.data = [];
+    const second = render(<LinePage />, { wrapper });
+    expect(screen.queryByTestId('provision-machine')).not.toBeInTheDocument();
+    second.unmount();
+
+    mocks.fleetIndex.data = row(null);
+    mocks.invocable.data = [{ workflow_type: 'provisionMachine' }];
+    render(<LinePage />, { wrapper });
+    expect(screen.queryByTestId('provision-machine')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Add a machine/)).not.toBeInTheDocument();
   });
 
   it('adds the line to the event stream once', () => {

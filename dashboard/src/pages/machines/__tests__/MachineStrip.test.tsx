@@ -26,7 +26,7 @@ describe('MachineStrip', () => {
   it('steps down to short labels and a compact service value for narrow containers', () => {
     render(<MachineStrip machine={machine('p1')} open={[]} />);
     expect(within(strip()).getByText('Cmds')).toBeInTheDocument();
-    expect(within(strip()).getByText('Cond')).toBeInTheDocument();
+    expect(within(strip()).getAllByText('Health')).toHaveLength(2);
     expect(within(strip()).getByText('Svc')).toBeInTheDocument();
     expect(within(strip()).getByText('in service')).toBeInTheDocument();
     expect(within(strip()).getByText('in')).toBeInTheDocument();
@@ -36,13 +36,13 @@ describe('MachineStrip', () => {
     const held = machine('p1', { health: { ...machine('p1').health, holds: 1, people: 1, heldFor: 'plate PL-7 waits for the gantry', attention: true } });
     render(<MachineStrip machine={held} open={[]} />);
     const condition = tiles()[3];
-    expect(condition.getAttribute('title')).toBe('Condition: Held: plate PL-7 waits for the gantry. 1 escalation for a person.');
+    expect(condition.getAttribute('title')).toBe('Health: Held: plate PL-7 waits for the gantry. 1 escalation open.');
     expect(condition.className).toContain('border-status-warning');
   });
 
   it('names what the twin waits on when no watch is open', () => {
     const parked = { id: 's1', type: 'machine-service', role: 'printer-service', status: 'pending', created_at: '2026-12-04T15:42:00.000Z', metadata: { machineState: 'unplated' } };
     render(<MachineStrip machine={machine('p1', { state: 'unplated' })} open={[parked as never]} />);
-    expect(tiles()[0].getAttribute('title')).toMatch(/^State: unplated, waiting on printer-service\./);
+    expect(tiles()[0].getAttribute('title')).toMatch(/^State: unplated, blocked on printer-service\./);
   });
 });

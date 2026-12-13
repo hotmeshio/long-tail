@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { Cpu, Settings2, TriangleAlert } from 'lucide-react';
 import { fleetPath, machinePath, type MachineIndexRow, type MachineSort } from '../../api/machine-index';
@@ -9,8 +10,8 @@ export const machineRowClass = (row: MachineIndexRow): string => (row.enabled &&
 
 /** The column each grouping already names in its band, and so leaves out of the rows. */
 const NAMED_BY_GROUP: Partial<Record<MachineSort, string>> = { fleet: 'fleet', state: 'state' };
-/** The tag each grouping already names in its band, and so leaves out of a row's tags. */
-const TAG_BY_GROUP: Partial<Record<MachineSort, string>> = { site: 'site', line: 'line', process: 'process' };
+/** The tags each grouping already names in its band, and so leaves out of a row's tags. */
+const TAGS_BY_GROUP: Partial<Record<MachineSort, string[]>> = { fleet: ['site', 'line'], site: ['site'], line: ['line'], process: ['process'] };
 
 /** A machine's tags as a row shows them: its own tags, else the fields older servers send. */
 export function rowTags(row: MachineIndexRow): Record<string, string> {
@@ -19,35 +20,88 @@ export function rowTags(row: MachineIndexRow): Record<string, string> {
   return { site: row.siteId, ...(row.line ? { line: row.line } : {}), process: row.process, ...attributes };
 }
 
-/** The index columns; a grouped page leaves out what its bands already name. Clicking a tag adds it as a filter. */
-export function machineColumns(groupedBy?: MachineSort | null, onTag?: (key: string, value: string) => void): Column<MachineIndexRow>[] {
-  const named = groupedBy ? NAMED_BY_GROUP[groupedBy] : undefined;
-  const hiddenTag = groupedBy ? TAG_BY_GROUP[groupedBy] : undefined;
-  return allColumns(hiddenTag, onTag).filter((col) => col.key !== named);
+/** How many tags a row shows before it offers the rest. */
+export const INLINE_TAGS = 3;
+
+/** What the columns call back to: a tag clicked becomes a filter; a row's tags open beneath it. */
+export interface MachineColumnHandlers {
+  onTag?: (key: string, value: string) => void;
+  isOpen?: (row: MachineIndexRow) => boolean;
+  onToggle?: (row: MachineIndexRow) => void;
 }
 
-function TagList({ tags, onTag }: { tags: Record<string, string>; onTag?: (key: string, value: string) => void }) {
+/** The tags a row shows, less the one its band already names. */
+export function shownTags(row: MachineIndexRow, groupedBy?: MachineSort | null): [string, string][] {
+  const hidden = (groupedBy && TAGS_BY_GROUP[groupedBy]) || [];
+  return Object.entries(rowTags(row)).filter(([key]) => !hidden.includes(key));
+}
+
+/** The index columns; a grouped page leaves out what its bands already name. */
+export function machineColumns(groupedBy?: MachineSort | null, handlers: MachineColumnHandlers = {}): Column<MachineIndexRow>[] {
+  const named = groupedBy ? NAMED_BY_GROUP[groupedBy] : undefined;
+  return allColumns(groupedBy, handlers).filter((col) => col.key !== named);
+}
+
+function TagButton({ name, value, onTag, bare }: { name: string; value: string; onTag?: (key: string, value: string) => void; bare?: boolean }) {
   return (
-    <span className="flex flex-wrap gap-x-3 gap-y-0.5 min-w-0">
-      {Object.entries(tags).map(([key, value]) => (
-        <button
-          key={key}
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onTag?.(key, value);
-          }}
-          className="text-2xs font-mono text-text-secondary hover:text-accent truncate max-w-full"
-          title={`Filter by ${key} = ${value}`}
-        >
-          <span className="text-text-quaternary">{key}</span> {value}
-        </button>
-      ))}
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onTag?.(name, value);
+      }}
+      className="text-2xs font-mono text-text-secondary hover:text-accent truncate max-w-full text-left whitespace-nowrap"
+      title={`Filter by ${name} = ${value}`}
+    >
+      {bare ? value : <><span className="text-text-quaternary">{name}</span> {value}</>}
+    </button>
+  );
+}
+
+/** The first few tags on one line, then a count that opens the cell into every tag as a two-column list. */
+function TagLine({ row, tags, handlers }: { row: MachineIndexRow; tags: [string, string][]; handlers: MachineColumnHandlers }) {
+  // One tag past the limit shows itself rather than a link to it.
+  const inline = tags.length === INLINE_TAGS + 1 ? tags.length : INLINE_TAGS;
+  const rest = tags.length - inline;
+  const open = rest > 0 && (handlers.isOpen?.(row) ?? false);
+  const toggle = rest > 0 && handlers.onToggle && (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        handlers.onToggle?.(row);
+      }}
+      aria-expanded={open}
+      aria-label={open ? `Hide ${row.machineId}'s tags` : `Show all ${tags.length} of ${row.machineId}'s tags`}
+      className="text-2xs icon-link tabular-nums whitespace-nowrap"
+    >
+      {open ? 'less' : `+${rest} more`}
+    </button>
+  );
+  if (open) {
+    return (
+      <span className="block min-w-0">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5" data-testid="machine-tags">
+          {tags.map(([key, value]) => (
+            <Fragment key={key}>
+              <dt className="text-2xs font-mono text-text-quaternary">{key}</dt>
+              <dd className="min-w-0"><TagButton name={key} value={value} onTag={handlers.onTag} bare /></dd>
+            </Fragment>
+          ))}
+        </dl>
+        {toggle}
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-w-0">
+      {tags.slice(0, inline).map(([key, value]) => <TagButton key={key} name={key} value={value} onTag={handlers.onTag} />)}
+      {toggle}
     </span>
   );
 }
 
-function allColumns(hiddenTag: string | undefined, onTag?: (key: string, value: string) => void): Column<MachineIndexRow>[] {
+function allColumns(groupedBy: MachineSort | null | undefined, handlers: MachineColumnHandlers): Column<MachineIndexRow>[] {
   return [
     {
       key: 'machine',
@@ -75,29 +129,23 @@ function allColumns(hiddenTag: string | undefined, onTag?: (key: string, value: 
     {
       key: 'state',
       label: 'State',
-      className: 'w-28',
+      className: 'w-36',
       priority: 1,
-      render: (row) => (
-        <span className="text-2xs font-mono text-text-primary">{row.state ?? ''}</span>
-      ),
-    },
-    {
-      key: 'condition',
-      label: 'Condition',
-      priority: 2,
       render: (row) => {
         const condition = conditionOf(row);
-        return <span className="text-2xs text-status-warning truncate block" title={condition}>{condition}</span>;
+        return (
+          <span className="block min-w-0">
+            <span className="block text-2xs font-mono text-text-primary">{row.state ?? ''}</span>
+            {condition && <span className="block text-2xs text-status-warning truncate" title={condition}>{condition}</span>}
+          </span>
+        );
       },
     },
     {
       key: 'tags',
       label: 'Tags',
       priority: 2,
-      render: (row) => {
-        const tags = Object.fromEntries(Object.entries(rowTags(row)).filter(([key]) => key !== hiddenTag));
-        return <TagList tags={tags} onTag={onTag} />;
-      },
+      render: (row) => <TagLine row={row} tags={shownTags(row, groupedBy)} handlers={handlers} />,
     },
     {
       key: 'fleet',

@@ -10,6 +10,7 @@ import { registerMachineSurface } from '../modules/machines';
 import { withMachineRoles } from '../services/machines/roles';
 import { syncDeclaredLines, watchLineRegistry } from '../services/machines/registry-sync';
 import { resolveFleets } from '../lib/machines/fleet';
+import { registerFleetProvisions } from '../services/machines/fleet-provision';
 import { stopBrokers } from '../services/broker';
 import { startDeclaredBrokers } from './brokers';
 import { maintenanceRegistry } from '../services/maintenance';
@@ -106,6 +107,7 @@ export async function start(startConfig: LTStartConfig): Promise<LTInstance> {
     if (callbacks) unwatchLines = watchLineRegistry(machines, callbacks);
   }
   registerMachineSurface(machines);
+  registerFleetProvisions(machinesConfig?.provisions ?? {});
 
   // 5c. Brokers, after roles are seeded; one container across the deployment runs them.
   await startDeclaredBrokers(startConfig, machinesConfig?.governors);

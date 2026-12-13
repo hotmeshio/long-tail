@@ -19,7 +19,7 @@ import { useInvokeSubmit } from './use-invoke-submit';
  * x-lt-* form, with pinned input_lookups resolved into its lookup domain;
  * otherwise the envelope template form.
  */
-export function StartNowPanel({ selected }: { selected: InvocableWorkflow }) {
+export function StartNowPanel({ selected, prefill }: { selected: InvocableWorkflow; prefill?: Record<string, unknown> }) {
   const { isSuperAdmin, hasRoleType } = useAuth();
   const isAdmin = isSuperAdmin || hasRoleType('admin');
   const [overrideBot, setOverrideBot] = useState('');
@@ -92,7 +92,7 @@ export function StartNowPanel({ selected }: { selected: InvocableWorkflow }) {
       )}
 
       {selected.input_schema ? (
-        <RichInvokeForm selected={selected} schema={selected.input_schema} metadata={metadata} lookup={lookup} submission={submission} lead={lead} />
+        <RichInvokeForm selected={selected} schema={selected.input_schema} metadata={metadata} lookup={lookup} submission={submission} lead={lead} prefill={prefill} />
       ) : (
         <LegacyInvokeForm selected={selected} metadata={metadata} submission={submission} lead={lead} />
       )}

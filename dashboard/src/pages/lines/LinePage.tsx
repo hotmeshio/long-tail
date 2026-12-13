@@ -10,9 +10,9 @@ import {
   useLineIndex,
   type WireEvent,
 } from '../../api/machines';
-import { MACHINE_INDEX_QUERY_KEY, machinesWithTag, useMachineIndex } from '../../api/machine-index';
+import { MACHINE_INDEX_QUERY_KEY, machinesWithTag } from '../../api/machine-index';
+import { useInvocableWorkflows } from '../../api/workflows';
 import { PageHeader } from '../../components/common/layout/PageHeader';
-import { MachineEditPanel, MACHINE_EDIT_PANEL_KEY, MACHINE_EDIT_PANEL_WIDTH } from '../machines/MachineEditPanel';
 import { useAccess } from '../../hooks/useAccess';
 import { useEventSubscriptions } from '../../hooks/useEventContext';
 import { useThrottledInvalidation } from '../../hooks/useEventHooks';
@@ -20,6 +20,7 @@ import { useEventFeedPatterns } from '../../hooks/useEventFeedPatterns';
 import { useShellPanel } from '../../hooks/useShellPanel';
 import { useWireTape } from '../../hooks/useWireTape';
 import { formatDateTime } from '../../lib/format';
+import { invokeUrl } from '../../lib/invoke-url';
 import { FleetDefinition } from './FleetDefinition';
 import { FleetFacts } from './FleetFacts';
 import { DECLARE_PANEL_KEY, DECLARE_PANEL_WIDTH, LineDeclarePanel } from './LineDeclarePanel';
@@ -35,9 +36,17 @@ function useFleetRefresh(siteId: string, lineId: string) {
   useEventSubscriptions(patterns, () => invalidate([machineLineQueryKey(siteId, lineId)]));
 }
 
+/** The fleet's provisioning workflow, when code names one and the viewer may invoke it. */
+function useProvision(workflowType: string | null | undefined): string | null {
+  const { data: invocable } = useInvocableWorkflows({ enabled: !!workflowType });
+  if (!workflowType) return null;
+  return invocable?.some((w) => w.workflow_type === workflowType) ? workflowType : null;
+}
+
 /**
  * One fleet: what it is and how it is defined, a way to its machines on the
- * Machines page, and every message its machines send and receive, live.
+ * Machines page, and every message its machines send and receive, live. A
+ * machine joins through the workflow the fleet names in code as `provision`.
  */
 export function LinePage() {
   const { siteId = '', lineId = '' } = useParams<{ siteId: string; lineId: string }>();
@@ -54,20 +63,12 @@ export function LinePage() {
 
   const { data: fleetIndex } = useLineIndex({ site: siteId, fleet: lineId, limit: 1, offset: 0 });
   const fleetRow = fleetIndex?.lines.find((l) => l.siteId === siteId && l.lineId === lineId);
-  const { data: template } = useMachineIndex({ site: siteId, fleet: lineId, limit: 1, offset: 0 });
-  const starter = template?.machines[0]?.definition;
+  const provision = useProvision(fleetRow?.provision);
   const refresh = useCallback(
     () => invalidate([machineLineQueryKey(siteId, lineId), [MACHINE_INDEX_QUERY_KEY], [MACHINE_LINES_QUERY_KEY], [MACHINE_LINE_INDEX_QUERY_KEY]]),
     [invalidate, siteId, lineId],
   );
 
-  const openAdd = useCallback(() => {
-    if (!starter) return;
-    setPanel(
-      <MachineEditPanel siteId={siteId} fleetId={lineId} machine={starter} isNew onClose={() => closePanel(MACHINE_EDIT_PANEL_KEY)} onDone={refresh} />,
-      { key: MACHINE_EDIT_PANEL_KEY, width: MACHINE_EDIT_PANEL_WIDTH },
-    );
-  }, [starter, siteId, lineId, setPanel, closePanel, refresh]);
   const openEdit = useCallback(() => {
     if (!fleetRow) return;
     setPanel(
@@ -86,11 +87,11 @@ export function LinePage() {
         actions={
           <span className="flex items-center gap-4">
             {line?.leading && line.takenAt && <span className="text-2xs text-text-quaternary">leading since {formatDateTime(line.takenAt)}</span>}
-            {canAdminister && starter && (
-              <button type="button" onClick={openAdd} className="inline-flex items-center gap-1 text-2xs icon-link">
+            {provision && (
+              <Link to={invokeUrl(provision, { siteId, fleetId: lineId })} className="inline-flex items-center gap-1 text-2xs icon-link" data-testid="provision-machine">
                 <Plus className="w-3 h-3" />
-                Add a machine
-              </button>
+                Provision a machine
+              </Link>
             )}
           </span>
         }

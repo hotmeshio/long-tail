@@ -104,7 +104,7 @@ describe('resolveFleets', () => {
   });
 
   it('resolves an empty configuration to no gateways', () => {
-    expect(resolveFleets({})).toEqual({ lines: [], resets: {}, governors: [] });
+    expect(resolveFleets({})).toEqual({ lines: [], resets: {}, governors: [], provisions: {} });
   });
 });
 
@@ -135,6 +135,13 @@ describe('fleet governors, lines and stage', () => {
     expect(resolved.lines[0]).toMatchObject({ lineId: 'printers', stage: 1 });
     expect(resolved.lines[0]).not.toHaveProperty('governors');
     expect(resolveFleets({ fleets: [] }).governors).toEqual([]);
+  });
+
+  it('keys each fleet\'s provisioning workflow by site and id, and keeps it out of the stored fleet', () => {
+    const resolved = resolveFleets({ fleets: [{ ...printers, provision: ' provisionMachine ' }, { ...printers, fleetId: 'spares' }] });
+    expect(resolved.provisions).toEqual({ 'shop/printers': 'provisionMachine' });
+    expect(resolved.lines[0]).not.toHaveProperty('provision');
+    expect(() => resolveFleets({ fleets: [{ ...printers, provision: ' ' }] })).toThrow(/shop\/printers: provision must name a workflow/);
   });
 
   it('takes a machine\'s line as a topic level, and a whole stage', () => {

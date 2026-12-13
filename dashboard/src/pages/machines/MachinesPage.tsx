@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import {
@@ -15,7 +15,6 @@ import {
   type MachineIndexRow,
   type MachineSort,
 } from '../../api/machine-index';
-import { useBrokers } from '../../api/brokers';
 import { MACHINE_LINE_INDEX_QUERY_KEY, MACHINE_LINES_QUERY_KEY, machineLinePattern, machineLogPattern } from '../../api/machines';
 import { DataTable } from '../../components/common/data/DataTable';
 import { FilterBar, FilterInput, FilterSelect } from '../../components/common/data/FilterBar';
@@ -37,12 +36,12 @@ import { TagChips, TagPicker } from './TagFilter';
 import { MACHINE_SORT_OPTIONS, groupMachines, stateOrder, type MachineGroup } from './machine-display';
 
 const PAGE_SIZE = 100;
-const DEFAULT_SORT: MachineSort = 'fleet';
+const DEFAULT_SORT: MachineSort = 'attention';
 const ATTENTION_ON = 'true';
 
 const COPY = {
-  undeclared: 'Machines appear here once a fleet is declared.',
-  none: 'No machines yet. Declare a fleet to add them.',
+  undeclared: 'Machines appear here once a fleet is added.',
+  none: 'No machines yet. Add a fleet, then provision its machines from the fleet page.',
   noMatch: 'No machine matches.',
   loading: 'Loading machines…',
 } as const;
@@ -67,16 +66,22 @@ function useMachineRefresh(tags: Record<string, string>) {
   useEventSubscriptions(escalationPatterns, onEscalation);
 }
 
-/** Machines by twin state, each count a filter; then the conditions that need someone. */
-function StateStrip({ counts, state, onState }: { counts: MachineCounts; state: string; onState: (state: string) => void }) {
-  const chip = (key: string, label: string, n: number, tone = '') => (
+/** Machines by twin state, each count a filter; then the machines that need someone, also a filter. */
+function StateStrip({ counts, state, onState, attention, onAttention }: {
+  counts: MachineCounts;
+  state: string;
+  onState: (state: string) => void;
+  attention: boolean;
+  onAttention: () => void;
+}) {
+  const chip = (key: string, label: string, n: number, pressed: boolean, onClick: () => void, tone = '') => (
     <button
       key={key}
       type="button"
-      aria-pressed={state === key}
-      onClick={() => onState(state === key ? '' : key)}
+      aria-pressed={pressed}
+      onClick={onClick}
       className={`inline-flex items-baseline gap-1.5 px-2 py-1 text-2xs rounded border transition-colors ${
-        state === key ? 'border-accent text-accent' : `border-surface-border hover:text-text-primary ${tone || 'text-text-secondary'}`
+        pressed ? 'border-accent text-accent' : `border-surface-border hover:text-text-primary ${tone || 'text-text-secondary'}`
       }`}
     >
       <span className="font-mono">{label}</span>
@@ -85,26 +90,33 @@ function StateStrip({ counts, state, onState }: { counts: MachineCounts; state: 
   );
   return (
     <div className="flex flex-wrap items-center gap-2 mb-3" role="group" aria-label="Machines by state">
-      {stateOrder(counts.states).map(([key, n]) => chip(key, key === NO_STATE ? 'no twin' : key, n))}
-      {counts.attention > 0 && (
-        <span className="text-2xs text-status-warning tabular-nums ml-2">
-          {counts.attention} need{counts.attention === 1 ? 's' : ''} attention
-        </span>
-      )}
+      {stateOrder(counts.states).map(([key, n]) => chip(key, key === NO_STATE ? 'no twin' : key, n, state === key, () => onState(state === key ? '' : key)))}
+      <span className="ml-2 inline-flex">
+        {chip('attention', 'needs attention', counts.attention, attention, onAttention, counts.attention > 0 ? 'text-status-warning' : '')}
+      </span>
       {counts.disabled > 0 && <span className="text-2xs text-text-tertiary tabular-nums">{counts.disabled} out of service</span>}
     </div>
   );
 }
 
-function GroupHeading({ group, governors = [] }: { group: MachineGroup; governors?: string[] }) {
+/** A band's title is its place: site, line, fleet. Its counts sit at the right. */
+function GroupHeading({ group }: { group: MachineGroup }) {
   return (
     <div className="flex items-baseline gap-3" data-testid="machine-group">
-      <span className="text-xs font-mono text-text-primary">{group.label}</span>
-      {governors.length > 0 && <span className="text-2xs text-text-tertiary">governed by <span className="font-mono">{governors.join(', ')}</span></span>}
-      <span className="text-2xs text-text-quaternary tabular-nums">
-        {group.machines.length} machine{group.machines.length === 1 ? '' : 's'}
+      <span className="text-xs font-mono font-semibold text-text-primary min-w-0 truncate">
+        {group.path.map((part, i) => (
+          <Fragment key={i}>
+            {i > 0 && <span className="px-2 font-normal text-text-quaternary" aria-hidden>|</span>}
+            {part}
+          </Fragment>
+        ))}
       </span>
-      {group.attention > 0 && <span className="text-2xs text-status-warning tabular-nums">{group.attention} need{group.attention === 1 ? 's' : ''} attention</span>}
+      <span className="ml-auto flex items-baseline gap-3 shrink-0">
+        {group.attention > 0 && <span className="text-2xs text-status-warning tabular-nums">{group.attention} need{group.attention === 1 ? 's' : ''} attention</span>}
+        <span className="text-2xs text-text-quaternary tabular-nums">
+          {group.machines.length} machine{group.machines.length === 1 ? '' : 's'}
+        </span>
+      </span>
     </div>
   );
 }
@@ -141,29 +153,30 @@ export function MachinesPage() {
   );
   const { data, isLoading, error } = useMachineIndex(params);
   const { data: known = {} } = useMachineTags();
-  // A band's governors come from the brokers' status rows, a small table, not from the fleet index's health counts.
-  const { data: brokers = [] } = useBrokers();
   useMachineRefresh(tags);
 
-  const governorsOf = useMemo(() => {
-    const byFleet = new Map<string, string[]>();
-    for (const broker of brokers) {
-      if (!broker.governs) continue;
-      const key = `${broker.governs.siteId}/${broker.governs.fleetId}`;
-      byFleet.set(key, [...(byFleet.get(key) ?? []), broker.name]);
-    }
-    return byFleet;
-  }, [brokers]);
   const groups = useMemo(() => (data ? groupMachines(data.machines, sort) : null), [data, sort]);
-  const columns = useMemo(() => machineColumns(groups ? sort : null, addTag), [groups, sort, addTag]);
+  const keyFn = useCallback((row: MachineIndexRow) => `${row.siteId}/${row.fleetId}/${row.machineId}`, []);
+  const [openRows, setOpenRows] = useState<Set<string>>(() => new Set());
+  const toggleRow = useCallback((row: MachineIndexRow) => setOpenRows((prev) => {
+    const next = new Set(prev);
+    const key = keyFn(row);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  }), [keyFn]);
+  const groupedBy = groups ? sort : null;
+  const columns = useMemo(
+    () => machineColumns(groupedBy, { onTag: addTag, isOpen: (row) => openRows.has(keyFn(row)), onToggle: toggleRow }),
+    [groupedBy, addTag, openRows, keyFn, toggleRow],
+  );
   const bands = useMemo(
     () => groups?.map((group) => ({
       key: group.key,
       label: group.label,
-      header: <GroupHeading group={group} governors={sort === 'fleet' ? governorsOf.get(group.key) : undefined} />,
+      header: <GroupHeading group={group} />,
       rows: group.machines,
     })),
-    [groups, sort, governorsOf],
+    [groups],
   );
 
   const refresh = useCallback(() => {
@@ -181,12 +194,19 @@ export function MachinesPage() {
   const activeFilters = [filters.q, filters.state, filters.attention].filter(Boolean).length + Object.keys(tags).length;
   const emptyMessage = data && !data.declared ? COPY.undeclared : activeFilters > 0 ? COPY.noMatch : COPY.none;
   const openRow = (row: MachineIndexRow) => navigate(machinePath(row));
-  const keyFn = (row: MachineIndexRow) => `${row.siteId}/${row.fleetId}/${row.machineId}`;
 
   return (
     <div>
       <PageHeader title="Machines" />
-      {data && data.counts.total > 0 && <StateStrip counts={data.counts} state={filters.state} onState={(v) => setFilter('state', v)} />}
+      {data && (data.counts.total > 0 || attention || filters.state) && (
+        <StateStrip
+          counts={data.counts}
+          state={filters.state}
+          onState={(v) => setFilter('state', v)}
+          attention={attention}
+          onAttention={() => setFilter('attention', attention ? '' : ATTENTION_ON)}
+        />
+      )}
       <FilterBar
         activeFilterCount={activeFilters}
         actions={
@@ -195,25 +215,15 @@ export function MachinesPage() {
             {canAdminister && (
               <button type="button" onClick={openDeclare} className="inline-flex items-center gap-1 text-2xs icon-link whitespace-nowrap">
                 <Plus className="w-3 h-3" />
-                Declare fleet
+                Add fleet
               </button>
             )}
           </>
         }
       >
+        <FilterSelect label="Group" value={sort} onChange={(v) => setFilter('sort', v)} options={MACHINE_SORT_OPTIONS} required />
         <FilterInput label="Search" value={filters.q} onChange={(v) => setFilter('q', v)} placeholder="machine, address, any tag" />
         <TagPicker known={known} onAdd={addTag} />
-        <FilterSelect label="Group" value={sort} onChange={(v) => setFilter('sort', v)} options={MACHINE_SORT_OPTIONS} required />
-        <button
-          type="button"
-          aria-pressed={attention}
-          onClick={() => setFilter('attention', attention ? '' : ATTENTION_ON)}
-          className={`self-start px-2 py-1 text-2xs rounded border transition-colors whitespace-nowrap ${
-            attention ? 'border-status-warning text-status-warning' : 'border-surface-border text-text-secondary hover:text-text-primary'
-          }`}
-        >
-          Needs attention
-        </button>
       </FilterBar>
       <TagChips tags={tags} onRemove={removeTag} onClear={() => setTags({})} />
 

@@ -27,7 +27,7 @@ export function TagPicker({ known, onAdd }: { known: Record<string, string[]>; o
       <datalist id="machine-tag-values">{(known[key] ?? []).map((v) => <option key={v} value={v} />)}</datalist>
       <button type="submit" className="inline-flex items-center gap-1 text-2xs icon-link whitespace-nowrap" disabled={!key.trim() || !value.trim()}>
         <Plus className="w-3 h-3" />
-        Add
+        Filter
       </button>
     </form>
   );

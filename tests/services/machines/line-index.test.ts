@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import { DEMO_FLEET } from '../../../examples/workflows/machine-line/fleet';
+import { registerFleetProvisions } from '../../../services/machines/fleet-provision';
 import { emptyLineHealth, lineSummaryOf, toLineIndexRow, wirePayloadOf } from '../../../services/machines/line-index';
 import { summarizeLine, type LineSurface } from '../../../services/machines/surface';
 import type { LineRecordWithHealth } from '../../../services/machines/registry';
@@ -42,6 +43,14 @@ describe('line index helpers', () => {
   it('joins the row with whether this replica leads it', () => {
     expect(toLineIndexRow(surface({ runs: true, leads: true }), record())).toMatchObject({ siteId, lineId, source: 'api', version: 3, leading: true });
     expect(toLineIndexRow(surface({ runs: true, leads: false }), record()).leading).toBe(false);
+  });
+
+  it('names the workflow code provisions the fleet\'s machines with, or none', () => {
+    registerFleetProvisions({});
+    expect(toLineIndexRow(surface({ runs: true, leads: true }), record()).provision).toBeNull();
+    registerFleetProvisions({ [`${siteId}/${lineId}`]: 'provisionMachine' });
+    expect(toLineIndexRow(surface({ runs: true, leads: true }), record()).provision).toBe('provisionMachine');
+    registerFleetProvisions({});
   });
 
   it('serializes an object payload and passes text through', () => {

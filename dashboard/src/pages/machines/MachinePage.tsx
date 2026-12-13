@@ -54,7 +54,7 @@ export function MachinePage() {
   const { isOps, isBuilder, canAdminister } = useAccess();
   const { setPanel, closePanel } = useShellPanel();
   const invalidate = useThrottledInvalidation('LIST');
-  const [requested] = useMachineSection();
+  const [requested, setSection] = useMachineSection();
 
   const { data: machine, isLoading } = useMachine(siteId, fleetId, machineId);
   const now = useMachineHistory(siteId, fleetId, machineId, { status: PENDING, limit: OPEN_LIMIT, offset: 0 });
@@ -79,7 +79,6 @@ export function MachinePage() {
         siteId={siteId}
         fleetId={fleetId}
         machine={machine.definition}
-        isNew={false}
         onClose={() => closePanel(MACHINE_EDIT_PANEL_KEY)}
         onDone={(id) => {
           refresh();
@@ -150,7 +149,7 @@ export function MachinePage() {
         <MachineStrip machine={machine} open={open} />
 
         {section === 'now' && (
-          <NowSection open={open} machine={machine} onOpen={openRecord} />
+          <NowSection open={open} machine={machine} onOpen={openRecord} onCommand={commandable ? () => setSection(COMMAND_SECTION) : undefined} />
         )}
         {section === COMMAND_SECTION && commandable && (
           <CommandSection machine={machine} summary={commandable} siteId={siteId} fleetId={fleetId} />

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { ApiError } from '../../api/client';
 import { declareLine, retireLine, type LineIndexRow } from '../../api/machines';
@@ -25,8 +25,17 @@ function messageOf(err: unknown): string {
   return (err as Error).message;
 }
 
+/** The definition's fields, one line each. */
+const DEFINITION_HELP: [string, string][] = [
+  ['siteId', 'The site the fleet runs at.'],
+  ['fleetId', 'The fleet, unique on its site.'],
+  ['stage', 'Where the fleet sits along the line. Optional.'],
+  ['machines', 'Each with a machineId and a process.'],
+  ['line', "On a machine: the production line it stands on."],
+];
+
 /**
- * Declare a line to the registry, or edit and retire one already declared.
+ * Add a fleet to the registry, or edit and retire one already there.
  * The definition is the JSON the server validates; a retire asks once more
  * before it goes.
  */
@@ -62,7 +71,7 @@ export function LineDeclarePanel({
         definition: parsed.definition,
         ...(trimmed ? { version: Number(trimmed) } : {}),
       });
-      setOutcome({ request, ok: true, message: `declared · ${line.machines.length} machine${line.machines.length === 1 ? '' : 's'} · v${line.version}` });
+      setOutcome({ request, ok: true, message: `${initial ? 'saved' : 'added'} · ${line.machines.length} machine${line.machines.length === 1 ? '' : 's'} · v${line.version}` });
       onDone();
     } catch (err) {
       setOutcome({ request, ok: false, message: messageOf(err) });
@@ -91,9 +100,9 @@ export function LineDeclarePanel({
     <div className="h-full flex flex-col">
       <div className="flex items-start justify-between px-5 pt-5 pb-3 border-b border-surface-border/40">
         <div className="min-w-0">
-          <p className="text-sm font-mono text-text-primary truncate">{initial ? `${initial.siteId} · ${initial.lineId}` : 'Declare a fleet'}</p>
+          <p className="text-sm font-mono text-text-primary truncate">{initial ? `${initial.siteId} · ${initial.lineId}` : 'Add a fleet'}</p>
           <p className="text-2xs text-text-tertiary mt-0.5">
-            {initial ? `${initial.source} · v${initial.version}` : 'The registry keeps it; every replica starts its gateway.'}
+            {initial ? `${initial.source} · v${initial.version}` : 'Saved to the registry. Every replica starts its gateway.'}
           </p>
         </div>
         <button onClick={onClose} className="icon-link shrink-0 ml-2" title="Close">
@@ -112,7 +121,14 @@ export function LineDeclarePanel({
             rows={16}
             className="input w-full mt-1 font-mono text-2xs"
           />
-          <p className="text-2xs text-text-quaternary mt-1">siteId, fleetId and the machines, each with a machineId and a process; a machine names its production line in line, and stage orders the fleet along it.</p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 mt-2 text-2xs" data-testid="definition-help">
+            {DEFINITION_HELP.map(([field, help]) => (
+              <Fragment key={field}>
+                <dt className="font-mono text-text-secondary">{field}</dt>
+                <dd className="text-text-tertiary">{help}</dd>
+              </Fragment>
+            ))}
+          </dl>
         </div>
         {initial && (
           <div>
@@ -129,7 +145,7 @@ export function LineDeclarePanel({
         )}
         <div className="flex items-center gap-3">
           <button type="submit" disabled={busy} className="btn-primary text-xs">
-            {initial ? 'Save' : 'Declare'}
+            {initial ? 'Save' : 'Add'}
           </button>
           {initial && !confirmRetire && (
             <button type="button" disabled={busy} onClick={() => setConfirmRetire(true)} className="text-2xs text-status-error hover:underline">

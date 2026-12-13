@@ -151,3 +151,46 @@ export function trackedOf(aggregate: unknown): Tracked[] {
     from: String(a?.from ?? name),
   }));
 }
+
+const UNIT_MS: Record<string, number> = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+
+/** `6h` in milliseconds; null when it is not a duration. */
+export function durationMs(d: string): number | null {
+  const m = /^(\d+)\s*([smhd])$/.exec(d.trim());
+  return m ? Number(m[1]) * UNIT_MS[m[2]] : null;
+}
+
+/** When an `after:` clause ends the watch: the time it opened plus the duration. Null for any other clause. */
+export function deadlineOf(code: string, openedAt: string | null | undefined): string | null {
+  const m = /^after:(.+)$/.exec(code);
+  const ms = m ? durationMs(m[1]) : null;
+  const opened = openedAt ? new Date(openedAt).getTime() : NaN;
+  return ms === null || Number.isNaN(opened) ? null : new Date(opened + ms).toISOString();
+}
+
+/** What a clause or kept event is about, so it can carry an icon. */
+export type ClauseKind = 'job' | 'alarm' | 'offline' | 'online' | 'ready' | 'timer' | 'count' | 'progress' | 'event' | 'state' | 'group';
+
+const EVENT_KIND: Record<string, ClauseKind> = {
+  started: 'job', finished: 'job', queued: 'job', withdrawn: 'job', arrived: 'job', released: 'job',
+  alarm: 'alarm', progress: 'progress', ready: 'ready',
+};
+
+/** The kind of an event a watch hears or keeps, by its name. */
+export function eventKind(name: string): ClauseKind {
+  return EVENT_KIND[name] ?? 'event';
+}
+
+/** The kind of a clause, read from its code. */
+export function clauseKind(code: string): ClauseKind {
+  if (code === 'any' || code === 'all') return 'group';
+  if (code.startsWith('after:')) return 'timer';
+  if (code.startsWith('aggregate:')) return 'count';
+  if (code.startsWith('is:alarm')) return 'alarm';
+  if (code.startsWith('is:presence=offline')) return 'offline';
+  if (code.startsWith('is:presence')) return 'online';
+  if (code.startsWith('is:ready')) return 'ready';
+  if (code.startsWith('is:')) return 'state';
+  if (code.startsWith('on:')) return eventKind(code.slice(3).split(/[| ]/)[0]);
+  return 'event';
+}

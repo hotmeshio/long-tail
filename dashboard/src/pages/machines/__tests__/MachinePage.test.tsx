@@ -85,12 +85,12 @@ describe('MachinePage', () => {
     expect(within(strip).getByText('Jobs · waiting')).toBeInTheDocument();
     const now = screen.getByRole('region', { name: 'Now · 1' });
     expect(within(now).getByText('PL-7')).toBeInTheDocument();
-    expect(within(now).getByText('Stays printing until any of these')).toBeInTheDocument();
+    expect(within(now).getByText('Transitions when any of')).toBeInTheDocument();
     expect(within(now).getByText('a job finishes')).toBeInTheDocument();
     expect(within(now).getByText('on:finished')).toBeInTheDocument();
     expect(within(now).getByText('a day passes')).toBeInTheDocument();
-    expect(within(now).getByText(', now 40')).toBeInTheDocument();
-    expect(within(now).getByText('Also open on p1 · 0')).toBeInTheDocument();
+    expect(within(now).getByText('percent').closest('li')).toHaveTextContent('percent is 40');
+    expect(within(now).getByText('Open escalations · 0')).toBeInTheDocument();
     expect(screen.queryByText('Send a command')).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Command' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /History/ })).not.toBeInTheDocument();
@@ -116,15 +116,15 @@ describe('MachinePage', () => {
     const now = screen.getByRole('region', { name: 'Now · 1' });
     expect(within(now).getByText('PL-8')).toBeInTheDocument();
     expect(within(now).getByText('a job finishes')).toBeInTheDocument();
-    expect(within(now).getByText(', now 55')).toBeInTheDocument();
+    expect(within(now).getByText('percent').closest('li')).toHaveTextContent('percent is 55');
   });
 
   it('shows the watch JSON on request', () => {
     render(<MachinePage />, { wrapper });
     const now = screen.getByRole('region', { name: 'Now · 1' });
     expect(within(now).queryByText('watch')).not.toBeInTheDocument();
-    fireEvent.click(within(now).getByRole('button', { name: 'Watch JSON' }));
-    expect(within(now).getByRole('button', { name: 'Hide JSON' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(now).getByRole('button', { name: 'Spec JSON' }));
+    expect(within(now).getByRole('button', { name: 'Hide spec' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(now).getByText('watch')).toBeInTheDocument();
   });
 
@@ -132,8 +132,8 @@ describe('MachinePage', () => {
     mocks.lines = [{ siteId: 'shop', lineId: 'printers', machines: [{ machineId: 'p1', process: 'print', commandOps: ['pause', 'cancel'] }] }];
     mocks.machine.data = machine('p1', { job: 'J-9' });
     render(<MachinePage />, { wrapper });
-    expect(screen.queryByText('Send a command')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Command' }));
+    expect(screen.queryByRole('region', { name: 'Command' })).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('region', { name: 'Now · 1' })).getByRole('button', { name: 'Send a command' }));
     expect(screen.queryByRole('region', { name: 'Now · 1' })).not.toBeInTheDocument();
     const now = screen.getByRole('region', { name: 'Command' });
     expect(within(now).getByText('Send a command')).toBeInTheDocument();
@@ -177,7 +177,7 @@ describe('MachinePage', () => {
     expect(within(definition).getByText('As declared')).toBeInTheDocument();
   });
 
-  it('names what the twin waits on when it has no watch: a person\'s escalation, beside the hold', () => {
+  it('names the escalation a blocked state waits on, beside the hold', () => {
     const at = '2026-12-04T15:42:00.000Z';
     mocks.machine.data = machine('p1', { state: 'unplated', health: { ...machine('p1').health, holds: 1, people: 1, heldFor: 'plate PL-20 waits for the gantry', attention: true } });
     mocks.now.data = {
@@ -189,12 +189,13 @@ describe('MachinePage', () => {
     };
     render(<MachinePage />, { wrapper });
     const strip = screen.getByRole('region', { name: 'Machine overview' });
-    expect(within(strip).getByText('Waiting on printer-service')).toBeInTheDocument();
-    expect(within(strip).getByText('1 escalation for a person')).toBeInTheDocument();
+    expect(within(strip).getByText('Blocked on printer-service')).toBeInTheDocument();
+    expect(within(strip).getByText('1 escalation open')).toBeInTheDocument();
     const now = screen.getByRole('region', { name: 'Now · 2' });
-    expect(within(now).getByText('The twin is waiting on a person')).toBeInTheDocument();
+    expect(within(now).getByText('Current state')).toBeInTheDocument();
+    expect(within(now).getByText(/blocked on/)).toBeInTheDocument();
     expect(within(now).getByText('Service p1: 5 prints since the last service.')).toBeInTheDocument();
-    expect(within(now).getByText('Also open on p1 · 1')).toBeInTheDocument();
+    expect(within(now).getByText('Open escalations · 1')).toBeInTheDocument();
     fireEvent.click(within(now).getAllByRole('button', { name: 'Details' })[0]);
     expect(mocks.setPanel).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ key: 'machine-record' }));
   });

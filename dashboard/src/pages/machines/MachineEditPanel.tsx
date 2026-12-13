@@ -34,30 +34,26 @@ function messageOf(err: unknown): string {
 }
 
 /**
- * Add a machine to a running fleet, or change one, take it out of service or
- * remove it. The fleet runs again on the new definition on every replica;
- * nothing restarts. A new machine starts from a machine in the same fleet,
- * so its recipes, materials and timings come with it.
+ * Change a machine in a running fleet, take it out of service or remove it.
+ * The fleet runs again on the new definition on every replica; nothing
+ * restarts. A machine joins through its fleet's provisioning workflow.
  */
 export function MachineEditPanel({
   siteId,
   fleetId,
   machine,
-  isNew,
   onClose,
   onDone,
 }: {
   siteId: string;
   fleetId: string;
-  /** The machine to change, or the machine a new one starts from. */
+  /** The machine to change. */
   machine: MachineDefinition;
-  isNew: boolean;
   onClose: () => void;
   onDone: (machineId: string | null) => void;
 }) {
-  const [machineId, setMachineId] = useState(isNew ? '' : machine.machineId);
-  const [address, setAddress] = useState(isNew ? '' : String(machine.address ?? ''));
-  const [description, setDescription] = useState(isNew ? '' : machine.description);
+  const [address, setAddress] = useState(String(machine.address ?? ''));
+  const [description, setDescription] = useState(machine.description);
   const [service, setService] = useState<string>(machine.enabled === false ? SERVICE.OUT : SERVICE.IN);
   const [attributes, setAttributes] = useState<AttributeRow[]>(() => rowsOf(machine.attributes));
   const [busy, setBusy] = useState(false);
@@ -68,15 +64,10 @@ export function MachineEditPanel({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const id = machineId.trim();
-    if (!id) {
-      setOutcome({ ok: false, message: 'Name the machine.' });
-      return;
-    }
+    const id = machine.machineId;
     const { address: _a, attributes: _attrs, enabled: _e, ...rest } = machine;
     const next: MachineDefinition = {
       ...rest,
-      machineId: id,
       description: description.trim() || id,
       ...(address.trim() ? { address: address.trim() } : {}),
       ...(service === SERVICE.OUT ? { enabled: false } : {}),
@@ -85,7 +76,7 @@ export function MachineEditPanel({
     setBusy(true);
     try {
       await saveMachine(siteId, fleetId, next);
-      setOutcome({ ok: true, message: isNew ? `${id} joined ${fleetId}. Its gateway runs again with it.` : `${id} saved. Its gateway runs again with the change.` });
+      setOutcome({ ok: true, message: `${id} saved. Its gateway runs again with the change.` });
       onDone(id);
     } catch (err) {
       setOutcome({ ok: false, message: messageOf(err) });
@@ -112,9 +103,9 @@ export function MachineEditPanel({
     <div className="h-full flex flex-col">
       <div className="flex items-start justify-between px-5 pt-5 pb-3 border-b border-surface-border/40">
         <div className="min-w-0">
-          <p className="text-sm font-mono text-text-primary truncate">{isNew ? `Add a machine to ${fleetId}` : machine.machineId}</p>
+          <p className="text-sm font-mono text-text-primary truncate">{machine.machineId}</p>
           <p className="text-2xs text-text-tertiary mt-0.5">
-            {isNew ? `Starts from ${machine.machineId}: process ${machine.process}, its recipes and timings.` : `${siteId} · ${fleetId} · ${machine.process}`}
+            {siteId} · {fleetId} · {machine.process}
           </p>
         </div>
         <button onClick={onClose} className="icon-link shrink-0 ml-2" title="Close">
@@ -123,15 +114,6 @@ export function MachineEditPanel({
       </div>
 
       <form onSubmit={submit} className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-        {isNew && (
-          <div>
-            <label htmlFor="machine-id" className="block text-2xs font-medium text-text-secondary uppercase tracking-wide">
-              Machine<span className="text-status-error"> *</span>
-            </label>
-            <input id="machine-id" value={machineId} onChange={(e) => setMachineId(e.target.value)} className="input mt-1 font-mono text-xs w-48" />
-            <p className="text-2xs text-text-quaternary mt-1">Name the station: letters, digits, dashes. Escalations and routes use it.</p>
-          </div>
-        )}
         <div>
           <label htmlFor="machine-address" className="block text-2xs font-medium text-text-secondary uppercase tracking-wide">Address</label>
           <input id="machine-address" value={address} onChange={(e) => setAddress(e.target.value)} className="input mt-1 font-mono text-xs w-64" />
@@ -172,14 +154,14 @@ export function MachineEditPanel({
           </button>
         </fieldset>
         <div className="flex items-center gap-3">
-          <button type="submit" disabled={busy} className="btn-primary text-xs">{isNew ? 'Add machine' : 'Save'}</button>
-          {!isNew && !confirmRemove && (
+          <button type="submit" disabled={busy} className="btn-primary text-xs">Save</button>
+          {!confirmRemove && (
             <button type="button" disabled={busy} onClick={() => setConfirmRemove(true)} className="text-2xs text-status-error hover:underline">
               Remove this machine
             </button>
           )}
         </div>
-        {!isNew && confirmRemove && (
+        {confirmRemove && (
           <div className="border-l-2 border-status-error pl-3 space-y-2" data-testid="remove-confirm">
             <p className="text-xs text-text-secondary">
               Remove {machine.machineId} from {fleetId}? Its role and bot account stay. A machine holding open escalations stays until they end.

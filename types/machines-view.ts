@@ -192,6 +192,8 @@ export interface LineIndexRow extends LineSummary {
   stage: number | null;
   /** The brokers that govern the fleet, by name. */
   governors: string[];
+  /** The workflow that provisions the fleet's machines, when code names one. */
+  provision: string | null;
 }
 
 /** A production line on a site: the fleets with a machine on it. */

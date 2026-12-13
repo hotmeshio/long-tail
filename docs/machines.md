@@ -89,8 +89,9 @@ The start config holds only what is true for every workflow: which machines exis
 | `roles.quality` | The role that decides what happens to units a machine finished on hold. Default `line-quality` |
 | `roles.exit`, `roles.receivers` | Roles of people who take units straight from a machine. Default exit `line-exit` |
 | `addressing` | `learned`: a machine with no `address` is bound to the first address that claims its station. See [Learned addresses](#learned-addresses) |
-| `reset` | `false`: the start config seeds the fleet once, and machines then join and change from the dashboard. `true`: every boot writes the start config's fleet over the stored one. A fleet with `reset: false` may start with no machines and fill as they join |
+| `reset` | `false`: the start config seeds the fleet once, and machines then join and change at runtime through the API. `true`: every boot writes the start config's fleet over the stored one. A fleet with `reset: false` may start with no machines and fill as they join |
 | `governors` | Brokers that govern the fleet, declared beside it. Start config only. See [Governors](#governors) |
+| `provision` | The workflow that brings a machine onto the fleet, by its registered name. Start config only. See [Provision a machine](#provision-a-machine) |
 
 `start({ machines })` declares each fleet's machine, exit and operator roles unless `roles` already declares them.
 
@@ -117,9 +118,22 @@ A governor is a broker declared on the fleet it governs: the same object `start(
 }
 ```
 
+### Provision a machine
+
+A machine joins a fleet through one workflow the deployment writes: it adds the machine to the fleet (`PUT /api/machines/lines/:siteId/:fleetId/machines/:machineId`) and starts whatever runs beside it, such as a twin. Name it on the fleet as `provision`, and register it as invocable with an input schema:
+
+```typescript
+{
+  siteId: 'site-1', fleetId: 'printers-1', stage: 1, codec, machines,
+  provision: 'provisionMachine',
+}
+```
+
+The fleet's page then shows **Provision a machine** to anyone who may invoke that workflow. The link opens it on Invoke with `siteId` and `fleetId` filled in, for the fields of the form that take them. The person fills in the rest and starts it. A fleet with no `provision` shows no link, and its machines join through the API.
+
 ### The fleet keeps running
 
-The start config seeds each fleet into a registry that every server replica reads (`lt_machine_lines`), with a version that advances on each change. Once a fleet is stored, machines join, change and leave it from the dashboard's fleet page while everything runs. Each change runs the fleet again on its new definition, and nothing in flight is lost.
+The start config seeds each fleet into a registry that every server replica reads (`lt_machine_lines`), with a version that advances on each change. Once a fleet is stored, machines join through its provisioning workflow or the API, and change and leave it from their machine pages, while everything runs. Each change runs the fleet again on its new definition, and nothing in flight is lost.
 
 For each fleet, one replica leads and runs its gateway; it holds a Postgres advisory lock on its own connection. The other replicas wait on the lock and take over when the leader stops. A new leader reads back every open escalation for the fleet and the events each one holds, then carries on where the last one stopped. A replica that loses its database connection tries again every 5 seconds.
 
@@ -425,18 +439,19 @@ Each command reaches `encode` with `attempt`, `retry` (true when the machine may
 
 Machines appears under Monitor when the start config declares `machines`. Reading them takes the ops tier (superadmin, admin or engineer); changing machines takes an administrator.
 
-**Machines** (`/machines`) lists every machine on every site in one table, in a band per fleet (with its governors) by default; Group switches the bands to site, line, process or state, or to none. Each row shows the machine's state as its twin sees it, its condition (offline, quiet, alarms, a hold, escalations waiting on a person, out of service) and its tags, and opens its fleet or its machine page. A row that needs attention reads warm with an alarm icon. Tags narrow the page in any combination: add one from the Tag picker, which suggests every key and value the machines carry, or click a tag in a row. A strip above counts machines by state, and each count is a filter. Search covers machine ids, addresses and every tag. **Declare fleet** is here for administrators.
+**Machines** (`/machines`) lists every machine on every site in one flat table, needing attention first, with each machine's fleet as a column; search and tags narrow that list. Group bands it by site, or by fleet, where each band is a fleet on a line titled `site | line | fleet` and ordered by site, then line, then the fleet's stage; or by line, process or state. Each band shows its machine count. Each row shows the machine's state as its twin sees it, with its health beneath when something is off (offline, quiet, alarms, a hold, open escalations, out of service), and its first three tags; **+N more** opens the cell into every tag as a two-column list. Each row opens its fleet or its machine page. A row that needs attention reads warm with an alarm icon. Tags narrow the page in any combination: choose a key and value and press **Filter**, both suggested from every tag the machines carry, or click a tag in a row. A strip above counts machines by state and the machines that need attention, and each count is a filter. Search covers machine ids, addresses and every tag. **Add fleet** is here for administrators.
 
-**A machine** (`/machines/:siteId/:fleetId/:machineId`) has four sections:
+**A machine** (`/machines/:siteId/:fleetId/:machineId`) has five sections:
 
 | Section | Shows |
 |---|---|
-| Now | What the twin is watching for, in words: the state, what ends it, and the values kept so far. When the twin waits on a person, who and for what. Beside it, the other open escalations a person acts on; the gateway's own readies, jobs and commands fold under Machine bookkeeping. Then a form to send a command, with examples |
+| Now | **Current state**: the twin's state and time in state. **Transitions when** lists each condition out of the state as its own row, and a timed one counts down. **Recorded in state** lists what the state captures and its recent events, starting with the machine on entry. **Send a command** opens Command. A state blocked on an escalation names it and its role. Beside it, **Open escalations** a person resolves; the gateway's ready signals, jobs and commands fold under **Gateway activity** |
+| Command | A form to send the machine a command by hand, with an example per command and the same request over HTTP. Shown to those who may send one |
 | History | Every escalation that named the machine, newest first, with how each ended |
 | Wire | The machine's own messages, in and out |
 | Definition | Each field of its definition, its value and what it does, beside the definition as declared |
 
-**A fleet** (`/fleets/:siteId/:fleetId`) says what the fleet is (its site, stage, governors, the tags its machines carry, each a link to Machines filtered on it, and its definition's version), reads its definition (addressing, the roles its machines hand to, the commands they take), links to its machines on the Machines page, and shows every message its machines send and receive, live, on a capped tape. **Edit fleet** changes or retires its definition. **Add a machine** starts from a machine already in the fleet, so its process, recipes and timings come with it.
+**A fleet** (`/fleets/:siteId/:fleetId`) says what the fleet is (its site, stage, governors, the tags its machines carry, each a link to Machines filtered on it, and its definition's version), reads its definition (addressing, the roles its machines hand to, the commands they take), links to its machines on the Machines page, and shows every message its machines send and receive, live, on a capped tape. **Edit fleet** changes or retires its definition. **Provision a machine** opens the fleet's provisioning workflow on Invoke, when the fleet names one ([Provision a machine](#provision-a-machine)).
 
 ## Reference
 
@@ -468,7 +483,7 @@ interface WireEvent {
 | `POST /api/machines/lines/:siteId/:fleetId/machines/:machineId/commands` `{ op, args }` | Parks a `machine-command` escalation on the machine's role as the caller and answers `{ rowId }` |
 | `PUT /api/machines/lines/:siteId/:fleetId/machines/:machineId` `{ machine, version? }` | Adds or replaces a machine (administrators). Refused (409) when `version` is stale |
 | `DELETE /api/machines/lines/:siteId/:fleetId/machines/:machineId` | Removes a machine (administrators). Refused (409) while it has an open escalation |
-| `GET /api/machines/lines?q=&site=&machineLine=&attention=&sort=&limit=&offset=` | The fleet index: each fleet with its machines, health, `stage` and `governors`, and each site with the production lines its machines name. `machineLine` keeps fleets with a machine on that line; `sort=site` orders by site, stage, fleet |
+| `GET /api/machines/lines?q=&site=&machineLine=&attention=&sort=&limit=&offset=` | The fleet index: each fleet with its machines, health, `stage`, `governors` and `provision`, and each site with the production lines its machines name. `machineLine` keeps fleets with a machine on that line; `sort=site` orders by site, stage, fleet |
 | `GET /api/machines/lines/:siteId/:fleetId` | The fleet as its leading replica sees it: each machine's presence, software, held units, open escalations and alarms |
 | `GET /api/machines/machines/tags` | Every tag the machines carry, each with its values |
 | `PUT /api/machines/lines/:siteId/:fleetId` `{ definition, version? }` | Writes the fleet's stored definition (administrators); the edit panel on Machines and on the fleet page |

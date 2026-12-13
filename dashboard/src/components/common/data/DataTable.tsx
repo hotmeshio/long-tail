@@ -229,7 +229,8 @@ export function DataTable<T>({
   if (!allRows.length && !groups?.length) {
     return emptyMessage ? <EmptyState title={emptyMessage} /> : null;
   }
-  const bandClass = (band: TableGroup<T>) => `bg-surface-sunken/50 ${band.level === 1 ? 'pl-10' : 'pl-6'} pr-6 py-2 text-left font-normal`;
+  // A band opens its group: space above, a whisper of the accent, and the accent left rule sections carry.
+  const bandClass = (band: TableGroup<T>) => `bg-accent/5 border-l-2 border-l-accent/50 ${band.level === 1 ? 'pl-10' : 'pl-6'} pr-6 pt-5 pb-2 text-left font-normal`;
   // Under a band, a row's first cell sits one step in, so the row reads as part of its group; the header follows.
   const rowIndent = (band: TableGroup<T>) => (!groups ? '' : band.level === 1 ? 'pl-14' : 'pl-10');
 
@@ -321,7 +322,7 @@ export function DataTable<T>({
         {bands.map((band) => (
         <tbody key={band.key} aria-label={groups ? band.label : undefined}>
           {band.header != null && (
-            <tr className="border-b" data-testid="table-band">
+            <tr className="border-y" data-testid="table-band">
               <th colSpan={columns.length} scope="rowgroup" className={bandClass(band)}>{band.header}</th>
             </tr>
           )}

@@ -94,7 +94,7 @@ const MACHINES_CTE = `
 
 // Within each group, machines that need attention come first.
 const ORDER: Record<MachineSort, string> = {
-  fleet: 'site_id, stage NULLS LAST, line_id, attention DESC, ord',
+  fleet: "site_id, def->>'line' NULLS LAST, stage NULLS LAST, line_id, attention DESC, ord",
   site: 'site_id, attention DESC, line_id, ord',
   line: "def->>'line' NULLS LAST, attention DESC, site_id, line_id, ord",
   process: "def->>'process', attention DESC, site_id, line_id, ord",

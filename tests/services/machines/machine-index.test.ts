@@ -37,11 +37,11 @@ describe('machine index', () => {
     await getPool().query("DELETE FROM public.hmsh_escalations WHERE metadata->>'siteId' = $1", [SITE]);
   });
 
-  it('lists every machine by fleet, attention first within each, with attributes, twin state and condition', async () => {
+  it('lists every machine by site, line and fleet, attention first within each, with attributes, twin state and condition', async () => {
     const { machines, total } = await listMachines({ site: SITE });
     expect(total).toBe(4);
-    expect(machines.map((m) => `${m.fleetId}/${m.machineId}`)).toEqual(['cell/cut-01', `cell/${inspect.machineId}`, 'cell/press-01', 'other/press-02']);
-    const [cutRow, inspectRow, pressRow, otherRow] = machines;
+    expect(machines.map((m) => `${m.fleetId}/${m.machineId}`)).toEqual(['cell/cut-01', 'cell/press-01', 'other/press-02', `cell/${inspect.machineId}`]);
+    const [cutRow, pressRow, otherRow, inspectRow] = machines;
     expect(pressRow).toMatchObject({ state: 'printing', job: null, attributes: { model: 'bond-x' }, health: { waiting: 1, watches: 2, attention: false } });
     expect(cutRow).toMatchObject({ state: null, health: { offline: true, alarms: 1, attention: true } });
     expect(inspectRow).toMatchObject({ enabled: false, state: 'unplated', health: { people: 1, attention: true } });
@@ -88,7 +88,7 @@ describe('machine index', () => {
     expect((await listMachines({ site: SITE, state: 'none' })).total).toBe(1);
     expect((await listMachines({ site: SITE, fleet: 'other' })).total).toBe(1);
     expect((await listMachines({ site: SITE, process: cut.process })).machines.map((m) => m.machineId)).toEqual(['cut-01']);
-    expect((await listMachines({ site: SITE, attention: true })).machines.map((m) => m.machineId)).toEqual(['cut-01', inspect.machineId, 'press-02']);
+    expect((await listMachines({ site: SITE, attention: true })).machines.map((m) => m.machineId)).toEqual(['cut-01', 'press-02', inspect.machineId]);
     expect((await listMachines({ site: SITE, q: 'BOND-X' })).machines.map((m) => m.machineId)).toEqual(['press-01']);
     expect((await listMachines({ q: SITE })).total).toBe((await listMachines({ site: SITE })).total);
     expect((await listMachines({ site: SITE, sort: 'attention' })).machines[0].machineId).toBe('cut-01');
@@ -97,6 +97,6 @@ describe('machine index', () => {
   it('pages', async () => {
     const page = await listMachines({ site: SITE, limit: 2, offset: 2 });
     expect(page).toMatchObject({ total: 4, limit: 2, offset: 2 });
-    expect(page.machines.map((m) => m.machineId)).toEqual(['press-01', 'press-02']);
+    expect(page.machines.map((m) => m.machineId)).toEqual(['press-02', inspect.machineId]);
   });
 });

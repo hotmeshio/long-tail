@@ -41,7 +41,15 @@ export type ResolvedFleets<C> = Omit<C, 'fleets'> & {
   resets: Record<string, boolean>;
   /** Every fleet's governors, each bound to its fleet. */
   governors: LTBrokerConfig[];
+  /** The workflow each fleet provisions its machines with, keyed by site and id. */
+  provisions: Record<string, string>;
 };
+
+function provisionOf(fleet: FleetDef): string {
+  const name = typeof fleet.provision === 'string' ? fleet.provision.trim() : '';
+  if (!name) throw new Error(`fleet ${fleet.siteId}/${fleet.fleetId}: provision must name a workflow`);
+  return name;
+}
 
 /** The gateways a configuration runs: every fleet, with its codec and its owner keyed by site and id. */
 export function resolveFleets<C extends FleetConfig>(config: C): ResolvedFleets<C> {
@@ -49,10 +57,12 @@ export function resolveFleets<C extends FleetConfig>(config: C): ResolvedFleets<
   const codecs: Record<string, FleetCodecSource> = { ...given };
   const resets: Record<string, boolean> = {};
   const governors: LTBrokerConfig[] = [];
+  const provisions: Record<string, string> = {};
   const lines = [...fleets.map((fleet) => {
     const line = fleetLine(fleet);
     if (fleet.codec) codecs[keyOf(line)] = fleet.codec;
     if (fleet.reset !== undefined) resets[keyOf(line)] = fleet.reset;
+    if (fleet.provision !== undefined) provisions[keyOf(line)] = provisionOf(fleet);
     for (const governor of fleet.governors ?? []) governors.push({ ...governor, governs: { siteId: fleet.siteId, fleetId: fleet.fleetId } });
     return line;
   }), ...declared];
@@ -61,5 +71,5 @@ export function resolveFleets<C extends FleetConfig>(config: C): ResolvedFleets<
     if (seen.has(keyOf(line))) throw new Error(`fleet ${keyOf(line)} is declared twice`);
     seen.add(keyOf(line));
   }
-  return { ...rest, lines, resets, governors, ...(Object.keys(codecs).length ? { codecs } : {}) } as ResolvedFleets<C>;
+  return { ...rest, lines, resets, governors, provisions, ...(Object.keys(codecs).length ? { codecs } : {}) } as ResolvedFleets<C>;
 }

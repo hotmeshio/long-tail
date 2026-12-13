@@ -41,3 +41,19 @@ export function watchValuesOf(row: Row): Record<string, unknown> | undefined {
   const legacy = (row.metadata as Record<string, unknown> | null)?.aggregate;
   return isObject(legacy) ? legacy : undefined;
 }
+
+export interface WatchItem {
+  key: string;
+  at: string | null;
+  payload: Record<string, unknown>;
+}
+
+/** The items a watch has kept, newest first. */
+export function watchItemsOf(row: Row): WatchItem[] {
+  const items = envelopeOf(row).accumulate_items;
+  if (!isObject(items)) return [];
+  return Object.entries(items)
+    .filter(([, i]) => isObject(i))
+    .map(([key, i]) => ({ key, at: typeof i.at === 'string' ? i.at : null, payload: isObject(i.payload) ? i.payload : {} }))
+    .sort((a, b) => String(b.at ?? '').localeCompare(String(a.at ?? '')));
+}

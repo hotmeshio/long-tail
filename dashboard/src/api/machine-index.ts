@@ -40,7 +40,7 @@ export interface MachineIndexRow {
   /** Its tags: site, line, process and every attribute, as text; older servers leave it out. */
   tags?: Record<string, string>;
   health: MachineHealth;
-  /** The state its twin is watching in, when a twin watches it. */
+  /** Its twin's current state, when a twin runs for it. */
   state: string | null;
   /** The order of the handoff it holds. */
   job: string | null;
