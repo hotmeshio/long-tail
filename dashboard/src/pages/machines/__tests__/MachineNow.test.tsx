@@ -28,9 +28,9 @@ describe('NowSection', () => {
         <NowSection open={[ready, hold, job]} machine={machine('g1')} onOpen={vi.fn()} />
       </MemoryRouter>,
     );
-    expect(screen.getByText('Also open on g1 · 1')).toBeInTheDocument();
+    expect(screen.getByText('Open escalations · 1')).toBeInTheDocument();
     expect(screen.getByText('g1 held: plate PL-7 waits')).toBeInTheDocument();
-    expect(screen.getByText('Machine bookkeeping · 2')).toBeInTheDocument();
+    expect(screen.getByText('Gateway activity · 2')).toBeInTheDocument();
     expect(screen.queryByText('g1 is ready: the machine said it is ready')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show' }));
     expect(screen.getByText('g1 is ready: the machine said it is ready')).toBeInTheDocument();
@@ -43,6 +43,6 @@ describe('NowSection', () => {
         <NowSection open={[hold]} machine={machine('g1')} onOpen={vi.fn()} />
       </MemoryRouter>,
     );
-    expect(screen.queryByText(/Machine bookkeeping/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Gateway activity/)).not.toBeInTheDocument();
   });
 });

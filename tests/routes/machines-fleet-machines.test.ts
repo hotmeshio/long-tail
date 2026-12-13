@@ -131,6 +131,17 @@ describe('machines in a running fleet', () => {
     expect((await fetch(`${ctx.BASE}/machines/machines?sort=nope`, { headers: authHeaders(ctx.builderToken) })).status).toBe(400);
   });
 
+  it('filters machines by tags, refuses a malformed or unnamed tag, and lists every tag', async () => {
+    const get = (query: string) => fetch(`${ctx.BASE}/machines/machines${query}`, { headers: authHeaders(ctx.builderToken) });
+    const bySite = await (await get(`?tags=${encodeURIComponent(JSON.stringify({ site: SITE }))}`)).json();
+    expect(bySite.machines.length).toBeGreaterThan(0);
+    expect(bySite.machines.every((m: any) => m.tags.site === SITE)).toBe(true);
+    expect((await get('?tags=[1]')).status).toBe(400);
+    expect((await get(`?tags=${encodeURIComponent(JSON.stringify({ 'a b': 'x' }))}`)).status).toBe(400);
+    const { tags } = await (await get('/tags')).json();
+    expect(tags.site).toContain(SITE);
+  });
+
   it('refuses a change to a fleet that code declares and owns', async () => {
     await syncDeclaredLines([{ ...DEMO_FLEET, siteId: SITE, lineId: 'coded' }], true);
     const res = await call('PUT', machinePath('press-11', SITE, 'coded'), ctx.builderToken, { machine: { ...press, machineId: 'press-11' } });

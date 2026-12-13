@@ -5,6 +5,7 @@
 
 import { asFleet } from '../../lib/machines/fleet';
 import { listBrokers } from '../broker';
+import { fleetProvision } from './fleet-provision';
 import type { LineDef } from '../../lib/machines/line';
 import type { LineHealth, LineIndexRow, LineSummary } from '../../types/machines-view';
 import type { LineRecordWithHealth } from './registry';
@@ -28,6 +29,7 @@ export function toLineIndexRow(surface: LineSurface, record: LineRecordWithHealt
     definition: asFleet(record.definition) as unknown as Record<string, unknown>,
     stage: typeof record.definition.stage === 'number' ? record.definition.stage : null,
     governors,
+    provision: fleetProvision(record.siteId, record.lineId),
   };
 }
 

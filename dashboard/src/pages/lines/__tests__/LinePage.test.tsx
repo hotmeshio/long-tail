@@ -6,10 +6,11 @@ import type { ReactNode } from 'react';
 import type { LineSummaryMachine, LineView, MachineView } from '../../../api/machines';
 import { EventContext } from '../../../hooks/useEventContext';
 import type { NatsEventHandler } from '../../../lib/nats/types';
-import { machineViewStorageKey } from '../line-view-prefs';
 
 const mocks = vi.hoisted(() => ({
   line: { data: undefined as LineView | undefined, isLoading: false, error: null },
+  fleetIndex: { data: undefined as unknown },
+  invocable: { data: undefined as { workflow_type: string }[] | undefined },
   settings: { data: undefined as Record<string, unknown> | undefined },
   access: { isBuilder: false, isOps: true, canBulk: false },
   setPanel: vi.fn(),
@@ -19,6 +20,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../../api/machines', async (io) => ({
   ...(await io<typeof import('../../../api/machines')>()),
   useLine: () => mocks.line,
+  useLineIndex: () => mocks.fleetIndex,
+}));
+vi.mock('../../../api/workflows', async (io) => ({
+  ...(await io<typeof import('../../../api/workflows')>()),
+  useInvocableWorkflows: () => mocks.invocable,
 }));
 vi.mock('../../../api/settings', () => ({ useSettings: () => mocks.settings }));
 vi.mock('../../../hooks/useAccess', () => ({ useAccess: () => mocks.access }));
@@ -79,31 +85,63 @@ function setLine(count: number) {
 
 beforeEach(() => {
   localStorage.clear();
+  mocks.fleetIndex.data = undefined;
+  mocks.invocable.data = undefined;
   handlers = {};
   mocks.setPanel.mockReset();
   setLine(3);
 });
 
 describe('LinePage', () => {
-  it('selecting a machine opens its panel and follows it on the tape until released', () => {
+  it('says what the fleet is and how it is defined, and leads to its machines on the Machines page', () => {
+    mocks.fleetIndex.data = { lines: [{
+      siteId: SITE, lineId: LINE, stage: 2, governors: ['gantry'], source: 'code', version: 3, machines: [],
+      definition: { siteId: SITE, fleetId: LINE, addressing: 'learned', roles: { operator: 'floor-lead', receivers: ['harvesting', 'plating'] }, machines: [] },
+      health: { machines: 3, offline: 0, quiet: 0, alarms: 0, people: 0, handoff: 0, command: 0, attention: false },
+    }] };
     render(<LinePage />, { wrapper });
-    fireEvent.click(screen.getByText('m-2'));
-    expect(mocks.setPanel).toHaveBeenCalled();
-    const chip = screen.getByRole('button', { name: /m-2 release/ });
-    fireEvent.click(chip);
-    expect(screen.queryByRole('button', { name: /m-2 release/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Fleet facts' })).toHaveTextContent('gantry');
+    expect(screen.getByText('learned')).toBeInTheDocument();
+    expect(screen.getByText('floor-lead')).toBeInTheDocument();
+    expect(screen.getByText('harvesting, plating')).toBeInTheDocument();
+    expect(screen.getByTestId('fleet-machines')).toHaveAttribute('href', `/machines?tags=${encodeURIComponent(JSON.stringify({ fleet: LINE }))}`);
+    expect(screen.getByTestId('fleet-machines')).toHaveTextContent('3 machines on the Machines page');
   });
 
-
-  it('picks the view by count and keeps an override per line', () => {
-    setLine(20);
-    const { unmount } = render(<LinePage />, { wrapper });
-    expect(screen.getByLabelText('Machines region')).toHaveAttribute('data-view', 'rows');
-    fireEvent.click(screen.getByRole('radio', { name: 'Tiles' }));
-    expect(localStorage.getItem(machineViewStorageKey(SITE, LINE))).toBe('tiles');
-    unmount();
+  it('leaves the machines to the Machines page: no tiles, no machine panel', () => {
     render(<LinePage />, { wrapper });
-    expect(screen.getByLabelText('Machines region')).toHaveAttribute('data-view', 'tiles');
+    expect(screen.queryByLabelText('Machines region')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /m-2/ })).not.toBeInTheDocument();
+    expect(mocks.setPanel).not.toHaveBeenCalled();
+  });
+
+  it('links to the fleet\'s provisioning workflow on Invoke, with the site and fleet filled in, and offers no other way to add a machine', () => {
+    const row = (provision: string | null) => ({ lines: [{
+      siteId: SITE, lineId: LINE, stage: null, governors: [], provision, source: 'code', version: 1, machines: [], definition: { siteId: SITE, fleetId: LINE, machines: [] },
+      health: { machines: 3, offline: 0, quiet: 0, alarms: 0, people: 0, handoff: 0, command: 0, attention: false },
+    }] });
+    mocks.fleetIndex.data = row('provisionMachine');
+    mocks.invocable.data = [{ workflow_type: 'provisionMachine' }];
+    const { unmount } = render(<LinePage />, { wrapper });
+    const link = screen.getByTestId('provision-machine');
+    expect(link).toHaveTextContent('Provision a machine');
+    const url = new URL(link.getAttribute('href')!, 'http://x');
+    expect(url.pathname).toBe('/workflows/durable/invoke');
+    expect(url.searchParams.get('type')).toBe('provisionMachine');
+    expect(JSON.parse(url.searchParams.get('input')!)).toEqual({ siteId: SITE, fleetId: LINE });
+    expect(screen.queryByText(/Add a machine/)).not.toBeInTheDocument();
+    unmount();
+
+    mocks.invocable.data = [];
+    const second = render(<LinePage />, { wrapper });
+    expect(screen.queryByTestId('provision-machine')).not.toBeInTheDocument();
+    second.unmount();
+
+    mocks.fleetIndex.data = row(null);
+    mocks.invocable.data = [{ workflow_type: 'provisionMachine' }];
+    render(<LinePage />, { wrapper });
+    expect(screen.queryByTestId('provision-machine')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Add a machine/)).not.toBeInTheDocument();
   });
 
   it('adds the line to the event stream once', () => {

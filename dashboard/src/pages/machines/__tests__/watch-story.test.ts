@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { durationText, endingOf, keptOf, trackedOf } from '../watch-story';
+import { clauseKind, deadlineOf, durationMs, durationText, endingOf, eventKind, keptOf, trackedOf } from '../watch-story';
 
 describe('watch story', () => {
   it('reads durations as words', () => {
@@ -56,5 +56,28 @@ describe('watch story', () => {
     ]);
     expect(keptOf(null)).toEqual([]);
     expect(trackedOf('x')).toEqual([]);
+  });
+
+  it('reads a duration in milliseconds and dates an after clause from when the watch opened', () => {
+    expect(durationMs('6h')).toBe(6 * 3_600_000);
+    expect(durationMs('soon')).toBeNull();
+    expect(deadlineOf('after:1d', '2026-12-12T10:00:00.000Z')).toBe('2026-12-13T10:00:00.000Z');
+    expect(deadlineOf('is:alarm=raised', '2026-12-12T10:00:00.000Z')).toBeNull();
+    expect(deadlineOf('after:1d', null)).toBeNull();
+  });
+
+  it('names what each clause is about, so it can carry an icon', () => {
+    expect(clauseKind('is:alarm=raised')).toBe('alarm');
+    expect(clauseKind('is:presence=offline')).toBe('offline');
+    expect(clauseKind('is:presence=online')).toBe('online');
+    expect(clauseKind('is:ready=true')).toBe('ready');
+    expect(clauseKind('is:bay=A')).toBe('state');
+    expect(clauseKind('after:6h')).toBe('timer');
+    expect(clauseKind('aggregate:stops>=1')).toBe('count');
+    expect(clauseKind('on:started|queued')).toBe('job');
+    expect(clauseKind('on:progress when stage=done')).toBe('progress');
+    expect(clauseKind('on:custom')).toBe('event');
+    expect(clauseKind('any')).toBe('group');
+    expect(eventKind('alarm')).toBe('alarm');
   });
 });

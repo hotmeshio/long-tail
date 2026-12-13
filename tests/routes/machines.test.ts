@@ -118,6 +118,9 @@ describe('machines routes', () => {
     const paged = await (await fetch(`${ctx.BASE}/machines/lines?sort=site&limit=1&offset=2`, { headers: authHeaders(ctx.builderToken) })).json();
     expect(paged).toMatchObject({ total: 3, limit: 1, offset: 2 });
     expect(paged.lines.map((l: any) => l.lineId)).toEqual(['b']);
+    const one = await (await fetch(`${ctx.BASE}/machines/lines?site=${OTHER_SITE}&fleet=b`, { headers: authHeaders(ctx.builderToken) })).json();
+    expect(one.lines.map((l: any) => l.lineId)).toEqual(['b']);
+    expect(one.sites).toEqual([]);
     expect((await fetch(`${ctx.BASE}/machines/lines?sort=sideways`, { headers: authHeaders(ctx.builderToken) })).status).toBe(400);
 
     const settings = await (await fetch(`${ctx.BASE}/settings`)).json();

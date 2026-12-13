@@ -13,7 +13,7 @@ describe('machine display', () => {
   it('says what is wrong in a few words, and nothing when nothing is', () => {
     expect(conditionOf(machine('p1'))).toBe('');
     expect(conditionOf(machine('p1', { enabled: false, health: { ...machine('p1').health, offline: true, alarms: 2, people: 1 } })))
-      .toBe('out of service · offline · 2 alarms · 1 for a person');
+      .toBe('out of service · offline · 2 alarms · 1 open escalation');
     expect(conditionOf(machine('p1', { health: { ...machine('p1').health, holds: 1, heldFor: 'plate waits', attention: true } }))).toBe('held');
   });
 
@@ -24,7 +24,9 @@ describe('machine display', () => {
   it('groups by fleet, process or state, in page order, and not when attention orders the page', () => {
     const rows = [machine('p1', { state: 'printing' }), machine('p2', { state: 'idling', health: { ...machine('p2').health, attention: true } }), machine('p3', { state: 'printing' })];
     expect(groupMachines(rows, 'state')!.map((g) => [g.label, g.machines.length, g.attention])).toEqual([['printing', 2, 0], ['idling', 1, 1]]);
-    expect(groupMachines(rows, 'fleet')!.map((g) => g.label)).toEqual(['shop · printers']);
+    expect(groupMachines(rows, 'fleet')!.map((g) => g.label)).toEqual(['shop | printers']);
+    const lined = [machine('p1', { line: 'line-1' }), machine('p2', { line: 'line-2' }), machine('p3', { line: 'line-1' })];
+    expect(groupMachines(lined, 'fleet')!.map((g) => [g.path, g.machines.length])).toEqual([[['shop', 'line-1', 'printers'], 2], [['shop', 'line-2', 'printers'], 1]]);
     expect(groupMachines([machine('p4')], 'state')![0].label).toBe('no twin');
     expect(groupMachines(rows, 'attention')).toBeNull();
   });

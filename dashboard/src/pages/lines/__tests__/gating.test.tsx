@@ -49,7 +49,7 @@ describe('Lines nav entry', () => {
   it('renders for ops and builders when lines are declared', () => {
     const { unmount } = render(<ChoreographySidebar isOps canSeePaceBoard showLines />, { wrapper: navWrapper });
     expect(screen.getByText('Machines').closest('a')).toHaveAttribute('href', '/machines');
-    expect(screen.getByText('Fleets').closest('a')).toHaveAttribute('href', '/fleets');
+    expect(screen.queryByText('Fleets')).not.toBeInTheDocument();
     unmount();
     render(<ChoreographySidebar isBuilder showLines />, { wrapper: navWrapper });
     expect(screen.getByText('Machines')).toBeInTheDocument();

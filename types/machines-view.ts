@@ -192,6 +192,8 @@ export interface LineIndexRow extends LineSummary {
   stage: number | null;
   /** The brokers that govern the fleet, by name. */
   governors: string[];
+  /** The workflow that provisions the fleet's machines, when code names one. */
+  provision: string | null;
 }
 
 /** A production line on a site: the fleets with a machine on it. */
@@ -255,6 +257,8 @@ export interface MachineIndexRow {
   attributes: Record<string, string | number | boolean>;
   /** The production line the machine serves, when it names one. */
   line: string | null;
+  /** Its tags: site, line, process and every attribute, as text. A filter may ask for any of them. */
+  tags: Record<string, string>;
   health: MachineHealth;
   /** The state its twin last parked a watch for (the watch's subtype), when a twin watches it. */
   state: string | null;

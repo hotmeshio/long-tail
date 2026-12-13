@@ -31,7 +31,7 @@ export function conditionOf(row: MachineIndexRow): string {
   if (row.health.offline) parts.push('offline');
   else if (row.health.quiet) parts.push('quiet');
   if (row.health.alarms) parts.push(`${row.health.alarms} alarm${row.health.alarms === 1 ? '' : 's'}`);
-  if (row.health.people) parts.push(`${row.health.people} for a person`);
+  if (row.health.people) parts.push(`${row.health.people} open escalation${row.health.people === 1 ? '' : 's'}`);
   if (row.health.holds) parts.push('held');
   return parts.join(' · ');
 }
@@ -44,24 +44,34 @@ export function attributesLine(attributes: MachineIndexRow['attributes']): strin
 }
 
 export const MACHINE_SORT_OPTIONS: { value: MachineSort; label: string }[] = [
-  { value: 'fleet', label: 'By fleet' },
-  { value: 'process', label: 'By process' },
-  { value: 'state', label: 'By state' },
-  { value: 'attention', label: 'Attention first' },
+  { value: 'attention', label: 'None' },
+  { value: 'site', label: 'Site' },
+  { value: 'fleet', label: 'Fleet' },
+  { value: 'line', label: 'Line' },
+  { value: 'process', label: 'Process' },
+  { value: 'state', label: 'State' },
 ];
 
 export interface MachineGroup {
   key: string;
   label: string;
+  /** The band's title from the top down, such as site, line, fleet. */
+  path: string[];
   machines: MachineIndexRow[];
   attention: number;
 }
 
-const GROUP_KEY: Partial<Record<MachineSort, (row: MachineIndexRow) => { key: string; label: string }>> = {
-  fleet: (r) => ({ key: `${r.siteId}/${r.fleetId}`, label: `${r.siteId} · ${r.fleetId}` }),
-  process: (r) => ({ key: r.process, label: r.process }),
-  state: (r) => ({ key: r.state ?? NO_STATE, label: r.state ?? 'no twin' }),
+/** Where a row's band sits: a fleet band reads site, then line, then fleet. */
+const GROUP_KEY: Partial<Record<MachineSort, (row: MachineIndexRow) => { key: string; path: string[] }>> = {
+  fleet: (r) => ({ key: `${r.siteId}/${r.line ?? ''}/${r.fleetId}`, path: [r.siteId, ...(r.line ? [r.line] : []), r.fleetId] }),
+  site: (r) => ({ key: r.siteId, path: [r.siteId] }),
+  line: (r) => ({ key: r.line ?? '', path: [r.line ?? 'Site-wide'] }),
+  process: (r) => ({ key: r.process, path: [r.process] }),
+  state: (r) => ({ key: r.state ?? NO_STATE, path: [r.state ?? 'no twin'] }),
 };
+
+/** The separator between the levels of a band's title. */
+export const GROUP_PATH_SEPARATOR = ' | ';
 
 /** Rows under the heading their sort puts them in, in page order; null when the sort has no headings. */
 export function groupMachines(rows: MachineIndexRow[], sort: MachineSort): MachineGroup[] | null {
@@ -69,8 +79,8 @@ export function groupMachines(rows: MachineIndexRow[], sort: MachineSort): Machi
   if (!keyOf) return null;
   const groups = new Map<string, MachineGroup>();
   for (const row of rows) {
-    const { key, label } = keyOf(row);
-    const group = groups.get(key) ?? { key, label, machines: [], attention: 0 };
+    const { key, path } = keyOf(row);
+    const group = groups.get(key) ?? { key, label: path.join(GROUP_PATH_SEPARATOR), path, machines: [], attention: 0 };
     group.machines.push(row);
     if (row.health.attention) group.attention += 1;
     groups.set(key, group);

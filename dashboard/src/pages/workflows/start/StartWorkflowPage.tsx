@@ -8,8 +8,7 @@ import type { InvocableWorkflow, WorkflowTier } from '../../../api/types';
 import { WorkflowSelector, workflowQueues, firstWorkflowType } from './WorkflowSelector';
 import { identifierToTitle } from '../../../lib/identifier-label';
 import { StartNowPanel } from './StartNowPanel';
-
-const TYPE_PARAM = 'type';
+import { INVOKE_INPUT_PARAM, INVOKE_TYPE_PARAM as TYPE_PARAM, parseInvokeInput } from '../../../lib/invoke-url';
 // A few dozen workflows read fine grouped by queue; the filters wait for scale to demand them.
 const LIST_FILTERS_VISIBLE = false;
 
@@ -18,6 +17,8 @@ const LIST_FILTERS_VISIBLE = false;
  * one chosen. The list is grouped by queue and takes a quarter of the row;
  * the form takes the rest. Selection lives in `?type=`, and the first row
  * is preselected so the page opens on a form, never on an empty column.
+ * `?input=` is a JSON object the opened workflow's form starts at; choosing
+ * another workflow drops it.
  */
 export function StartWorkflowPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -28,6 +29,8 @@ export function StartWorkflowPage() {
   const compact = useMediaQuery('(max-width: 1279px)');
 
   const selectedType = searchParams.get(TYPE_PARAM) ?? '';
+  const rawInput = searchParams.get(INVOKE_INPUT_PARAM);
+  const prefill = useMemo(() => parseInvokeInput(rawInput), [rawInput]);
   const [search, setSearch] = useState('');
   const [activeQueue, setActiveQueue] = useState<string | null>(null);
 
@@ -48,6 +51,7 @@ export function StartWorkflowPage() {
           const next = new URLSearchParams(prev);
           if (value) next.set(TYPE_PARAM, value);
           else next.delete(TYPE_PARAM);
+          next.delete(INVOKE_INPUT_PARAM);
           return next;
         },
         { replace: opts.replace ?? false },
@@ -73,7 +77,7 @@ export function StartWorkflowPage() {
 
   const queues = workflowQueues(workflows);
   const form = selected
-    ? <StartNowPanel selected={selected} />
+    ? <StartNowPanel selected={selected} prefill={prefill} />
     : <p className="text-xs text-text-tertiary">Choose a tool to begin.</p>;
 
   return (

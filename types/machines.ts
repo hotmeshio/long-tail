@@ -152,6 +152,11 @@ export interface FleetDef {
    * beside the fleet they serve. Each runs as the fleet's account unless it names `executeAs`.
    */
   governors?: LTBrokerConfig[];
+  /**
+   * The workflow that brings a machine onto the fleet, by its registered name. The fleet's page
+   * links to it on Invoke, with `siteId` and `fleetId` filled in for the fields that take them.
+   */
+  provision?: string;
 }
 
 export interface InboundMessage {
