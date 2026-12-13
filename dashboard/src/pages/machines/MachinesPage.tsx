@@ -3,13 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import {
   MACHINE_INDEX_QUERY_KEY,
-  MACHINE_SORTS,
   MACHINE_TAGS_QUERY_KEY,
   NO_STATE,
   machinePath,
   parseTags,
   tagsText,
   useMachineIndex,
+  useDeclaredFacets,
   useMachineTags,
   type MachineCounts,
   type MachineIndexRow,
@@ -33,7 +33,7 @@ import type { NatsLTEvent } from '../../lib/nats/types';
 import { DECLARE_PANEL_KEY, DECLARE_PANEL_WIDTH, LineDeclarePanel } from '../lines/LineDeclarePanel';
 import { machineColumns, machineRowClass } from './MachineColumns';
 import { TagChips, TagPicker } from './TagFilter';
-import { MACHINE_SORT_OPTIONS, groupMachines, stateOrder, type MachineGroup } from './machine-display';
+import { groupMachines, machineSortOptions, stateOrder, type MachineGroup } from './machine-display';
 
 const PAGE_SIZE = 100;
 const DEFAULT_SORT: MachineSort = 'attention';
@@ -137,7 +137,9 @@ export function MachinesPage() {
     pageSize: PAGE_SIZE,
   });
   const q = useDebouncedValue(filters.q);
-  const sort = ((MACHINE_SORTS as readonly string[]).includes(filters.sort) ? filters.sort : DEFAULT_SORT) as MachineSort;
+  const { data: facets = [] } = useDeclaredFacets();
+  const sortOptions = useMemo(() => machineSortOptions(facets), [facets]);
+  const sort = (sortOptions.some((o) => o.value === filters.sort) ? filters.sort : DEFAULT_SORT) as MachineSort;
   const attention = filters.attention === ATTENTION_ON;
   const tags = useMemo(() => parseTags(filters.tags), [filters.tags]);
   const setTags = useCallback((next: Record<string, string>) => setFilter('tags', tagsText(next)), [setFilter]);
@@ -221,7 +223,7 @@ export function MachinesPage() {
           </>
         }
       >
-        <FilterSelect label="Group" value={sort} onChange={(v) => setFilter('sort', v)} options={MACHINE_SORT_OPTIONS} required />
+        <FilterSelect label="Group" value={sort} onChange={(v) => setFilter('sort', v)} options={sortOptions} required />
         <FilterInput label="Search" value={filters.q} onChange={(v) => setFilter('q', v)} placeholder="machine, address, any tag" />
         <TagPicker known={known} onAdd={addTag} />
       </FilterBar>

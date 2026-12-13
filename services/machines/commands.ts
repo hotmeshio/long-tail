@@ -32,7 +32,7 @@ export function targetOf(machine: { siteId: string; fleetId: string; machineId: 
 
 /** The row that asks a machine for `op`: pass it to conditional(), or create it through the API. */
 export function commandRow(target: CommandTarget, op: string, args: Record<string, unknown> = {}) {
-  const metadata: CommandFacets = { siteId: target.siteId, lineId: target.lineId, machineId: target.machineId, op, args };
+  const metadata: CommandFacets = { siteId: target.siteId, lineId: target.lineId, fleetId: target.lineId, machineId: target.machineId, op, args };
   const recipe = args.recipe as { id?: string; version?: string } | undefined;
   return {
     role: target.role,
@@ -51,7 +51,7 @@ export function holdRow(target: CommandTarget, reason: string) {
     type: ROW_TYPE.MACHINE_HOLD,
     description: `${target.machineId} is held: ${reason}`,
     priority: 2,
-    metadata: { siteId: target.siteId, lineId: target.lineId, machineId: target.machineId, reason } as Record<string, unknown>,
+    metadata: { siteId: target.siteId, lineId: target.lineId, fleetId: target.lineId, machineId: target.machineId, reason } as Record<string, unknown>,
   };
 }
 

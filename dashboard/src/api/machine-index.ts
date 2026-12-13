@@ -69,7 +69,14 @@ export interface MachineIndex {
 }
 
 export const MACHINE_SORTS = ['fleet', 'site', 'line', 'process', 'state', 'attention'] as const;
-export type MachineSort = (typeof MACHINE_SORTS)[number];
+/** A named sort, or `tag:<key>`: grouped by a tag the fleets stamp on their rows. */
+export type MachineSort = (typeof MACHINE_SORTS)[number] | `tag:${string}`;
+const TAG_SORT_PREFIX = 'tag:';
+
+/** The sort that groups by a tag. */
+export const tagSort = (key: string): MachineSort => `${TAG_SORT_PREFIX}${key}`;
+/** The tag a sort groups by, or null for a named sort. */
+export const tagOfSort = (sort: string): string | null => (sort.startsWith(TAG_SORT_PREFIX) ? sort.slice(TAG_SORT_PREFIX.length) : null);
 
 /** The state filter for machines no twin watches. */
 export const NO_STATE = 'none';
@@ -129,19 +136,32 @@ export async function fetchMachineIndex(params: MachineIndexParams): Promise<Mac
 
 export const MACHINE_TAGS_QUERY_KEY = 'machineTags';
 
+interface MachineTagsReply {
+  tags: Record<string, string[]>;
+  /** The tags enabled fleets stamp on their machines' rows. */
+  facets?: string[];
+}
+
+async function fetchMachineTags(): Promise<MachineTagsReply> {
+  try {
+    return await apiFetch<MachineTagsReply>(`${MACHINES_PATH}/tags`);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return { tags: {} };
+    throw err;
+  }
+}
+
 /** Every tag the machines carry, each with its values: what the tag filter suggests. */
 export function useMachineTags() {
-  return useQuery<Record<string, string[]>>({
-    queryKey: [MACHINE_TAGS_QUERY_KEY],
-    queryFn: async () => {
-      try {
-        return (await apiFetch<{ tags: Record<string, string[]> }>(`${MACHINES_PATH}/tags`)).tags;
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) return {};
-        throw err;
-      }
-    },
-    staleTime: 30_000,
+  return useQuery<MachineTagsReply, Error, Record<string, string[]>>({
+    queryKey: [MACHINE_TAGS_QUERY_KEY], queryFn: fetchMachineTags, staleTime: 30_000, select: (reply) => reply.tags,
+  });
+}
+
+/** The tags fleets stamp on their rows: what Machines can group by beyond its named sorts. */
+export function useDeclaredFacets() {
+  return useQuery<MachineTagsReply, Error, string[]>({
+    queryKey: [MACHINE_TAGS_QUERY_KEY], queryFn: fetchMachineTags, staleTime: 30_000, select: (reply) => reply.facets ?? [],
   });
 }
 
@@ -238,6 +258,24 @@ export function saveMachine(siteId: string, fleetId: string, machine: MachineDef
     method: 'PUT',
     body: JSON.stringify(version === undefined ? { machine } : { machine, version }),
   });
+}
+
+/** A change to a machine's facts: its line, description, and attributes set or removed. */
+export interface MachineFactChange {
+  line?: string | null;
+  description?: string;
+  attributes?: { set?: MachineAttributes; remove?: string[] };
+}
+
+export interface MachineFactUpdate {
+  machine: MachineDefinition;
+  version: number;
+  changed: boolean;
+}
+
+/** Change a machine's facts in place; its gateway keeps running. */
+export function updateMachineFacts(siteId: string, fleetId: string, machineId: string, change: MachineFactChange): Promise<MachineFactUpdate> {
+  return apiFetch<MachineFactUpdate>(machineApiPath(siteId, fleetId, machineId), { method: 'PATCH', body: JSON.stringify({ change }) });
 }
 
 /** Remove a machine that holds no open escalation. The reply carries no body. */

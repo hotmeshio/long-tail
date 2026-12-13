@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { Cpu, Settings2, TriangleAlert } from 'lucide-react';
-import { fleetPath, machinePath, type MachineIndexRow, type MachineSort } from '../../api/machine-index';
+import { fleetPath, machinePath, tagOfSort, type MachineIndexRow, type MachineSort } from '../../api/machine-index';
 import type { Column } from '../../components/common/data/DataTable';
 import { MACHINE_TONE_DOT, MACHINE_TONE_LABEL, conditionOf, machineTone } from './machine-display';
 
@@ -32,7 +32,8 @@ export interface MachineColumnHandlers {
 
 /** The tags a row shows, less the one its band already names. */
 export function shownTags(row: MachineIndexRow, groupedBy?: MachineSort | null): [string, string][] {
-  const hidden = (groupedBy && TAGS_BY_GROUP[groupedBy]) || [];
+  const tag = groupedBy ? tagOfSort(groupedBy) : null;
+  const hidden = tag ? [tag] : (groupedBy && TAGS_BY_GROUP[groupedBy]) || [];
   return Object.entries(rowTags(row)).filter(([key]) => !hidden.includes(key));
 }
 

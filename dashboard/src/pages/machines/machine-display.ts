@@ -1,4 +1,4 @@
-import { NO_STATE, type MachineIndexRow, type MachineSort } from '../../api/machine-index';
+import { NO_STATE, tagOfSort, tagSort, type MachineIndexRow, type MachineSort } from '../../api/machine-index';
 
 /** A machine at a glance: attention, out of service, at work, or idle. */
 export type MachineTone = 'attention' | 'disabled' | 'working' | 'idle';
@@ -52,6 +52,16 @@ export const MACHINE_SORT_OPTIONS: { value: MachineSort; label: string }[] = [
   { value: 'state', label: 'State' },
 ];
 
+/** Tags the named sorts already group by. */
+const NAMED_GROUP_TAGS = new Set(['site', 'fleet', 'line', 'process']);
+
+const labelOf = (key: string) => key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' ');
+
+/** The named sorts, then a group for each tag the fleets stamp on their rows, such as Cell. */
+export function machineSortOptions(facets: string[]): { value: MachineSort; label: string }[] {
+  return [...MACHINE_SORT_OPTIONS, ...facets.filter((k) => !NAMED_GROUP_TAGS.has(k)).map((k) => ({ value: tagSort(k), label: labelOf(k) }))];
+}
+
 export interface MachineGroup {
   key: string;
   label: string;
@@ -75,7 +85,10 @@ export const GROUP_PATH_SEPARATOR = ' | ';
 
 /** Rows under the heading their sort puts them in, in page order; null when the sort has no headings. */
 export function groupMachines(rows: MachineIndexRow[], sort: MachineSort): MachineGroup[] | null {
-  const keyOf = GROUP_KEY[sort];
+  const tag = tagOfSort(sort);
+  const keyOf = tag
+    ? (r: MachineIndexRow) => ({ key: r.tags?.[tag] ?? '', path: [r.tags?.[tag] ?? `No ${labelOf(tag).toLowerCase()}`] })
+    : GROUP_KEY[sort];
   if (!keyOf) return null;
   const groups = new Map<string, MachineGroup>();
   for (const row of rows) {

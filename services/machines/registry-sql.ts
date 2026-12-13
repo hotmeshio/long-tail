@@ -10,7 +10,7 @@ export const LINE_SOURCE = { CODE: 'code', API: 'api' } as const;
 
 const COLUMNS = 'site_id, line_id, definition, source, version, enabled, search_text, created_at, updated_at';
 
-/** An API write: insert, or replace and advance the version; $5 non-null requires that version. */
+/** An API write: insert, or replace and advance the version; $5 non-null requires that version. An unchanged definition writes nothing. */
 export const UPSERT_API_LINE = `
   INSERT INTO lt_machine_lines (site_id, line_id, definition, source, search_text)
   VALUES ($1, $2, $3::jsonb, '${LINE_SOURCE.API}', $4)
@@ -21,7 +21,10 @@ export const UPSERT_API_LINE = `
         enabled = true,
         version = lt_machine_lines.version + 1,
         updated_at = NOW()
-    WHERE $5::int IS NULL OR lt_machine_lines.version = $5::int
+    WHERE ($5::int IS NULL OR lt_machine_lines.version = $5::int)
+      AND (lt_machine_lines.definition IS DISTINCT FROM EXCLUDED.definition
+           OR lt_machine_lines.source <> '${LINE_SOURCE.API}'
+           OR NOT lt_machine_lines.enabled)
   RETURNING ${COLUMNS}`;
 
 /** A db-owned code line: first writer wins, an existing row is left as it is. */
@@ -48,6 +51,31 @@ export const APPLY_CODE_LINE = `
   RETURNING ${COLUMNS}`;
 
 export const GET_LINE = `SELECT ${COLUMNS} FROM lt_machine_lines WHERE site_id = $1 AND line_id = $2`;
+
+/** The fleet's row, locked until the transaction ends: concurrent changes to it wait their turn. */
+export const LOCK_LINE = `${GET_LINE} FOR UPDATE`;
+
+/** The fleet's rules, changed under the lock at boot: its definition, one version on, its owner kept. */
+export const WRITE_LOCKED_RULES = `
+  UPDATE lt_machine_lines
+  SET definition = $3::jsonb,
+      search_text = $4,
+      version = version + 1,
+      updated_at = NOW()
+  WHERE site_id = $1 AND line_id = $2
+  RETURNING ${COLUMNS}`;
+
+/** A change made under the lock: the new definition, one version on. */
+export const WRITE_LOCKED_LINE = `
+  UPDATE lt_machine_lines
+  SET definition = $3::jsonb,
+      source = '${LINE_SOURCE.API}',
+      search_text = $4,
+      enabled = true,
+      version = version + 1,
+      updated_at = NOW()
+  WHERE site_id = $1 AND line_id = $2
+  RETURNING ${COLUMNS}`;
 
 export const DELETE_LINE = `DELETE FROM lt_machine_lines WHERE site_id = $1 AND line_id = $2 RETURNING ${COLUMNS}`;
 

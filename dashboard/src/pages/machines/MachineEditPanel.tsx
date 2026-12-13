@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import { ApiError } from '../../api/client';
-import { removeMachine, saveMachine, type MachineAttributes, type MachineDefinition } from '../../api/machine-index';
+import { removeMachine, saveMachine, updateMachineFacts, type MachineAttributes, type MachineDefinition, type MachineFactChange } from '../../api/machine-index';
 
 export const MACHINE_EDIT_PANEL_KEY = 'machine-edit';
 export const MACHINE_EDIT_PANEL_WIDTH = 460;
@@ -28,6 +28,19 @@ function rowsOf(attributes: MachineAttributes | undefined): AttributeRow[] {
   return Object.entries(attributes ?? {}).map(([name, value]) => ({ name, value: String(value) }));
 }
 
+/** What changed in the machine's facts, as a change naming only those fields. */
+export function factChange(machine: MachineDefinition, next: { line: string; description: string; attributes: MachineAttributes }): MachineFactChange {
+  const change: MachineFactChange = {};
+  const line = typeof machine.line === 'string' ? machine.line : '';
+  if (next.line !== line) change.line = next.line || null;
+  if (next.description !== machine.description) change.description = next.description;
+  const before = machine.attributes ?? {};
+  const set = Object.fromEntries(Object.entries(next.attributes).filter(([k, v]) => before[k] !== v));
+  const remove = Object.keys(before).filter((k) => !(k in next.attributes));
+  if (Object.keys(set).length || remove.length) change.attributes = { ...(Object.keys(set).length ? { set } : {}), ...(remove.length ? { remove } : {}) };
+  return change;
+}
+
 function messageOf(err: unknown): string {
   if (err instanceof ApiError && err.status === 409) return err.message;
   return (err as Error).message;
@@ -35,8 +48,9 @@ function messageOf(err: unknown): string {
 
 /**
  * Change a machine in a running fleet, take it out of service or remove it.
- * The fleet runs again on the new definition on every replica; nothing
- * restarts. A machine joins through its fleet's provisioning workflow.
+ * A change to its line, description or attributes is made in place and its
+ * gateway keeps running; a new address or service state runs the fleet again.
+ * A machine joins through its fleet's provisioning workflow.
  */
 export function MachineEditPanel({
   siteId,
@@ -54,6 +68,7 @@ export function MachineEditPanel({
 }) {
   const [address, setAddress] = useState(String(machine.address ?? ''));
   const [description, setDescription] = useState(machine.description);
+  const [line, setLine] = useState(typeof machine.line === 'string' ? machine.line : '');
   const [service, setService] = useState<string>(machine.enabled === false ? SERVICE.OUT : SERVICE.IN);
   const [attributes, setAttributes] = useState<AttributeRow[]>(() => rowsOf(machine.attributes));
   const [busy, setBusy] = useState(false);
@@ -65,18 +80,26 @@ export function MachineEditPanel({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const id = machine.machineId;
-    const { address: _a, attributes: _attrs, enabled: _e, ...rest } = machine;
-    const next: MachineDefinition = {
-      ...rest,
-      description: description.trim() || id,
-      ...(address.trim() ? { address: address.trim() } : {}),
-      ...(service === SERVICE.OUT ? { enabled: false } : {}),
-      ...(attributes.some((r) => r.name.trim()) ? { attributes: attributesFrom(attributes) } : {}),
-    };
+    const facts = { line: line.trim(), description: description.trim() || id, attributes: attributesFrom(attributes) };
+    const enabled = service !== SERVICE.OUT;
+    const rerun = address.trim() !== String(machine.address ?? '') || enabled !== (machine.enabled !== false);
     setBusy(true);
     try {
-      await saveMachine(siteId, fleetId, next);
-      setOutcome({ ok: true, message: `${id} saved. Its gateway runs again with the change.` });
+      if (rerun) {
+        const { address: _a, attributes: _attrs, enabled: _e, line: _l, ...rest } = machine;
+        await saveMachine(siteId, fleetId, {
+          ...rest,
+          description: facts.description,
+          ...(facts.line ? { line: facts.line } : {}),
+          ...(address.trim() ? { address: address.trim() } : {}),
+          ...(enabled ? {} : { enabled: false }),
+          ...(Object.keys(facts.attributes).length ? { attributes: facts.attributes } : {}),
+        });
+        setOutcome({ ok: true, message: `${id} saved. Its gateway runs again with the change.` });
+      } else {
+        const out = await updateMachineFacts(siteId, fleetId, id, factChange(machine, facts));
+        setOutcome({ ok: true, message: out.changed ? `${id} saved. Its gateway keeps running.` : `${id} is unchanged.` });
+      }
       onDone(id);
     } catch (err) {
       setOutcome({ ok: false, message: messageOf(err) });
@@ -123,6 +146,11 @@ export function MachineEditPanel({
           <label htmlFor="machine-description" className="block text-2xs font-medium text-text-secondary uppercase tracking-wide">Description</label>
           <input id="machine-description" value={description} onChange={(e) => setDescription(e.target.value)} className="input mt-1 text-xs w-full" />
           <p className="text-2xs text-text-quaternary mt-1">Describe the machine for the people who work beside it.</p>
+        </div>
+        <div>
+          <label htmlFor="machine-line" className="block text-2xs font-medium text-text-secondary uppercase tracking-wide">Line</label>
+          <input id="machine-line" value={line} onChange={(e) => setLine(e.target.value)} className="input mt-1 font-mono text-xs w-48" />
+          <p className="text-2xs text-text-quaternary mt-1">Enter the production line it serves, such as line-01.</p>
         </div>
         <div>
           <label htmlFor="machine-service" className="block text-2xs font-medium text-text-secondary uppercase tracking-wide">

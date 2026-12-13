@@ -18,6 +18,7 @@ import type { LineDef } from '../../../lib/machines/line';
 import type { InspectResult, LineView } from '../../../types/machines-view';
 import { createMachinesServer, stopMachinesServer, MACHINE_TOOL } from '../../../system/mcp-servers/machines';
 import { MACHINE_TOOLS } from '../../../system/seed/tool-manifests-machines';
+import { MACHINE_FACT_TOOL } from '../../../system/mcp-servers/machine-fact-tools';
 import { builtinMcpServerFactories } from '../../../system';
 import { parseMcpResult } from '../../setup/mcp';
 import type { LTInstance } from '../../../types/startup';
@@ -89,8 +90,8 @@ describe('machines MCP server', () => {
     const registered = Object.keys((server as any)._registeredTools as Record<string, unknown>).sort();
     expect(registered).toEqual([...MACHINE_TOOLS.map((t) => t.name)].sort());
     for (const entry of MACHINE_TOOLS) expect(typeof entry.read_safe, `read_safe missing on ${entry.name}`).toBe('boolean');
-    expect(MACHINE_TOOLS.filter((t) => t.read_safe).map((t) => t.name).sort()).toEqual([MACHINE_TOOL.GET, MACHINE_TOOL.INSPECT, MACHINE_TOOL.LIST].sort());
-    expect(MACHINE_TOOLS.filter((t) => t.gate === 'admin').map((t) => t.name).sort()).toEqual([MACHINE_TOOL.DECLARE, MACHINE_TOOL.RETIRE].sort());
+    expect(MACHINE_TOOLS.filter((t) => t.read_safe).map((t) => t.name).sort()).toEqual([MACHINE_TOOL.GET, MACHINE_TOOL.INSPECT, MACHINE_TOOL.LIST, MACHINE_FACT_TOOL.LIST, MACHINE_FACT_TOOL.GET].sort());
+    expect(MACHINE_TOOLS.filter((t) => t.gate === 'admin').map((t) => t.name).sort()).toEqual([MACHINE_TOOL.DECLARE, MACHINE_TOOL.RETIRE, MACHINE_FACT_TOOL.UPDATE].sort());
     expect(builtinMcpServerFactories['long-tail-machines']?.config?.toolManifest).toBe(MACHINE_TOOLS);
     await server.close();
   });

@@ -9,15 +9,21 @@
 import { getPool } from '../../lib/db';
 import { machineRole, type MachineDef } from '../../lib/machines/line';
 import type { MachineCounts, MachineIndex, MachineIndexRow } from '../../types/machines-view';
+import { MACHINE_TAG, TAG_KEY, machineTags } from '../../lib/machines/tags';
 import { ROW_TYPE } from './contracts';
 
 export const MACHINE_SORT = { FLEET: 'fleet', SITE: 'site', LINE: 'line', PROCESS: 'process', STATE: 'state', ATTENTION: 'attention' } as const;
-export type MachineSort = typeof MACHINE_SORT[keyof typeof MACHINE_SORT];
+/** A named sort, or `tag:<key>`: grouped by that tag's value, such as `tag:cell`. */
+export type MachineSort = typeof MACHINE_SORT[keyof typeof MACHINE_SORT] | `tag:${string}`;
+const TAG_SORT_PREFIX = 'tag:';
 
-/** The tags every machine carries from where it is defined; any other tag is one of its attributes. */
-export const MACHINE_TAG = { SITE: 'site', FLEET: 'fleet', LINE: 'line', PROCESS: 'process' } as const;
-/** A tag name a filter may use: letters, digits and underscores. */
-export const TAG_KEY = /^[a-zA-Z0-9_]+$/;
+/** Whether `sort` is one the index orders by: a named sort, or `tag:` and a tag name. */
+export function isMachineSort(sort: string): sort is MachineSort {
+  if (sort.startsWith(TAG_SORT_PREFIX)) return TAG_KEY.test(sort.slice(TAG_SORT_PREFIX.length));
+  return (Object.values(MACHINE_SORT) as string[]).includes(sort);
+}
+
+export { MACHINE_TAG, TAG_KEY, machineTags } from '../../lib/machines/tags';
 
 /** A tag name a filter refused. */
 export class BadMachineTag extends Error {
@@ -93,7 +99,7 @@ const MACHINES_CTE = `
   )`;
 
 // Within each group, machines that need attention come first.
-const ORDER: Record<MachineSort, string> = {
+const ORDER: Record<typeof MACHINE_SORT[keyof typeof MACHINE_SORT], string> = {
   fleet: "site_id, def->>'line' NULLS LAST, stage NULLS LAST, line_id, attention DESC, ord",
   site: 'site_id, attention DESC, line_id, ord',
   line: "def->>'line' NULLS LAST, attention DESC, site_id, line_id, ord",
@@ -113,6 +119,17 @@ const TAG_COLUMN: Record<string, string> = {
   [MACHINE_TAG.LINE]: "def->>'line'",
   [MACHINE_TAG.PROCESS]: "def->>'process'",
 };
+
+/** The ORDER BY for a sort: a tag sort groups by the tag's value, machines needing attention first in each. */
+function orderOf(sort: MachineSort | undefined): string {
+  if (sort?.startsWith(TAG_SORT_PREFIX)) {
+    const key = sort.slice(TAG_SORT_PREFIX.length);
+    if (!TAG_KEY.test(key)) throw new BadMachineTag(key);
+    const column = TAG_COLUMN[key] ?? `def->'attributes'->>'${key}'`;
+    return `${column} NULLS LAST, attention DESC, site_id, line_id, ord`;
+  }
+  return ORDER[(sort ?? MACHINE_SORT.FLEET) as keyof typeof ORDER] ?? ORDER.fleet;
+}
 
 /** Every tag a query asks for, the named params folded in. */
 function tagsOf(query: MachineIndexQuery): Record<string, string> {
@@ -141,14 +158,6 @@ function filtersOf(query: MachineIndexQuery, params: unknown[], withState: boole
 
 const where = (clauses: string[]) => (clauses.length ? `WHERE ${clauses.join(' AND ')}` : '');
 
-/** A machine's tags: its site, line and process, and every attribute, as text. */
-export function machineTags(siteId: string, def: MachineDef): Record<string, string> {
-  const tags: Record<string, string> = { [MACHINE_TAG.SITE]: siteId };
-  if (def.line) tags[MACHINE_TAG.LINE] = def.line;
-  if (def.process) tags[MACHINE_TAG.PROCESS] = def.process;
-  for (const [key, value] of Object.entries(def.attributes ?? {})) tags[key] = String(value);
-  return tags;
-}
 
 const ENABLED_MACHINES = `
   SELECT l.site_id, l.line_id, m AS def
@@ -165,6 +174,18 @@ export async function listMachineTags(): Promise<Record<string, string[]>> {
     for (const [key, value] of Object.entries(machineTags(r.site_id, r.def as MachineDef))) note(key, value);
   }
   return Object.fromEntries([...values.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, set]) => [key, [...set].sort()]));
+}
+
+const DECLARED_FACETS = `
+  SELECT DISTINCT f AS key
+  FROM lt_machine_lines l, jsonb_array_elements_text(CASE WHEN jsonb_typeof(l.definition->'facets') = 'array' THEN l.definition->'facets' ELSE '[]'::jsonb END) AS f
+  WHERE l.enabled
+  ORDER BY 1`;
+
+/** The tags enabled fleets stamp on their machines' rows: what the Machines page can group by beyond its named sorts. */
+export async function listDeclaredFacets(): Promise<string[]> {
+  const { rows } = await getPool().query(DECLARED_FACETS);
+  return rows.map((r: { key: string }) => r.key);
 }
 
 function toRow(r: any): MachineIndexRow {
@@ -185,7 +206,7 @@ function toRow(r: any): MachineIndexRow {
 export async function listMachines(query: MachineIndexQuery = {}): Promise<MachineIndex> {
   const limit = Math.min(Math.max(1, query.limit ?? DEFAULT_MACHINE_PAGE), MAX_MACHINE_PAGE);
   const offset = Math.max(0, query.offset ?? 0);
-  const order = ORDER[query.sort ?? MACHINE_SORT.FLEET] ?? ORDER.fleet;
+  const order = orderOf(query.sort);
   const params: unknown[] = [];
   const clauses = filtersOf(query, params, true);
   const countParams: unknown[] = [];

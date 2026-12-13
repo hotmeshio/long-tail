@@ -8,7 +8,7 @@
  */
 
 import type { AnswerRequest, Inspection, NoticeRequest } from '../../lib/machines/protocol';
-import { REQUEST_ITEM, ROW_TYPE, noticeSignalKey, requestSignalKey, type NoticeFacets, type RequestAnswer, type RequestFacets } from './contracts';
+import { REQUEST_ITEM, ROW_TYPE, noticeSignalKey, rowFleetId, requestSignalKey, type NoticeFacets, type RequestAnswer, type RequestFacets } from './contracts';
 import type { CreateRowInput } from './gateway/actions';
 
 /** The id an answer or a notice names: the codec's, else the message's receipt id, else its envelope id. */
@@ -26,7 +26,7 @@ function messageName(event: Record<string, unknown>, fallback: string): string {
 /** The row a machine message's request is parked as; `role` empty means the machine's own role. */
 export function requestRow(siteId: string, lineId: string, machineId: string, ref: string, answer: AnswerRequest, event: Record<string, unknown>): CreateRowInput {
   const metadata: RequestFacets = {
-    siteId, lineId, machineId, op: answer.op, ref, event,
+    siteId, lineId, fleetId: lineId, machineId, op: answer.op, ref, event,
     ...(typeof answer.withinMs === 'number' && answer.withinMs > 0 ? { withinMs: answer.withinMs } : {}),
   };
   return {
@@ -45,7 +45,7 @@ export function requestRow(siteId: string, lineId: string, machineId: string, re
 export function noticeRow(siteId: string, lineId: string, machineId: string, ref: string, notice: NoticeRequest, event: Record<string, unknown>): CreateRowInput {
   const kind = typeof notice.kind === 'string' && notice.kind ? notice.kind : undefined;
   const metadata: NoticeFacets = {
-    siteId, lineId, machineId, ref, event,
+    siteId, lineId, fleetId: lineId, machineId, ref, event,
     ...(kind ? { kind } : {}),
     ...(typeof notice.withinMs === 'number' && notice.withinMs > 0 ? { withinMs: notice.withinMs } : {}),
   };
@@ -62,11 +62,12 @@ export function noticeRow(siteId: string, lineId: string, machineId: string, ref
 
 /** A machine-notice row's facets; null when the line, machine or ref is missing. */
 export function readNoticeFacets(md: Record<string, any> = {}): NoticeFacets | null {
-  if (!md.siteId || !md.lineId || !md.machineId || !md.ref) return null;
+  const lineId = rowFleetId(md);
+  if (!md.siteId || !lineId || !md.machineId || !md.ref) return null;
   const event = md.event && typeof md.event === 'object' && !Array.isArray(md.event) ? md.event : {};
   const withinMs = typeof md.withinMs === 'number' && md.withinMs > 0 ? md.withinMs : undefined;
   return {
-    siteId: String(md.siteId), lineId: String(md.lineId), machineId: String(md.machineId), ref: String(md.ref), event,
+    siteId: String(md.siteId), lineId, machineId: String(md.machineId), ref: String(md.ref), event,
     ...(typeof md.kind === 'string' && md.kind ? { kind: md.kind } : {}),
     ...(withinMs ? { withinMs } : {}),
   };
@@ -81,11 +82,12 @@ export function readParkedFacets(type: string | undefined, md: Record<string, an
 
 /** A machine-request row's facets; null when the line, machine, op or ref is missing. */
 export function readRequestFacets(md: Record<string, any> = {}): RequestFacets | null {
-  if (!md.siteId || !md.lineId || !md.machineId || !md.op || !md.ref) return null;
+  const lineId = rowFleetId(md);
+  if (!md.siteId || !lineId || !md.machineId || !md.op || !md.ref) return null;
   const event = md.event && typeof md.event === 'object' && !Array.isArray(md.event) ? md.event : {};
   const withinMs = typeof md.withinMs === 'number' && md.withinMs > 0 ? md.withinMs : undefined;
   return {
-    siteId: String(md.siteId), lineId: String(md.lineId), machineId: String(md.machineId), op: String(md.op), ref: String(md.ref), event,
+    siteId: String(md.siteId), lineId, machineId: String(md.machineId), op: String(md.op), ref: String(md.ref), event,
     ...(withinMs ? { withinMs } : {}),
   };
 }

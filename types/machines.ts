@@ -119,6 +119,14 @@ export interface LineDef {
   addressing?: 'declared' | 'learned';
   /** Where the fleet stands along its line, for display: lower first. */
   stage?: number;
+  /**
+   * Tags every row for one of these machines carries as metadata facets, stamped from the
+   * registry when the row is written and kept current on its pending rows when the machine
+   * changes: `line`, `process`, or any attribute, such as `['line', 'cell', 'filament']`.
+   */
+  facets?: string[];
+  /** Tag tuples no two machines in the fleet may share, such as `[['line', 'position']]`. */
+  unique?: string[][];
 }
 
 /**
@@ -147,6 +155,10 @@ export interface FleetDef {
   reset?: boolean;
   /** Where the fleet stands along its line, for display: lower first. */
   stage?: number;
+  /** Tags its machines' rows carry as facets, from the registry. */
+  facets?: LineDef['facets'];
+  /** Tag tuples no two of its machines may share. */
+  unique?: LineDef['unique'];
   /**
    * The brokers that govern the fleet: the same objects `start({ brokers })` takes, declared
    * beside the fleet they serve. Each runs as the fleet's account unless it names `executeAs`.
