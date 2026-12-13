@@ -408,6 +408,40 @@ A message the host must record but not answer, such as material taken off a mach
 
 A request or notice can start a workflow the moment it is parked: the codec names the workflow type, and the workflow starts once with `{ rowId, type, siteId, lineId, machineId, op?, ref, event }`. Its id comes from the escalation's id, so a repeated message starts nothing twice. A request with `withinMs` still open after that long parks one `machine-request-overdue` escalation on the operator role.
 
+### Handle a request or notice in place
+
+Many requests have an answer the host can read at once, and many notices only need recording. The codec names a handler on the message (`answer.handle` or `notice.handle`), and the deployment registers it by name:
+
+```typescript
+machines: {
+  fleets,
+  handlers: {
+    materialAck: async ({ machineId, ref, event, signal }) => {
+      const lot = await lots.current(machineId, { signal });
+      return lot ? { answer: { args: { accepted: true, lot } } } : { park: true, reason: 'no lot loaded' };
+    },
+    plateOut: async ({ ref, event }) => {
+      await plates.recordLeft(ref, event);
+      return { recorded: true };
+    },
+  },
+}
+```
+
+A handler receives `{ kind, siteId, lineId, machineId, ref, op?, noticeKind?, event, signal }` and returns one of:
+
+| Result | Request | Notice |
+|---|---|---|
+| `{ answer: { args, op? } }` | Sent once as `op` (the request's op by default), naming `ref`. No escalation. | Parks |
+| `{ recorded: true }` | Parks | Recorded. No escalation, nothing sent. |
+| `{ park: true, reason? }` | Parks | Parks |
+
+Parking is the path without a handler: the escalation, its workflow and its overdue watch, as above. A message also parks when its handler throws, names an op the line cannot send, or runs past `MACHINE_HANDLER_TIMEOUT_MS`. Past that time the handler's `signal` is aborted and anything it returns later is ignored. A handler name nobody registered parks every message that names it and is logged once.
+
+The machine's receipt goes out after the handler returns, or after the parked escalation exists. A message the machine sends again runs its handler again; the answer goes under the same command id each time (`<machineId>:<ref>:answer`), so key any write the handler makes by `ref`.
+
+One fleet's messages are handled one at a time, so a handler holds up every machine on its fleet while it runs. A handler reads and answers. Work that waits on a person or another machine returns `{ park: true }`.
+
 ## Codecs
 
 The gateway works in one shared vocabulary of events and commands. A codec translates a fleet's protocol into it:
@@ -573,6 +607,7 @@ These settings apply to every fleet and come from the environment:
 | `MACHINE_PROGRESS_STEP` | `25` | How far progress moves between kept items when a watch sets no `step` |
 | `MACHINE_WIRE_TELEMETRY` | `off` | `on` adds telemetry to the wire record |
 | `MACHINE_WIRE_WINDOW` | `500` | How many wire events a fleet's leader keeps for `GET .../wire` |
+| `MACHINE_HANDLER_TIMEOUT_MS` | `5000` | How long a request or notice handler runs before its message parks |
 
 ### Testing a codec
 

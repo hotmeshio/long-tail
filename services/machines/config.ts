@@ -7,6 +7,7 @@ import type { MqttEndpoint } from '../../types/machines';
 
 export type { MqttEndpoint };
 import { REPLY_DEADLINE_MS } from '../../lib/machines/protocol';
+import { DEFAULT_HANDLER_TIMEOUT_MS } from './gateway/handlers';
 
 export const MACHINE_TRANSPORT = { MEMORY: 'memory', NATS: 'nats', MQTT: 'mqtt' } as const;
 export type MachineTransportMode = typeof MACHINE_TRANSPORT[keyof typeof MACHINE_TRANSPORT];
@@ -42,6 +43,8 @@ export interface MachineLineConfig {
   wireTelemetry: boolean;
   /** How many of the line's last wire events the leader keeps for GET .../wire. */
   wireWindow: number;
+  /** How long a request or notice handler may run before its message parks. */
+  handlerTimeoutMs: number;
   ltBaseUrl: string;
 }
 
@@ -122,6 +125,7 @@ export function loadMachineLineConfig(env: Env = process.env): MachineLineConfig
     progressStep: percentStep(env, 'MACHINE_PROGRESS_STEP', 25),
     wireTelemetry: oneOf('MACHINE_WIRE_TELEMETRY', env.MACHINE_WIRE_TELEMETRY || SWITCH.OFF, Object.values(SWITCH)) === SWITCH.ON,
     wireWindow: Math.max(1, int(env, 'MACHINE_WIRE_WINDOW', 500)),
+    handlerTimeoutMs: Math.max(1, int(env, 'MACHINE_HANDLER_TIMEOUT_MS', DEFAULT_HANDLER_TIMEOUT_MS)),
     ltBaseUrl: env.LT_BASE_URL ?? 'http://localhost:3000',
   };
   if (transport === MACHINE_TRANSPORT.NATS) {

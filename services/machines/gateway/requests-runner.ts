@@ -4,13 +4,14 @@
  * its window passes, and send the answer a request row holds, then resolve it.
  */
 
-import { COMMAND_STATUS, ROW_TYPE, answerCommandId, rowFleetId, overdueSignalKey, rowWorkflowId, type RequestResolution, type RowWorkflowInput } from '../contracts';
+import { COMMAND_STATUS, ROW_TYPE, answerCommandId, handledAnswerCommandId, rowFleetId, overdueSignalKey, rowWorkflowId, type RequestResolution, type RowWorkflowInput } from '../contracts';
 import { readAnswer } from '../requests';
 import { machineById, machineRole, operatorRole, type LineDef } from '../../../lib/machines/line';
 import type { WireAction } from '../../../types/machines-view';
 import type { Action } from './actions';
 import type { Dispatcher } from './dispatcher';
 import { VERB_OUTCOME, type LineEscalations, type VerbResult } from './escalations';
+import { HANDLED_KIND, runHandler, type MachineHandler } from './handlers';
 import { GATEWAY_LOG, type GatewayLog } from './log';
 import { endRequest, overdueDecision, trackRequest } from './plan-request';
 import { rowOpsOf } from './plan-shared';
@@ -33,9 +34,16 @@ export interface RequestRunnerDeps {
   track: (work: Promise<void>) => void;
   /** A timer the gateway clears when it stops. */
   schedule: (fn: () => void, ms: number) => void;
+  /** Handlers a request or notice may name, registered by the deployment. */
+  handlers: Readonly<Record<string, MachineHandler>>;
+  handlerTimeoutMs: number;
 }
 
+type ParkAction = Extract<Action, { kind: 'park' }>;
+
 export class RequestRunner {
+  private unknownHandlers = new Set<string>();
+
   constructor(private readonly d: RequestRunnerDeps) {}
 
   /**
@@ -43,8 +51,10 @@ export class RequestRunner {
    * first one parked. While the row is open, its workflow starts, once per row,
    * before the message is confirmed, so a crash before the start redelivers it.
    */
-  async park(a: Extract<Action, { kind: 'park' }>): Promise<WireAction> {
+  async park(a: ParkAction): Promise<WireAction> {
     this.d.live();
+    const handled = a.handle ? await this.handleInPlace(a, a.handle) : null;
+    if (handled) return handled;
     const role = a.row.role || machineRole(machineById(this.d.line, a.machineId));
     const row = await this.d.lt.create({ ...a.row, role });
     const open = !row.status || row.status === PENDING;
@@ -57,8 +67,50 @@ export class RequestRunner {
     return { verb: 'create-row', rowId: row.id, detail: `${a.row.type} ${a.ref} for ${a.machineId}${row.status && !open ? ` (${row.status} already)` : ''}${started}` };
   }
 
+  /**
+   * Run the handler the message names. An answer is sent once per message
+   * (its cmdId is the message's), a notice is recorded, and neither leaves a
+   * row. Null when the message parks: no such handler, it parked, threw or ran
+   * too long, or its answer is not one the line can send.
+   */
+  private async handleInPlace(a: ParkAction, name: string): Promise<WireAction | null> {
+    const { state, log, dispatcher } = this.d;
+    const handler = this.d.handlers[name];
+    const context = { handler: name, machine: a.machineId, ref: a.ref, type: a.row.type };
+    if (!handler) {
+      if (!this.unknownHandlers.has(name)) log.warn(GATEWAY_LOG.HANDLER_UNKNOWN, context);
+      this.unknownHandlers.add(name);
+      return null;
+    }
+    const md = a.row.metadata ?? {};
+    const notice = a.row.type === ROW_TYPE.MACHINE_NOTICE;
+    const outcome = await runHandler(handler, {
+      kind: notice ? HANDLED_KIND.NOTICE : HANDLED_KIND.REQUEST,
+      siteId: md.siteId, lineId: rowFleetId(md) as string, machineId: a.machineId, ref: a.ref, event: md.event ?? {},
+      ...(md.op ? { op: md.op } : {}), ...(md.kind ? { noticeKind: md.kind } : {}),
+    }, this.d.handlerTimeoutMs);
+    this.d.live();
+    const parkWith = (reason: string) => {
+      log.info(GATEWAY_LOG.HANDLER_PARKED, { ...context, reason });
+      return null;
+    };
+    if ('park' in outcome) return parkWith(outcome.reason);
+    if ('recorded' in outcome) {
+      log.info(GATEWAY_LOG.NOTICE_HANDLED, context);
+      return { verb: 'ack', detail: `${a.row.type} ${a.ref} for ${a.machineId} recorded by ${name}` };
+    }
+    const op = outcome.answer.op ?? md.op;
+    const allowed = rowOpsOf(state);
+    if (!allowed.includes(op)) return parkWith(`${op} is not a command an answer may be sent as; one of ${allowed.join(', ')}`);
+    if (!await dispatcher.tell(a.machineId, op, handledAnswerCommandId(a.machineId, a.ref), outcome.answer.args, a.ref)) {
+      return parkWith(`the line's codec has no ${op} command`);
+    }
+    log.info(GATEWAY_LOG.REQUEST_HANDLED, { ...context, op });
+    return { verb: 'ack', detail: `${a.row.type} ${a.ref} for ${a.machineId} answered as ${op} by ${name}` };
+  }
+
   /** Start the row's workflow under its row's id; a configuration error is logged, anything else throws so the message comes again. */
-  private async startWorkflow(a: Extract<Action, { kind: 'park' }>, rowId: string): Promise<string> {
+  private async startWorkflow(a: ParkAction, rowId: string): Promise<string> {
     const md = a.row.metadata ?? {};
     const data: RowWorkflowInput = {
       rowId, type: a.row.type, siteId: md.siteId, lineId: rowFleetId(md) as string, machineId: a.machineId, ref: a.ref, event: md.event ?? {},

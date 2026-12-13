@@ -5,6 +5,7 @@ export * from './log';
 export * from './lt-http';
 export * from './api-escalations';
 export * from './workflows';
+export * from './handlers';
 export * from './api-workflows';
 export * from './provision';
 export * from './state';

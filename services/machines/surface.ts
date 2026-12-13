@@ -31,6 +31,7 @@ import { RegistryAddressBook } from './line-addresses';
 import { createEscalationFeed, createMachineBus, defaultCodec } from './select';
 import type { HandoffRowAdapter } from './rows';
 import type { NamedReducer } from './gateway/watch';
+import type { MachineHandler } from './gateway/handlers';
 
 type Env = Record<string, string | undefined>;
 
@@ -46,6 +47,8 @@ export interface MachineSurfaceOptions {
   rows?: HandoffRowAdapter;
   /** Reducers a watch may name (watch/reducers.ts). */
   reducers?: Readonly<Record<string, NamedReducer>>;
+  /** Handlers a request or notice may name (gateway/handlers.ts). */
+  handlers?: Readonly<Record<string, MachineHandler>>;
 }
 
 /** The codec a line runs on: its own, the surface's, or the generic line protocol. */
@@ -169,6 +172,7 @@ class LineRun {
       codec,
       rows: this.opts.rows,
       reducers: this.opts.reducers,
+      handlers: this.opts.handlers,
       feed: createEscalationFeed(config, line, this.opts.callbacks),
       lt: new ApiLineEscalations(userId),
       workflows: new ApiLineWorkflows(userId),
@@ -179,7 +183,7 @@ class LineRun {
         topicRoot: config.topicRoot, replyTimeoutMs: config.replyTimeoutMs, dispatchAttempts: config.dispatchAttempts,
         offlineDebounceMs: config.offlineDebounceMs, dispatchTtlMs: config.dispatchTtlMs, quietMs: config.quietMs,
         receiptDelayMs: config.receiptDelayMs, lifecycle: config.lifecycle, progressStep: config.progressStep, wireTelemetry: config.wireTelemetry,
-        wireWindow: config.wireWindow,
+        wireWindow: config.wireWindow, handlerTimeoutMs: config.handlerTimeoutMs,
       },
     });
     await this.gateway.start();

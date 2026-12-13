@@ -56,8 +56,9 @@ export type Action =
   /**
    * A machine message asks the host for an answer, or to record it: park its request or notice row,
    * once per message, then start its workflow. `row.role` empty: the machine's own role.
+   * `handle`: a registered handler runs first; one that answers or records leaves no row.
    */
-  | { kind: 'park'; machineId: string; ref: string; row: CreateRowInput; workflow?: RowWorkflow }
+  | { kind: 'park'; machineId: string; ref: string; row: CreateRowInput; workflow?: RowWorkflow; handle?: string }
   /** A message whose answer or notice the gateway cannot park, and why. */
   | { kind: 'refuseRequest'; machineId: string; reason: string }
   /** Send the answer a request row holds, then resolve the row. */

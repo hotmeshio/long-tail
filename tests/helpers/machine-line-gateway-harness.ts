@@ -48,7 +48,7 @@ export function facetsFor(units: string | string[], from: string | null, to: str
 }
 
 /** `gatewayLine`: the line as the gateway knows it, when it differs from the mock's (a line that learns addresses). */
-export type RigSeams = Pick<GatewayDeps, 'rows' | 'codec' | 'log' | 'addresses' | 'wire' | 'workflows'> & { gatewayLine?: LineDef };
+export type RigSeams = Pick<GatewayDeps, 'rows' | 'codec' | 'log' | 'addresses' | 'wire' | 'workflows' | 'handlers'> & { gatewayLine?: LineDef };
 
 export async function startRig(
   mock: Partial<MockSettings> = {}, gw: Partial<GatewaySettings> = {}, line: LineDef = DEMO_FLEET, seams: RigSeams = {},

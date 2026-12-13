@@ -32,6 +32,7 @@ import { MAX_DELIVERIES, WireRecorder, eventOf, type WireSink } from './wire';
 import { WireWindow } from './wire-window';
 import { NO_WORKFLOWS, type LineWorkflows } from './workflows';
 import { planWatchDeadlines, type NamedReducer } from './watch';
+import { DEFAULT_HANDLER_TIMEOUT_MS, type MachineHandler } from './handlers';
 import { lastItemAggregate, watchSpecOf } from './watch/spec-of';
 
 export interface GatewaySettings {
@@ -53,6 +54,8 @@ export interface GatewaySettings {
   wireTelemetry?: boolean;
   /** How many of the latest wire events the gateway keeps for reading over HTTP; 500 by default. */
   wireWindow?: number;
+  /** How long a handler may run before its message parks; 5 s by default. */
+  handlerTimeoutMs?: number;
 }
 
 export interface GatewayDeps {
@@ -74,6 +77,8 @@ export interface GatewayDeps {
   workflows?: LineWorkflows;
   /** Reducers a watch may name, registered by the deployment. */
   reducers?: Readonly<Record<string, NamedReducer>>;
+  /** Handlers a request or notice may name, registered by the deployment; without one, every message parks. */
+  handlers?: Readonly<Record<string, MachineHandler>>;
 }
 
 export class MachineGateway {
@@ -120,6 +125,7 @@ export class MachineGateway {
       codec: this.codec, replyTimeoutMs: deps.settings.replyTimeoutMs,
       dispatchAttempts: deps.settings.dispatchAttempts, offlineDebounceMs: deps.settings.offlineDebounceMs, log: this.log,
       workflows: deps.workflows ?? NO_WORKFLOWS,
+      handlers: deps.handlers ?? {}, handlerTimeoutMs: deps.settings.handlerTimeoutMs ?? DEFAULT_HANDLER_TIMEOUT_MS,
     });
     this.admission = { state: this.state, line: deps.line, executor: this.executor, log: this.log, pace: () => this.pace(), openRows: (q) => deps.lt.listOpen(q) };
     this.receipts = new ReceiptBatcher({ bus: deps.bus, codec: this.codec, delayMs: deps.settings.receiptDelayMs ?? DEFAULT_RECEIPT_DELAY_MS, log: this.log, wire: this.wire });
