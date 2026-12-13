@@ -19,6 +19,7 @@ import type { LTBrokerConfig } from './broker';
 import type { FleetCodecSource } from '../lib/machines/protocol/codec';
 import type { HandoffRowAdapter } from '../services/machines/rows';
 import type { NamedReducer } from '../services/machines/gateway/watch/reducers';
+import type { MachineHandler } from '../services/machines/gateway/handlers';
 import type { LTMaintenanceConfig } from './maintenance';
 import type { SecurityHeadersPolicy } from './security-headers';
 import type { LTRetentionConfig } from './retention';
@@ -247,6 +248,12 @@ export interface LTMachinesConfig {
    * min, count, sum): `(prev, value, event) => next`. Code the deployment owns; a watch names it.
    */
   reducers?: Readonly<Record<string, NamedReducer>>;
+  /**
+   * Handlers a codec may name on a request or notice (`handle`): each answers or records the
+   * message in place, with no row and no workflow, or parks it as it would be with none. Code the
+   * deployment owns; it may run twice for one message, so its writes are keyed by the message's ref.
+   */
+  handlers?: Readonly<Record<string, MachineHandler>>;
 }
 
 export interface LTRoleConfig {

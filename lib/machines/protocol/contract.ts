@@ -93,6 +93,8 @@ export interface AnswerRequest {
   withinMs?: number;
   /** A workflow started once the row exists, once per row. */
   workflow?: RowWorkflow;
+  /** A handler the deployment registered: it answers in place, with no row, or asks to park. */
+  handle?: string;
 }
 
 /**
@@ -110,6 +112,8 @@ export interface NoticeRequest {
   withinMs?: number;
   /** A workflow started once the row exists, once per row. */
   workflow?: RowWorkflow;
+  /** A handler the deployment registered: it records the notice in place, with no row, or asks to park. */
+  handle?: string;
 }
 
 /** A workflow the gateway starts for a parked row, by its registered type. */

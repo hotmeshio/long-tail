@@ -34,8 +34,9 @@ export function planParked(state: GatewayState, parsed: ParsedTopic, seen?: Park
   const event = seen.body?.body && typeof seen.body.body === 'object' ? seen.body.body as Record<string, unknown> : {};
   const asked = answer ?? seen.notice!;
   const workflow = typeof asked.workflow?.type === 'string' && asked.workflow.type ? { workflow: { type: asked.workflow.type } } : {};
+  const handle = typeof asked.handle === 'string' && asked.handle ? { handle: asked.handle } : {};
   const row = answer ? requestRow(siteId, lineId, machineId, ref, answer, event) : noticeRow(siteId, lineId, machineId, ref, seen.notice!, event);
-  return [{ kind: 'park', machineId, ref, row, ...workflow }];
+  return [{ kind: 'park', machineId, ref, row, ...workflow, ...handle }];
 }
 
 /** Track a parked row; returns the track when it is new to this gateway. */

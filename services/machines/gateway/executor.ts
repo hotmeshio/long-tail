@@ -21,6 +21,7 @@ import { failHandoff } from './plan-shared';
 import { readyCreated } from './ready';
 import { RequestRunner } from './requests-runner';
 import type { LineWorkflows } from './workflows';
+import type { MachineHandler } from './handlers';
 import { DISPATCH_STATE, ROW_END, type GatewayState, type HandoffRow } from './state';
 import { plannedAction, type WireRecorder } from './wire';
 
@@ -45,6 +46,9 @@ export interface ExecutorDeps {
   wire?: Pick<WireRecorder, 'command'>;
   /** Starts the workflow a parked request or notice names. */
   workflows: LineWorkflows;
+  /** Handlers a request or notice may name. */
+  handlers: Readonly<Record<string, MachineHandler>>;
+  handlerTimeoutMs: number;
 }
 
 type DispatchAction = Extract<Action, { kind: 'dispatch' }>;

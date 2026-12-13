@@ -54,6 +54,11 @@ describe('gateway timings', () => {
     expect(loadMachineLineConfig({ MACHINE_RECEIPT_DELAY_MS: '40' })).toMatchObject({ receiptDelayMs: 40 });
     expect(loadMachineLineConfig({ MACHINE_HANDOFF_TIMEOUT: '10m' })).not.toHaveProperty('handoffTimeout');
   });
+
+  it('gives a request or notice handler 5 s unless MACHINE_HANDLER_TIMEOUT_MS says otherwise', () => {
+    expect(loadMachineLineConfig({})).toMatchObject({ handlerTimeoutMs: 5_000 });
+    expect(loadMachineLineConfig({ MACHINE_HANDLER_TIMEOUT_MS: '1500' })).toMatchObject({ handlerTimeoutMs: 1_500 });
+  });
 });
 
 describe('wire telemetry', () => {

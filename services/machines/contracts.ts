@@ -400,3 +400,5 @@ export const rowWorkflowId = (rowType: string, rowId: string) => `${rowType}-${r
 export const overdueSignalKey = (requestId: string) => `machine-request-overdue:${requestId}`;
 /** The command that carries a request's answer. */
 export const answerCommandId = (escalationId: string) => `${escalationId}:answer`;
+/** The command that carries an answer a handler gave in place, once per message. */
+export const handledAnswerCommandId = (machineId: string, ref: string) => `${machineId}:${ref}:answer`;
