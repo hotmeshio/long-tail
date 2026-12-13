@@ -83,7 +83,7 @@ export function searchTextOf(line: LineDef): string {
   return [...new Set(words.filter(Boolean).map((w) => w.toLowerCase()))].join(' ');
 }
 
-function toRecord(row: any): LineRecord {
+export function toRecord(row: any): LineRecord {
   return {
     siteId: row.site_id, lineId: row.line_id, definition: row.definition, source: row.source,
     version: row.version, enabled: row.enabled,
@@ -108,14 +108,30 @@ function likePattern(q: string): string {
   return `%${q.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
-/** Declare a line through the API: insert, or replace and advance its version. */
+/** A declaration and whether it changed the registry. */
+export interface DeclaredLine {
+  record: LineRecord;
+  changed: boolean;
+}
+
+/** Declare a line through the API: insert, or replace and advance its version. An unchanged definition is left as it is. */
 export async function declareApiLine(def: LineDef, expectedVersion?: number): Promise<LineRecord> {
+  return (await declareApiLineChange(def, expectedVersion)).record;
+}
+
+/** As declareApiLine, saying whether the registry changed. */
+export async function declareApiLineChange(def: LineDef, expectedVersion?: number): Promise<DeclaredLine> {
   const line = validateLine(def);
-  const { rows } = await getPool().query(UPSERT_API_LINE, [
-    line.siteId, line.lineId, JSON.stringify(line), searchTextOf(line), expectedVersion ?? null,
-  ]);
-  if (!rows.length) throw new LineVersionConflict(line.siteId, line.lineId, expectedVersion!);
-  return toRecord(rows[0]);
+  const json = JSON.stringify(line);
+  const { rows } = await getPool().query(UPSERT_API_LINE, [line.siteId, line.lineId, json, searchTextOf(line), expectedVersion ?? null]);
+  if (rows.length) return { record: toRecord(rows[0]), changed: true };
+  const stored = await getLine(line.siteId, line.lineId);
+  const unchanged = stored
+    && stored.source === LINE_SOURCE.API && stored.enabled
+    && (expectedVersion === undefined || stored.version === expectedVersion)
+    && isDeepStrictEqual(stored.definition, JSON.parse(json));
+  if (!unchanged) throw new LineVersionConflict(line.siteId, line.lineId, expectedVersion ?? stored?.version ?? 0);
+  return { record: stored, changed: false };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { attributesLine, conditionOf, groupMachines, machineTone, stateOrder } from '../machine-display';
+import { attributesLine, conditionOf, groupMachines, machineSortOptions, machineTone, stateOrder } from '../machine-display';
 import { machine } from './fixtures';
 
 describe('machine display', () => {
@@ -33,5 +33,16 @@ describe('machine display', () => {
 
   it('orders state counts most first, machines with no twin last', () => {
     expect(stateOrder({ none: 9, idling: 2, printing: 5 }).map(([s]) => s)).toEqual(['printing', 'idling', 'none']);
+  });
+
+  it('groups by a tag the fleets stamp, machines without it in their own band', () => {
+    const rows = [machine('p1', { tags: { cell: 'print' } }), machine('p2', { tags: { cell: 'print' } }), machine('p3', { tags: {} })];
+    expect(groupMachines(rows, 'tag:cell')!.map((g) => [g.label, g.machines.length])).toEqual([['print', 2], ['No cell', 1]]);
+  });
+
+  it('offers a group for each declared facet the named sorts do not cover', () => {
+    const values = machineSortOptions(['line', 'cell', 'plate_type']).map((o) => [o.value, o.label]);
+    expect(values.slice(-2)).toEqual([['tag:cell', 'Cell'], ['tag:plate_type', 'Plate type']]);
+    expect(values.some(([v]) => v === 'tag:line')).toBe(false);
   });
 });

@@ -12,7 +12,7 @@ describe('machineWatch', () => {
     const spec = { take: { started: {} }, until: { on: 'finished' as const } };
     expect(machineWatch(press, spec)).toEqual({
       role: 'line-bond', type: ROW_TYPE.MACHINE_WATCH, description: 'press-01 is watched', priority: 3,
-      metadata: { siteId: 'site-1', lineId: 'line-1', machineId: 'press-01' },
+      metadata: { siteId: 'site-1', lineId: 'line-1', fleetId: 'line-1', machineId: 'press-01' },
       envelope: { watch: spec },
     });
     expect(machineWatch(press, spec, 'the print on press-01').description).toBe('the print on press-01');

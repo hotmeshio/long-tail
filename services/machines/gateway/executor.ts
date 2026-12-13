@@ -313,7 +313,7 @@ export class Executor {
     const { id } = await this.d.lt.create({
       type: ROW_TYPE.MACHINE_QUIET, role: operatorRole(this.d.line), priority: 2,
       description: `${machineId} is connected but has sent nothing for ${Math.round(silentMs / 1000)} s`,
-      metadata: { siteId: this.d.line.siteId, lineId: this.d.line.lineId, machineId, silentMs },
+      metadata: { siteId: this.d.line.siteId, lineId: this.d.line.lineId, fleetId: this.d.line.lineId, machineId, silentMs },
     });
     this.d.log.info(GATEWAY_LOG.QUIET_ROW, { row: id, machine: machineId });
     this.d.state.link(machineId).quietRowId = id;
@@ -342,7 +342,7 @@ export class Executor {
     const { id } = await this.d.lt.create({
       type: ROW_TYPE.MACHINE_OFFLINE, role: operatorRole(this.d.line), priority: 2,
       description: `${machineId} has been offline since ${since}`,
-      metadata: { siteId: this.d.line.siteId, lineId: this.d.line.lineId, machineId, offlineSince: since, ...(link.reason ? { reason: link.reason } : {}) },
+      metadata: { siteId: this.d.line.siteId, lineId: this.d.line.lineId, fleetId: this.d.line.lineId, machineId, offlineSince: since, ...(link.reason ? { reason: link.reason } : {}) },
     });
     this.d.log.info(GATEWAY_LOG.OFFLINE_ROW, { row: id, machine: machineId });
     if (!link.online) link.rowId = id;

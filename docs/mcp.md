@@ -440,12 +440,15 @@ The machines server is a built-in MCP server over [machines](machines.md): the f
 |------|---------|-----|
 | `list_machine_lines` | The fleet index: every fleet with its health (machines, offline, quiet, alarms, people, work in flight), searched by site, fleet, machine, process, role or address, narrowed to a site or to fleets needing attention, sorted and paged | any caller |
 | `get_machine_line` | One fleet as its leading replica sees it (each machine's presence, held units, open escalations, alarms, the last snapshot's jobs, contested claims), or `leading: false` from a replica standing by; always with the fleet's summary and the commands its codec allows | any caller |
+| `list_machines` | The machine index: every machine with its twin state, health and tags, narrowed by any tags (line, cell, filament), by state, or to machines needing attention | any caller |
+| `get_machine` | One machine as the registry holds it: its definition, its tags and the fleet version | any caller |
 | `inspect_machine_message` | A dry run of one MQTT message on the leader's state: what the codec reads and what the gateway would do, nothing applied | any caller |
 | `send_machine_command` | Parks a `machine-command` escalation on the machine's role as the caller, so that role's write access decides; the gateway resolves it with the machine's reply | any caller |
 | `declare_machine_line` | Writes a fleet's stored definition: validated, versioned, its roles applied, run on every replica; a stale `version` is a conflict | administrators |
 | `retire_machine_line` | Removes a fleet from the registry; every replica stops it, its roles and its account stay | administrators |
+| `update_machine` | Changes one machine's facts (line, description, attributes set or removed) under the fleet's lock; its `unique` rules hold, its pending escalations take the new facets, and its gateway keeps running | administrators |
 
-Read-scoped callers (`mcp:read`, or a read-only exposure) see the three reads only. The tools mirror the [routes](machines.md#routes) under `/api/machines`.
+Read-scoped callers (`mcp:read`, or a read-only exposure) see the five reads only. On `/mcp` the server is served when the start config declares fleets, so a line controller connected over MCP finds its machines, reads them, and commands them through their roles. The tools mirror the [routes](machines.md#routes) under `/api/machines`.
 
 ## Document Vision Server
 

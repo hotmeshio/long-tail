@@ -11,6 +11,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { loggerRegistry } from '../../lib/logger';
 import { builtinMcpServerFactories } from '../../system';
 import { getDomainIndex } from '../domain';
+import { getMachineSurface } from '../../modules/machines';
 import type { CapabilityAccess, LTMcpGrant } from '../../types';
 import type { ExposureConfig } from './exposure';
 
@@ -81,8 +82,15 @@ async function getOrCreateServer(name: string): Promise<any> {
 
 // ── Exposure filtering ───────────────────────────────────────────────────────
 
+/** Shipped only where the deployment runs fleets: line controllers reach their machines here. */
+export const MACHINES_SERVER = 'long-tail-machines';
+
+function isShipped(name: string): boolean {
+  return SHIPPED_SERVERS.has(name) || (name === MACHINES_SERVER && getMachineSurface() !== null);
+}
+
 function isServerAllowed(name: string, exposure?: ExposureConfig): boolean {
-  if (!SHIPPED_SERVERS.has(name)) return false;
+  if (!isShipped(name)) return false;
 
   if (exposure?.allowServers?.length) {
     if (!exposure.allowServers.includes(name)) return false;

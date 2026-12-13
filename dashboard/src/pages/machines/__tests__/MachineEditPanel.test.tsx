@@ -8,7 +8,7 @@ vi.mock('../../../api/client', async (io) => ({
   apiFetch: mocks.apiFetch,
 }));
 
-import { MachineEditPanel, attributeValue } from '../MachineEditPanel';
+import { MachineEditPanel, attributeValue, factChange } from '../MachineEditPanel';
 import { ApiError } from '../../../api/client';
 import { machine } from './fixtures';
 
@@ -54,6 +54,28 @@ describe('MachineEditPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(null));
     expect(mocks.apiFetch).toHaveBeenCalledWith('/machines/lines/shop/printers/machines/p1', { method: 'DELETE' });
+  });
+
+  it('moves a machine to another line and changes its attributes in place, sending only what changed', async () => {
+    mocks.apiFetch.mockResolvedValue({ machine: {}, version: 3, changed: true });
+    const onDone = vi.fn();
+    render(<MachineEditPanel siteId="shop" fleetId="printers" machine={{ ...template, line: 'line-01' }} onClose={vi.fn()} onDone={onDone} />);
+    fireEvent.change(screen.getByLabelText('Line'), { target: { value: 'line-02' } });
+    fireEvent.change(screen.getByLabelText('Attribute 1 value'), { target: { value: 'X2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('p1'));
+    const [path, init] = mocks.apiFetch.mock.calls[0];
+    expect(path).toBe('/machines/lines/shop/printers/machines/p1');
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(init.body)).toEqual({ change: { line: 'line-02', attributes: { set: { model: 'X2' } } } });
+    expect(screen.getByTestId('machine-outcome')).toHaveTextContent('Its gateway keeps running');
+  });
+
+  it('names only the facts that changed: a cleared line, a removed attribute, a new one', () => {
+    const before = { ...template, line: 'line-01', attributes: { model: 'X1', bay: 2 } };
+    expect(factChange(before, { line: '', description: before.description, attributes: { model: 'X1', cell: 'addon' } }))
+      .toEqual({ line: null, attributes: { set: { cell: 'addon' }, remove: ['bay'] } });
+    expect(factChange(before, { line: 'line-01', description: before.description, attributes: { model: 'X1', bay: 2 } })).toEqual({});
   });
 
   it('reads typed values as the scalars they look like', () => {

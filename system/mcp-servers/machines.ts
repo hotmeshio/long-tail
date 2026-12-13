@@ -12,6 +12,7 @@ import { LineVersionConflict, getLineWithHealth, listLines, listSites, type Line
 import { declareLine, retireLine } from '../../services/machines/registry-sync';
 import type { LineIndex } from '../../types/machines-view';
 import { callerAuth, type ToolCallExtra } from './caller-auth';
+import { registerMachineFactTools } from './machine-fact-tools';
 import {
   declareMachineLineSchema, getMachineLineSchema, inspectMachineMessageSchema, listMachineLinesSchema,
   retireMachineLineSchema, sendMachineCommandSchema,
@@ -152,11 +153,14 @@ function registerTools(srv: McpServer): void {
       return record ? ok({ retired: true, siteId: record.siteId, lineId: record.lineId, version: record.version }) : noLine(args.siteId, args.lineId);
     },
   );
+
+  registerMachineFactTools(srv);
 }
 
 /**
  * The machines MCP server: the Lines index and views, a message dry run,
- * command rows, and the registry's declare and retire, for agents.
+ * command rows, the registry's declare and retire, and the machine index with
+ * one machine's facts read and changed, for agents.
  */
 export async function createMachinesServer(options?: { name?: string; fresh?: boolean }): Promise<McpServer> {
   if (server && !options?.fresh) return server;

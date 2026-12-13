@@ -287,7 +287,9 @@ export const signalKeys = {
 /** Metadata on a machine-command row. */
 export interface CommandFacets {
   siteId: string;
+  /** The fleet; `fleetId` names it too. */
   lineId: string;
+  fleetId?: string;
   machineId: string;
   op: string;
   args: Record<string, unknown>;
@@ -319,7 +321,9 @@ export const cancelCommandId = (escalationId: string) => `${escalationId}:cancel
 /** Metadata on a machine-request row. `ref` is the id of the machine message the answer names. */
 export interface RequestFacets {
   siteId: string;
+  /** The fleet; `fleetId` names it too. */
   lineId: string;
+  fleetId?: string;
   machineId: string;
   /** The command the answer is sent as, unless the answer names another. */
   op: string;
@@ -333,7 +337,9 @@ export interface RequestFacets {
 /** Metadata on a machine-notice row: a request's, with what it reports in place of an op. */
 export interface NoticeFacets {
   siteId: string;
+  /** The fleet; `fleetId` names it too. */
   lineId: string;
+  fleetId?: string;
   machineId: string;
   /** The id of the machine message the notice records. */
   ref: string;

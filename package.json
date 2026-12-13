@@ -1,6 +1,6 @@
 {
   "name": "@hotmeshio/long-tail",
-  "version": "0.50.2",
+  "version": "0.50.3",
   "description": "Long Tail Workflows — Durable AI workflows with human-in-the-loop escalation. Powered by PostgreSQL.",
   "main": "./build/index.js",
   "types": "./build/index.d.ts",
@@ -25,7 +25,7 @@
   ],
   "scripts": {
     "clean": "rimraf ./build",
-    "build": "tsc --build tsconfig.json && cp -r lib/db/schemas build/lib/db/schemas",
+    "build": "tsc --build tsconfig.json && rm -rf build/lib/db/schemas && mkdir -p build/lib/db && cp -r lib/db/schemas build/lib/db/schemas",
     "clean-build": "npm run clean && npm run build",
     "start": "ts-node index.ts",
     "start:dev": "ts-node-dev --respawn --transpile-only index.ts",

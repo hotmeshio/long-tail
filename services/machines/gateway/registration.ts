@@ -77,7 +77,7 @@ export function registrationRow(state: GatewayState, line: LineDef, address: str
   return {
     type: ROW_TYPE.MACHINE_REGISTRATION, role: operatorRole(line), priority: 2,
     description: `${address} says it is ${machineId}. ${now}. Approve to bind ${machineId} to ${address}.`,
-    metadata: { siteId: line.siteId, lineId: line.lineId, machineId, address, boundAddress, boundStation },
+    metadata: { siteId: line.siteId, lineId: line.lineId, fleetId: line.lineId, machineId, address, boundAddress, boundStation },
   };
 }
 

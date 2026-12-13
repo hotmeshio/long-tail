@@ -93,7 +93,7 @@ describe('registration rows', () => {
     state.bindAddress('press-01', UUID_A);
     const row = registrationRow(state, LEARNED, UUID_B, 'press-01');
     expect(row).toMatchObject({ type: ROW_TYPE.MACHINE_REGISTRATION, role: 'line-operator' });
-    expect(row.metadata).toEqual({ siteId: 'site-1', lineId: 'line-1', machineId: 'press-01', address: UUID_B, boundAddress: UUID_A, boundStation: null });
+    expect(row.metadata).toEqual({ siteId: 'site-1', lineId: 'line-1', fleetId: 'line-1', machineId: 'press-01', address: UUID_B, boundAddress: UUID_A, boundStation: null });
     expect(row.description).toContain(`press-01 is bound to ${UUID_A}`);
   });
 

@@ -12,7 +12,7 @@ describe('request rows', () => {
       type: ROW_TYPE.MACHINE_REQUEST, subtype: 'material-ack', role: '', accumulate: {},
       signal_key: requestSignalKey('s1', 'l1', 'press-01', 'm-7'), description: 'press-01 asks: material-received',
     });
-    expect(row.metadata).toEqual({ siteId: 's1', lineId: 'l1', machineId: 'press-01', op: 'material-ack', ref: 'm-7', withinMs: 30_000, event: { message_name: 'material-received' } });
+    expect(row.metadata).toEqual({ siteId: 's1', lineId: 'l1', fleetId: 'l1', machineId: 'press-01', op: 'material-ack', ref: 'm-7', withinMs: 30_000, event: { message_name: 'material-received' } });
     expect(requestRow('s1', 'l1', 'press-01', 'm-7', { op: 'x', role: 'loader' }, {}).role).toBe('loader');
   });
 

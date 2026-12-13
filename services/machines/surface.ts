@@ -11,7 +11,7 @@
 import type { CallbackEventAdapter } from '../../lib/events/callback';
 import { isDeepStrictEqual } from 'node:util';
 
-import { learnsAddress, machineRole, servedLine, type LineDef } from '../../lib/machines/line';
+import { learnsAddress, machineRole, routingOf, servedLine, type LineDef } from '../../lib/machines/line';
 import { commandOpsOf, declaredRowOps, rowOpArgs, type FleetCodecSource, type LineCodec } from '../../lib/machines/protocol';
 import { asFleet } from '../../lib/machines/fleet';
 import type { InboundMessage } from '../../lib/machines/transport';
@@ -80,7 +80,8 @@ export interface LineSurface {
   retire(siteId: string, lineId: string): Promise<boolean>;
 }
 
-export type DeclareOutcome = 'started' | 'replaced' | 'unchanged' | 'stopped';
+/** `refreshed`: only facts changed, so the running gateway took the new definition in place. */
+export type DeclareOutcome = 'started' | 'replaced' | 'refreshed' | 'unchanged' | 'stopped';
 
 /** Inside Long Tail the gateway reads escalation events in process. */
 export function surfaceConfig(env: Env): MachineLineConfig {
@@ -119,7 +120,7 @@ class LineRun {
   readonly codec: LineCodec;
 
   constructor(
-    readonly line: LineDef, private readonly config: MachineLineConfig, private readonly opts: MachineSurfaceOptions, private readonly log: GatewayLog,
+    public line: LineDef, private readonly config: MachineLineConfig, private readonly opts: MachineSurfaceOptions, private readonly log: GatewayLog,
     /** The codecs of every line on this line's site, read when the gateway starts. */
     private readonly siteCodecs: () => LineCodec[] = () => [],
   ) {
@@ -235,6 +236,10 @@ export class MachineSurface implements LineSurface {
       return 'stopped';
     }
     if (current && isDeepStrictEqual(current.line, line)) return 'unchanged';
+    if (current && !this.codecIsMade(line) && isDeepStrictEqual(routingOf(current.line), routingOf(line))) {
+      current.line = line;
+      return 'refreshed';
+    }
     if (current) await current.stop();
     this.begin(line);
     return current ? 'replaced' : 'started';
@@ -290,6 +295,11 @@ export class MachineSurface implements LineSurface {
     run.start();
   }
 
+  /** A codec made from the fleet may read any of its facts, so its fleet runs again on every change. */
+  private codecIsMade(line: LineDef): boolean {
+    return typeof (this.opts.codecs?.[keyOf(line.siteId, line.lineId)] ?? this.opts.codec) === 'function';
+  }
+
   private run(siteId: string, lineId: string): LineRun | undefined {
     return this.runs.get(keyOf(siteId, lineId));
   }
@@ -298,3 +308,4 @@ export class MachineSurface implements LineSurface {
 function keyOf(siteId: string, lineId: string): string {
   return `${siteId}/${lineId}`;
 }
+

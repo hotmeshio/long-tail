@@ -9,7 +9,7 @@ import { LineVersionConflict, getLineWithHealth, listLines, listSites, type Line
 import { declareLine, retireLine } from '../services/machines/registry-sync';
 import { FleetOwnedByCode, MachineHoldsWork, NoSuchFleet, putMachine, removeMachine } from '../services/machines/fleet-machines';
 import { machineHistory } from '../services/machines/history';
-import { BadMachineTag, MACHINE_SORT, listMachineTags, listMachines, type MachineSort } from '../services/machines/machine-index';
+import { BadMachineTag, MACHINE_SORT, isMachineSort, listDeclaredFacets, listMachineTags, listMachines, type MachineSort } from '../services/machines/machine-index';
 import { emptyLineHealth, governorsByFleet, lineSummaryOf, toLineIndexRow, wirePayloadOf } from '../services/machines/line-index';
 import { isTopicLevel } from '../lib/machines/protocol/topics';
 import { fleetLine } from '../lib/machines/line-roles';
@@ -101,7 +101,6 @@ router.get('/lines', requireRoleManager, async (req, res) => {
   res.status(200).json(body);
 });
 
-const MACHINE_SORTS = new Set<string>(Object.values(MACHINE_SORT));
 
 router.get('/machines', requireRoleManager, async (req, res) => {
   if (!getMachineSurface()) {
@@ -109,8 +108,8 @@ router.get('/machines', requireRoleManager, async (req, res) => {
     return;
   }
   const sort = queryString(req.query.sort);
-  if (sort && !MACHINE_SORTS.has(sort)) {
-    res.status(400).json({ error: `sort must be one of ${[...MACHINE_SORTS].join(', ')}` });
+  if (sort && !isMachineSort(sort)) {
+    res.status(400).json({ error: `sort must be one of ${Object.values(MACHINE_SORT).join(', ')}, or tag:<name>` });
     return;
   }
   const tags = queryTags(req.query.tags);
@@ -137,7 +136,8 @@ router.get('/machines/tags', requireRoleManager, async (_req, res) => {
     res.status(404).json({ error: NO_LINES });
     return;
   }
-  res.status(200).json({ tags: await listMachineTags() });
+  const [tags, facets] = await Promise.all([listMachineTags(), listDeclaredFacets()]);
+  res.status(200).json({ tags, facets });
 });
 
 router.put('/lines/:siteId/:lineId', requireAdmin, async (req, res) => {

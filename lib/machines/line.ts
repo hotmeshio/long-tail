@@ -9,6 +9,7 @@ import { readFileSync } from 'fs';
 import type { FleetDef, LineDef, MachineDef, MachineIdent, MaterialDef, MeasurementDef } from '../../types/machines';
 import { assertTopicLevel, clientIdOf } from './protocol';
 import { fleetLine } from './line-roles';
+import { validateTagRules } from './tags';
 
 export type { FleetDef, LineDef, MachineDef, MaterialDef, MeasurementDef };
 export {
@@ -81,6 +82,7 @@ export function validateLine(line: LineDef, opts: { seed?: boolean } = {}): Line
       }
     }
   }
+  validateTagRules(line);
   return line;
 }
 
@@ -124,4 +126,17 @@ export function identOf(fleet: FleetDef | LineDef, machineId: string): MachineId
 export function clientIds(group: FleetDef | LineDef): string[] {
   const line = fleetLine(group);
   return line.machines.filter((m) => !learnsAddress(line, m.machineId)).map((m) => clientIdOf(identOf(line, m.machineId)));
+}
+
+/**
+ * What the gateway runs on: the fleet without its facts. Each machine's attributes,
+ * description and production line, and the fleet's stage and tag rules, are read by the
+ * index, search and rows, never by the gateway, codec or transport.
+ */
+export function routingOf(line: LineDef): LineDef {
+  const { stage: _stage, facets: _facets, unique: _unique, ...rest } = line;
+  return {
+    ...rest,
+    machines: line.machines.map(({ attributes: _attributes, description: _description, line: _line, ...m }) => ({ ...m, description: '' })),
+  };
 }

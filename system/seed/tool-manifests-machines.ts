@@ -80,6 +80,60 @@ export const MACHINE_TOOLS: LTToolManifestEntry[] = [
     },
   },
   {
+    name: 'list_machines',
+    gate: 'caller',
+    description: 'Every machine on every site with its twin state, health and tags, attention first. Narrow by any tags (line, cell, process, filament), by state, or to the machines that need attention.',
+    read_safe: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tags: { type: 'object', additionalProperties: { type: 'string' }, description: 'Machines carrying every one of these tags: site, fleet, line, process, or any attribute such as cell or filament' },
+        state: { type: 'string', description: 'A twin state, such as idling or printing, or none for machines no twin watches' },
+        attention: { type: 'boolean', description: 'Only machines offline, with an alarm raised, or waiting on a person' },
+        q: { type: 'string', description: 'Search machine ids, addresses and every tag' },
+        limit: { type: 'integer', minimum: 1, maximum: 500 },
+        offset: { type: 'integer', minimum: 0 },
+      },
+    },
+  },
+  {
+    name: 'get_machine',
+    gate: 'caller',
+    description: 'One machine as the registry holds it now: its definition, its tags (site, line, process and every attribute) and the fleet version it was read at.',
+    read_safe: true,
+    inputSchema: { type: 'object', properties: { ...siteLine, machineId: { type: 'string', description: 'The machine in the fleet' } }, required: ['siteId', 'lineId', 'machineId'] },
+  },
+  {
+    name: 'update_machine',
+    gate: 'admin',
+    description: 'Change one machine\'s facts: the line it serves, its description, or attributes set or removed (cell, position, filament). The fleet\'s unique rules hold, its pending rows take the new facets, and its gateway keeps running.',
+    read_safe: false,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...siteLine,
+        machineId: { type: 'string', description: 'The machine in the fleet' },
+        change: {
+          type: 'object',
+          description: 'What changes; anything left out stays as it is',
+          properties: {
+            line: { type: ['string', 'null'], description: 'The production line it serves; null clears it' },
+            description: { type: 'string' },
+            attributes: {
+              type: 'object',
+              properties: {
+                set: { type: 'object', additionalProperties: { type: ['string', 'number', 'boolean'] }, description: 'Attributes to set, such as { cell: "addon", position: 1 }' },
+                remove: { type: 'array', items: { type: 'string' }, description: 'Attributes to remove, by name' },
+              },
+            },
+          },
+        },
+        version: { type: 'integer', minimum: 1, description: 'The fleet version the change was read at; a mismatch is a conflict' },
+      },
+      required: ['siteId', 'lineId', 'machineId', 'change'],
+    },
+  },
+  {
     name: 'retire_machine_line',
     gate: 'admin',
     description: 'Retire a line: the row leaves the registry and every replica stops running it. Its roles and bot accounts stay.',

@@ -4,7 +4,7 @@
  * its window passes, and send the answer a request row holds, then resolve it.
  */
 
-import { COMMAND_STATUS, ROW_TYPE, answerCommandId, overdueSignalKey, rowWorkflowId, type RequestResolution, type RowWorkflowInput } from '../contracts';
+import { COMMAND_STATUS, ROW_TYPE, answerCommandId, rowFleetId, overdueSignalKey, rowWorkflowId, type RequestResolution, type RowWorkflowInput } from '../contracts';
 import { readAnswer } from '../requests';
 import { machineById, machineRole, operatorRole, type LineDef } from '../../../lib/machines/line';
 import type { WireAction } from '../../../types/machines-view';
@@ -61,7 +61,7 @@ export class RequestRunner {
   private async startWorkflow(a: Extract<Action, { kind: 'park' }>, rowId: string): Promise<string> {
     const md = a.row.metadata ?? {};
     const data: RowWorkflowInput = {
-      rowId, type: a.row.type, siteId: md.siteId, lineId: md.lineId, machineId: a.machineId, ref: a.ref, event: md.event ?? {},
+      rowId, type: a.row.type, siteId: md.siteId, lineId: rowFleetId(md) as string, machineId: a.machineId, ref: a.ref, event: md.event ?? {},
       ...(md.op ? { op: md.op } : {}),
     };
     const workflowId = rowWorkflowId(a.row.type, rowId);
@@ -98,7 +98,7 @@ export class RequestRunner {
         ? `${track.machineId}'s notice ${track.ref} has waited ${waited} s to be recorded`
         : `${track.machineId} has waited ${waited} s for an answer to ${track.ref}`,
       metadata: {
-        siteId: line.siteId, lineId: line.lineId, machineId: track.machineId, requestId: rowId, rowType: track.type, ref: track.ref,
+        siteId: line.siteId, lineId: line.lineId, fleetId: line.lineId, machineId: track.machineId, requestId: rowId, rowType: track.type, ref: track.ref,
         ...(track.op ? { op: track.op } : {}),
       },
       signal_key: overdueSignalKey(rowId),

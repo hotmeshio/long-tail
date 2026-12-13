@@ -97,6 +97,7 @@ async function installEscalationCompatView(): Promise<void> {
     await client.query(DROP_OLD_CLAIMED_INDEX);
     await client.query(DROP_SUPERSEDED_PENDING_INDEX);
     await client.query(DROP_UNCONSUMED_CLAIMED_COVER_INDEX);
+    await ensureMachineFacetStamp(client);
     loggerRegistry.info('[escalation] lt_escalations compatibility view ensured');
   } finally {
     await client.query('SELECT pg_advisory_unlock($1)', [COMPAT_VIEW_LOCK_ID]).catch(() => {});
@@ -111,6 +112,30 @@ async function installEscalationCompatView(): Promise<void> {
   // during CONCURRENTLY) and nothing blocks it.
   await ensureAppIndex('idx_hmsh_esc_resolved_cover', ENSURE_RESOLVED_COVER_INDEX);
   await ensureAppIndex('idx_hmsh_esc_ended_at', ENSURE_ENDED_AT_INDEX);
+}
+
+// The machine-facet stamp (056_machine_facets.sql) on the table HotMesh owns.
+// Checked before it is created, so a boot never takes the table's lock when the
+// trigger is already there; created again if an SDK upgrade rebuilt the table.
+const MACHINE_FACET_STAMP_STATE = `
+SELECT
+  to_regprocedure('public.lt_machine_facets_stamp()') IS NOT NULL AS has_function,
+  EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'public.hmsh_escalations'::regclass AND tgname = 'lt_machine_facets_stamp' AND NOT tgisinternal
+  ) AS has_trigger`;
+
+const CREATE_MACHINE_FACET_STAMP = `
+CREATE TRIGGER lt_machine_facets_stamp
+  BEFORE INSERT ON public.hmsh_escalations
+  FOR EACH ROW WHEN (NEW.metadata ? 'machineId')
+  EXECUTE FUNCTION public.lt_machine_facets_stamp()`;
+
+export async function ensureMachineFacetStamp(client: { query: (sql: string) => Promise<{ rows: any[] }> }): Promise<void> {
+  const { rows } = await client.query(MACHINE_FACET_STAMP_STATE);
+  if (!rows[0].has_function || rows[0].has_trigger) return;
+  await client.query(CREATE_MACHINE_FACET_STAMP);
+  loggerRegistry.info('[escalation] machine facet stamp installed on hmsh_escalations');
 }
 
 /** Reports existence + validity so a crash-orphaned INVALID build is rebuilt. */

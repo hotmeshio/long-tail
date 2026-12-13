@@ -93,7 +93,7 @@ export async function holdViolation(ctx: AdmissionContext, msg: InboundMessage, 
     const [made] = await ctx.executor.apply([{ kind: 'createRow', row: {
       type: ROW_TYPE.CONTRACT_VIOLATION, role: operatorRole(ctx.line), priority: 2,
       description: `${ident.machineId} sent a ${kind} message that breaks the contract: ${seen.violations.join('; ')}`,
-      metadata: { siteId: ident.siteId, lineId: ident.lineId, machineId: ident.machineId, kind, topic: msg.topic, messageId: seen.body?.id ?? null, violations: seen.violations },
+      metadata: { siteId: ident.siteId, lineId: ident.lineId, fleetId: ident.lineId, machineId: ident.machineId, kind, topic: msg.topic, messageId: seen.body?.id ?? null, violations: seen.violations },
       escalation_payload: msg.payload,
     } }]);
     ctx.state.raiseViolation(key);
@@ -135,7 +135,7 @@ export async function holdArrival(ctx: AdmissionContext, msg: InboundMessage, se
       type: ROW_TYPE.HANDOFF_ERROR, role: operatorRole(ctx.line), priority: 2,
       description: `${ident.machineId} reports an arrival no handoff expects: ${carrierId ? `carrier ${carrierId}` : 'the carrier could not be read'}`,
       metadata: {
-        siteId: ident.siteId, lineId: ident.lineId, machineId: ident.machineId, errorCode: HANDOFF_ERROR.UNMATCHED_ARRIVAL,
+        siteId: ident.siteId, lineId: ident.lineId, fleetId: ident.lineId, machineId: ident.machineId, errorCode: HANDOFF_ERROR.UNMATCHED_ARRIVAL,
         carrierId, unitId, event: body.event, topic: msg.topic, messageId: seen.body?.id ?? null, arrival: body,
       },
       escalation_payload: msg.payload,

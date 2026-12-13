@@ -204,7 +204,7 @@ export function machineWatch(target: CommandTarget, spec: WatchSpec, description
     type: ROW_TYPE.MACHINE_WATCH,
     description: description ?? `${target.machineId} is watched`,
     priority: 3,
-    metadata: { siteId: target.siteId, lineId: target.lineId, machineId: target.machineId } as Record<string, unknown>,
+    metadata: { siteId: target.siteId, lineId: target.lineId, fleetId: target.lineId, machineId: target.machineId } as Record<string, unknown>,
     envelope: { [WATCH_ENVELOPE_KEY]: spec } as Record<string, unknown>,
   };
 }

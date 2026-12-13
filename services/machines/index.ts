@@ -16,5 +16,6 @@ export * from './watch';
 export * from './machine-index';
 export * from './history';
 export * from './fleet-machines';
+export * from './machine-change';
 export * from '../../lib/machines';
 export type * from '../../types/machines-view';

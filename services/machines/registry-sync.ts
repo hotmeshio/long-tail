@@ -14,7 +14,8 @@ import type { LineDef } from '../../lib/machines/line';
 import { isTopicLevel } from '../../lib/machines/protocol/topics';
 import type { LTEvent } from '../../types';
 import { applyRoleConfig } from '../role/seed';
-import { applyDeclaredLines, declareApiLine, deleteLine, getLine, listEnabledLines, type LineApplyReport, type LineRecord } from './registry';
+import { applyDeclaredLines, declareApiLineChange, deleteLine, getLine, listEnabledLines, type LineApplyReport, type LineRecord } from './registry';
+import { applyFleetRules } from './registry-lock';
 import { machineRoleConfigs } from './roles';
 import type { LineSurface } from './surface';
 
@@ -31,6 +32,16 @@ export function codeOwnsFleet(siteId: string, fleetId: string): boolean {
   return resetsAtBoot[`${siteId}/${fleetId}`] ?? codeOwnedAtBoot;
 }
 
+/** A registry-owned fleet takes the rules its code declares; rules its machines break are logged and left out. */
+async function applyRulesOf(line: LineDef): Promise<void> {
+  try {
+    const out = await applyFleetRules(line);
+    if (out?.changed) loggerRegistry.info(`${LOG} line ${line.siteId}/${line.lineId} takes its declared facets and unique rules (v${out.record.version})`);
+  } catch (err) {
+    loggerRegistry.error(`${LOG} line ${line.siteId}/${line.lineId} keeps its stored rules: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 /** The line's station, exit and operator roles, where the host declared none. */
 async function applyLineRoles(line: LineDef): Promise<void> {
   await withConfigLock(async () => {
@@ -38,10 +49,15 @@ async function applyLineRoles(line: LineDef): Promise<void> {
   });
 }
 
-/** Declare a line through the API on this replica, then tell the others. */
+/** Declare a line through the API on this replica, then tell the others. An unchanged declaration does nothing more. */
 export async function declareLine(surface: LineSurface, def: LineDef, expectedVersion?: number): Promise<LineRecord> {
-  const record = await declareApiLine(def, expectedVersion);
-  await applyLineRoles(record.definition);
+  const { record, changed } = await declareApiLineChange(def, expectedVersion);
+  return changed ? announceLine(surface, record, { roles: true }) : record;
+}
+
+/** After a registry write: apply the line's roles when it may name new ones, run it on this replica, and tell the others. */
+export async function announceLine(surface: LineSurface, record: LineRecord, opts: { roles: boolean }): Promise<LineRecord> {
+  if (opts.roles) await applyLineRoles(record.definition);
   await followInTurn(surface, record.siteId, record.lineId);
   await publishMachineLineEvent({ siteId: record.siteId, lineId: record.lineId, source: record.source, version: record.version, action: LINE_ACTION.DECLARED });
   return record;
@@ -60,7 +76,11 @@ export async function retireLine(surface: LineSurface, siteId: string, lineId: s
 export async function syncDeclaredLines(lines: LineDef[], codeOwned: boolean, resets: Record<string, boolean> = {}): Promise<{ report: LineApplyReport; lines: LineDef[] }> {
   codeOwnedAtBoot = codeOwned;
   resetsAtBoot = resets;
-  const report = await withConfigLock(() => applyDeclaredLines(lines, codeOwned, resets));
+  const report = await withConfigLock(async () => {
+    const applied = await applyDeclaredLines(lines, codeOwned, resets);
+    for (const line of lines) if (!(resets[`${line.siteId}/${line.lineId}`] ?? codeOwned)) await applyRulesOf(line);
+    return applied;
+  });
   const enabled = await listEnabledLines();
   return { report, lines: enabled.map((r) => r.definition) };
 }

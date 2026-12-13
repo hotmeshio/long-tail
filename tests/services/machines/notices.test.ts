@@ -12,7 +12,7 @@ describe('notice rows', () => {
     });
     expect(row.accumulate).toBeUndefined();
     expect(row.metadata).toEqual({
-      siteId: 's1', lineId: 'l1', machineId: 'loader-1', ref: 'm-9', kind: 'material-removed', withinMs: 5_000,
+      siteId: 's1', lineId: 'l1', fleetId: 'l1', machineId: 'loader-1', ref: 'm-9', kind: 'material-removed', withinMs: 5_000,
       event: { message_name: 'input_material_removed', quantity: 10 },
     });
     expect(noticeRow('s1', 'l1', 'loader-1', 'm-9', { role: 'material-desk' }, {})).toMatchObject({ role: 'material-desk', subtype: ROW_TYPE.MACHINE_NOTICE, description: 'loader-1 reports: a notice' });
