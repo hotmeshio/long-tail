@@ -90,4 +90,20 @@ describe('a gateway that stops', () => {
     await sleep(30);
     expect(line.lt.ofType(ROW_TYPE.ALARM)).toHaveLength(1);
   });
+
+  it('closes its sessions within the grace when the broker never answers, so a lost lead always ends', async () => {
+    const broker = new MemoryBroker();
+    const feed = new MemoryEscalationFeed(broker);
+    const bus = new MemoryMachineBus(broker, lineFilter(ROOT, DEMO_FLEET.siteId, DEMO_FLEET.lineId));
+    let closed = false;
+    const close = bus.close.bind(bus);
+    bus.unsubscribe = () => new Promise<void>(() => undefined);
+    bus.close = async () => { closed = true; await close(); };
+    const stopping = new MachineGateway({ bus, feed, lt: new FakeLongTail(feed), line: DEMO_FLEET, settings: { ...GATEWAY_SETTINGS, stopGraceMs: 50 }, log: silentLog });
+    await stopping.start();
+    const started = performance.now();
+    await stopping.stop();
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(closed).toBe(true);
+  });
 });

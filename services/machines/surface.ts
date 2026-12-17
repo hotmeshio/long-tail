@@ -145,9 +145,10 @@ class LineRun {
     this.leadership.run(() => (this.leading = this.lead()), async (err) => {
       this.log.warn(GATEWAY_LOG.LEADERSHIP_LOST, { ...where, error: err.message });
       this.ready = false;
-      await this.gateway?.stop();
+      // The connector hands off at once, never waiting on a gateway whose broker or database is out of reach.
+      const gateway = this.gateway;
       this.gateway = undefined;
-      await this.stopBridge(true);
+      await Promise.all([gateway?.stop(), this.stopBridge(true)]);
     }).catch((err) => this.log.error(GATEWAY_LOG.START_FAILED, { ...where, error: err.message }));
   }
 
@@ -156,8 +157,7 @@ class LineRun {
     this.stopped = true;
     this.ready = false;
     await this.leading?.catch(() => undefined);
-    await this.gateway?.stop();
-    await this.stopBridge();
+    await Promise.all([this.gateway?.stop(), this.stopBridge()]);
     await this.leadership.stop();
   }
 

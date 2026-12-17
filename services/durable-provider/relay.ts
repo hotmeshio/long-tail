@@ -90,7 +90,12 @@ export class DurableRelay {
     this.timers.push(setInterval(() => this.kick(), this.sweepMs).unref());
     this.timers.push(setInterval(() => void this.sweepFollows(), this.sweepMs).unref());
     if (this.reconcileMs > 0) {
-      this.timers.push(setInterval(() => { void this.reconcile(); }, this.reconcileMs).unref());
+      // A failed pass (the database away) is logged and tried again on the next tick; it must never end the process.
+      this.timers.push(setInterval(() => {
+        void this.reconcile().catch((err) => {
+          loggerRegistry.warn(DURABLE_LOG.RELAY_FAILED, { error: err instanceof Error ? err.message : String(err) });
+        });
+      }, this.reconcileMs).unref());
     }
   }
 

@@ -26,6 +26,19 @@ async function acceptingBroker(): Promise<number> {
   return listen(server);
 }
 
+/** A broker that accepts CONNECT, then acknowledges nothing and never hangs up: one gone silent mid-session. */
+async function silentBroker(): Promise<{ port: number; connections: () => number }> {
+  let connections = 0;
+  const server = createServer((socket) => {
+    connections++;
+    socket.once('data', () => socket.write(CONNACK));
+    socket.on('error', () => undefined);
+    server.once('close', () => socket.destroy());
+  });
+  servers.push(server);
+  return { port: await listen(server), connections: () => connections };
+}
+
 /** A port nothing listens on. */
 async function closedPort(): Promise<number> {
   const server = createServer();
@@ -50,5 +63,18 @@ describe('MqttSession.open', () => {
   it('rejects a single broker on its first refusal', async () => {
     const url = `mqtt://127.0.0.1:${await closedPort()}`;
     await expect(MqttSession.open({ url, protocolVersion: 4, clean: true }, 'alone')).rejects.toThrow(/MQTT alone could not connect to .*ECONNREFUSED/);
+  });
+});
+
+describe('MqttSession.close', () => {
+  it('drops the socket after the grace when the broker never acknowledges, and never reconnects', async () => {
+    const broker = await silentBroker();
+    const session = await MqttSession.open({ url: `mqtt://127.0.0.1:${broker.port}`, protocolVersion: 4, clean: true }, 'silent');
+    void session.publish('t', 'never acknowledged', 1).catch(() => undefined);
+    const started = performance.now();
+    await session.close(true, 100);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(broker.connections()).toBe(1);
   });
 });

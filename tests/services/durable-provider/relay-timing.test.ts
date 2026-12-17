@@ -138,4 +138,22 @@ describe('durable relay leases and expiry timing', () => {
     expect((await escalationService.getEscalation(id))?.status).toBe('pending');
     expect((await relay.run()).expired).toBe(1);
   });
+
+  it('keeps its timers running when the database is away, rejecting nothing unhandled', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    const query = vi.spyOn(getPool(), 'query').mockRejectedValue(new Error('timeout exceeded when trying to connect') as never);
+    try {
+      relay = new DurableRelay(provider, { reconcileMs: 20, sweepMs: 20 });
+      relay.start();
+      await sleep(150);
+      expect(query).toHaveBeenCalled();
+      expect(unhandled).toEqual([]);
+    } finally {
+      query.mockRestore();
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
 });
+

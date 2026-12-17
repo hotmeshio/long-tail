@@ -106,6 +106,46 @@ describe('SessionLock', () => {
     expect(lost).toEqual(['lead failed']);
   });
 
+  /** A pooled connection whose pings, once leading, never answer or fail, as when its cable is cut or the server goes. */
+  function silencedOnce(ping: () => Promise<unknown>) {
+    let first = true;
+    return async () => {
+      const client = await getPool().connect();
+      if (!first) return client;
+      first = false;
+      const query = client.query.bind(client) as (...args: unknown[]) => Promise<unknown>;
+      (client as unknown as { query: (...args: unknown[]) => Promise<unknown> }).query = (sql, ...rest) => (sql === 'SELECT 1' ? ping() : query(sql, ...rest));
+      return client;
+    };
+  }
+
+  it('stands down when its connection stops answering, and leads again on a new one', async () => {
+    const lost: string[] = [];
+    let leads = 0;
+    const lock = lockOn(object++, { pingMs: 20, pingTimeoutMs: 50, connect: silencedOnce(() => new Promise(() => undefined)) });
+    void lock.run(async () => { leads++; }, async (err) => { lost.push(err.message); });
+    await until(() => leads === 2, 5_000);
+    expect(lost).toEqual(["the lock's connection did not answer within 50ms"]);
+  });
+
+  it('stands down when a ping fails', async () => {
+    const lost: string[] = [];
+    let leads = 0;
+    const lock = lockOn(object++, { pingMs: 20, connect: silencedOnce(async () => { throw new Error('Connection terminated unexpectedly'); }) });
+    void lock.run(async () => { leads++; }, async (err) => { lost.push(err.message); });
+    await until(() => leads === 2, 5_000);
+    expect(lost).toEqual(['Connection terminated unexpectedly']);
+  });
+
+  it('keeps leading while its pings answer', async () => {
+    const lost: string[] = [];
+    let leads = 0;
+    void lockOn(object++, { pingMs: 10 }).run(async () => { leads++; }, async (err) => { lost.push(err.message); });
+    await until(() => leads === 1, 5_000);
+    await sleep(150);
+    expect({ leads, lost }).toEqual({ leads: 1, lost: [] });
+  });
+
   it('stop during the retry pause ends the run', async () => {
     const lock = lockOn(object++, { retryMs: 60_000, connect: async () => { throw new Error('refused'); } });
     const run = lock.run(async () => undefined, async () => undefined);
