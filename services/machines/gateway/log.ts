@@ -50,33 +50,36 @@ export const GATEWAY_LOG = {
 } as const;
 export type GatewayLogEvent = typeof GATEWAY_LOG[keyof typeof GATEWAY_LOG];
 
-export interface GatewayLog {
-  info(event: GatewayLogEvent, context?: Record<string, unknown>): void;
-  warn(event: GatewayLogEvent, context?: Record<string, unknown>): void;
-  error(event: GatewayLogEvent, context?: Record<string, unknown>): void;
+/** A log whose entries are named events of type `E`. */
+export interface EventLog<E extends string> {
+  info(event: E, context?: Record<string, unknown>): void;
+  warn(event: E, context?: Record<string, unknown>): void;
+  error(event: E, context?: Record<string, unknown>): void;
 }
 
-export const consoleLog: GatewayLog = {
+export type GatewayLog = EventLog<GatewayLogEvent>;
+
+export const consoleLog: EventLog<string> = {
   info: (event, context) => console.log(JSON.stringify({ level: 'info', event, ...context })),
   warn: (event, context) => console.warn(JSON.stringify({ level: 'warn', event, ...context })),
   error: (event, context) => console.error(JSON.stringify({ level: 'error', event, ...context })),
 };
 
-export const silentLog: GatewayLog = { info: () => undefined, warn: () => undefined, error: () => undefined };
+export const silentLog: EventLog<string> = { info: () => undefined, warn: () => undefined, error: () => undefined };
 
 type LogLevel = 'info' | 'warn' | 'error';
 
 /** Each entry published as `machine.log.<site>.<line>.<event>` with its context, for the line's dashboard view. */
-export function eventsLog(line: { siteId: string; lineId: string }, publish: typeof publishMachineLogEvent = publishMachineLogEvent): GatewayLog {
-  const emit = (level: LogLevel) => (event: GatewayLogEvent, context?: Record<string, unknown>) => {
+export function eventsLog(line: { siteId: string; lineId: string }, publish: typeof publishMachineLogEvent = publishMachineLogEvent): EventLog<string> {
+  const emit = (level: LogLevel) => (event: string, context?: Record<string, unknown>) => {
     publish({ siteId: line.siteId, lineId: line.lineId, level, event, context }).catch(() => undefined);
   };
   return { info: emit('info'), warn: emit('warn'), error: emit('error') };
 }
 
 /** Every entry goes to each log in turn. */
-export function composeLogs(...logs: GatewayLog[]): GatewayLog {
-  const each = (level: LogLevel) => (event: GatewayLogEvent, context?: Record<string, unknown>) => {
+export function composeLogs<E extends string>(...logs: EventLog<E>[]): EventLog<E> {
+  const each = (level: LogLevel) => (event: E, context?: Record<string, unknown>) => {
     for (const log of logs) log[level](event, context);
   };
   return { info: each('info'), warn: each('warn'), error: each('error') };

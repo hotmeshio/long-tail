@@ -8,7 +8,8 @@ const fakeConnection = {
   jetstreamManager: async () => ({ getAccountInfo: accountInfo }),
   jetstream: () => ({}),
 };
-vi.mock('nats', () => ({ connect: vi.fn(async () => fakeConnection) }));
+const connect = vi.fn(async () => fakeConnection);
+vi.mock('nats', () => ({ connect: (...args: unknown[]) => connect(...(args as [])) }));
 
 import { NatsMessagingProvider } from '../../../lib/messaging/nats/provider';
 import { MESSAGING_LOG } from '../../../lib/messaging';
@@ -18,6 +19,13 @@ describe('NATS messaging provider', () => {
   beforeEach(() => {
     accountInfo.mockReset();
     fakeConnection.publish.mockClear();
+  });
+
+  it('connects to every node of a cluster given as a comma-separated list', async () => {
+    accountInfo.mockResolvedValue({});
+    const provider = new NatsMessagingProvider({ url: 'nats://a:4222,nats://b:4222' });
+    await provider.connect();
+    expect(connect).toHaveBeenLastCalledWith(expect.objectContaining({ servers: ['nats://a:4222', 'nats://b:4222'] }));
   });
 
   it('serves streams when the account has JetStream', async () => {

@@ -225,6 +225,7 @@ How a watch runs:
 - **`on` waits for news; `is` reads the present.** `on` holds only for an event heard after the watch opened, so a watch parked right after a job is sent never matches the previous job's `finished`. A watch bound to a job (`jobId`) also reads that job's last event when the machine answered before the watch opened, such as a job refused the moment it was sent. `is` holds whenever the state is true, including the moment the watch opens.
 - **The spec and running values stay off the indexed metadata.** `machineWatch()` puts the spec in the escalation's envelope and keeps only the machine's facets (`siteId`, `lineId`, `machineId`) in metadata. An item carries the running values (`aggregate`) whenever they changed, and the resolution returns them. Rows parked with `metadata.watch` and `metadata.aggregate` are read from there.
 - **It resolves** with `{ machineId, matched, aggregate }`. `matched` names what held: `on:finished`, `is:alarm=raised`, `aggregate:stops>=1`, `after:6h`, or `max`.
+- **A job the machine never took is withdrawn.** When a dispatch ends because the machine refused the job, or went silent and then said it does not hold it, each watch bound to that job reads a `withdrawn` event from the gateway, with `by: 'gateway'`, the handoff's `code` (`dispatch-refused` or `no-reply`) and its `reason`. A watch it ends resolves with `code` and `reason` too, so a workflow waiting on the job moves on at once. A silent machine whose state is unknown may still run the job, so its watches stay open for the real outcome.
 - **It survives a restart.** A new leader reads open watches back with their items and running values, so `max` keeps counting and nothing is seeded twice. `after` counts from when the watch was parked. A `latest`, `max` or `min` picks up again from the next event. A `count` or `sum` is exact when its events are also kept as items.
 - **It stays unclaimed.** The gateway adds items and resolves as the machine without a claim, so anyone on the machine's role can resolve the watch from its form. A workflow that embeds a form (`conditional()`'s `formSchema`) gives that person a vocabulary of their own: the wait returns their payload, with `matched` unset.
 - **It stays open as long as it needs to,** as an idle printer's day-long watch does. A watch ends at its `until`, its `max`, the workflow's `timeout`, a person's resolve, or a cancel; on a cancel or timeout the workflow's wait returns `null`.
@@ -498,7 +499,7 @@ Each command reaches `encode` with `attempt`, `retry` (true when the machine may
 | `ready` | The machine can take one job now; `ready: false` withdraws it |
 | `cmd` / `cmd/reply` | `dispatch`, `cancel`, `start`, `stop`, `pause`, `resume`, `changeover`, `ack-alarm`, `snapshot`; replies `accepted`, `completed`, `refused`, `failed` with a `reason`, an optional `code` and optional `data`. Every command carries a `cmdId` and an expiry |
 
-`examples/workflows/bambu-printer` has a codec for Bambu printers, which host their own broker: the site broker bridges to each printer's broker and carries its messages in and its commands out.
+`examples/workflows/bambu-printer` has a codec for Bambu printers, which host their own broker. `Machines.DeviceBridge` carries each printer's broker onto the site broker: its messages in, its commands out, and a retained presence topic for whether it is reachable ([MQTT](mqtt.md#devices-that-host-their-own-broker)).
 
 ## On the dashboard
 
@@ -567,17 +568,18 @@ Machine escalations carry the fleet as `fleetId`. Long Tail also writes it as `l
 ### Topology and identity
 
 ```
- machines ──MQTT, TLS, client certificate──▶ broker (Mosquitto) ──bridge──▶ NATS JetStream
+ machines ──MQTT, TLS, client certificate──▶ broker ──────────bridge──▶ NATS JetStream
                                                   ▲                            ▲
                                                   └── gateway: commands         └── gateway: reads the streams
 ```
 
+- **The broker** may be NATS itself: its MQTT listener serves the machines, and with `MACHINE_TRANSPORT=mqtt` the gateway reads them there, with no bridge. A site on several nodes clusters NATS ([MQTT](mqtt.md#a-broker-on-several-nodes)).
 - **Machines** connect over MQTT 3.1.1 or 5, each with its own certificate; the common name (`{site}-{fleet}-{address}`) is its username. The broker's access list lets it publish only its own topics and read only its own commands.
 - **Streams:** the bridge carries the fleet's topics one way into NATS JetStream, into `LINE_EVENTS` (30 days) and `LINE_TELEMETRY` (3 days), held in Long Tail's messaging server. The gateway reads events through a durable consumer, `<controller>-events`, and may not delete or purge a stream. Fleets on different protocols at one site share the two streams.
 - **Commands** leave the gateway at QoS 1 on a persistent session, so they wait at the broker for a machine that is away.
 - **The fleet's account:** one bot account per fleet, named `line-controller-{site}-{fleet}`, holds every machine role, the receiver roles and the operator role. Adding, moving or retiring a machine leaves the account as it is; a fleet of three hundred machines has one. `Machines.controllerName(siteId, fleetId)` returns its name, for a broker or workflow that assigns work to the fleet. The account has no password, and a fleet starts once that name is free of any person's account.
 - **The escalation decides:** an escalation event only tells the gateway which escalation to read. It reads the stored escalation and acts on its role, status and metadata. An escalation acts only on a role the fleet's account holds.
-- **Rendering:** `Machines.renderSiteConf`, `renderMosquittoConf` and `renderMosquittoAcl(fleets, codecOf)` write the broker and NATS configuration for every fleet at a site, with each fleet's topics, bridge identity and access list taken from its own codec.
+- **Rendering:** for a site that bridges a Mosquitto broker into NATS, `Machines.renderSiteConf`, `renderMosquittoConf` and `renderMosquittoAcl(fleets, codecOf)` write the broker and NATS configuration for every fleet at a site, with each fleet's topics, bridge identity and access list taken from its own codec.
 
 ### Learned addresses
 
@@ -595,7 +597,7 @@ These settings apply to every fleet and come from the environment:
 | Variable | Default | Meaning |
 |---|---|---|
 | `MACHINE_TRANSPORT` | | `nats`: machine events come from the durable streams |
-| `MACHINE_MQTT_URL`, `_PROTOCOL` | `_PROTOCOL` 5 | The broker, for commands and retained state. `4` for a broker that speaks only MQTT 3.1.1 |
+| `MACHINE_MQTT_URL`, `_PROTOCOL` | `_PROTOCOL` 5 | The broker, for commands and retained state; a comma-separated list fails over across a cluster's nodes. `4` for a broker that speaks only MQTT 3.1.1, such as NATS |
 | `MACHINE_MQTT_CA`, `_CERT`, `_KEY` | | TLS files. `{clientId}` in a path picks each identity's certificate |
 | `MACHINE_TOPIC_ROOT` | `line/v1` | The topic root the codecs share |
 | `MACHINE_REPLY_TIMEOUT_MS` | `5000` | Wait for a command reply |

@@ -71,7 +71,7 @@ export class Executor {
   private readonly requests: RequestRunner;
 
   constructor(private readonly d: ExecutorDeps) {
-    this.dispatcher = new Dispatcher(d);
+    this.dispatcher = new Dispatcher({ ...d, apply: (actions) => this.apply(actions) });
     this.requests = new RequestRunner({
       ...d, dispatcher: this.dispatcher, live: () => this.live(), track: (work) => this.track(work), schedule: (fn, ms) => this.after(ms, fn),
     });

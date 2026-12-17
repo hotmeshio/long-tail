@@ -7,6 +7,7 @@
 
 import { connect, type NatsConnection, type Subscription } from 'nats';
 
+import { natsServers } from '../../messaging/nats/servers';
 import { payloadOf } from '../../messaging/nats/streams';
 import { LocalRedelivery, SerialQueue } from './serial';
 import { toEscalationEvent, type Disposition, type EscalationEvent, type EscalationFeed } from './delivery';
@@ -40,7 +41,7 @@ export class CoreEscalationFeed implements EscalationFeed {
   }
 
   async connect(): Promise<void> {
-    this.nc = await connect({ servers: this.opts.natsUrl, token: this.opts.token, name: 'line-gateway-escalations' });
+    this.nc = await connect({ servers: natsServers(this.opts.natsUrl), token: this.opts.token, name: 'line-gateway-escalations' });
   }
 
   async consume(handler: Handler): Promise<void> {

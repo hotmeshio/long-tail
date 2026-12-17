@@ -24,7 +24,7 @@ import type { GatewayState } from '../state';
 import type { WatchTrack } from './book';
 import { watchEventsOf, type WatchEvent } from './events';
 import { itemFor } from './item';
-import { seedPayload, updateView } from './machine-view';
+import { seedPayload, updateView, type MachineView } from './machine-view';
 import { reduceAggregates } from './reducers';
 import { specRefusal } from './spec';
 import { ITEM_AGGREGATE, metadataAggregate, watchSpecOf } from './spec-of';
@@ -33,6 +33,8 @@ import { conditionHolds, readsTime, type UntilContext } from './until';
 const OPENING = ['created', 'claimed'];
 const ENDING = ['resolved', 'cancelled', 'expired'];
 const NOT_JOB: readonly string[] = [WATCH_KIND.ALARM, WATCH_KIND.PRESENCE];
+/** `by` on a withdrawal the gateway gives, for a job the machine never took. */
+const WITHDRAWN_BY_GATEWAY = 'gateway';
 
 function refuse(rowId: string, machineId: string, reason: string): Action[] {
   const payload: WatchResolution = { machineId, matched: WATCH_MATCH.REFUSED, aggregate: {}, refused: true, reason };
@@ -78,8 +80,45 @@ function ending(state: GatewayState, w: WatchTrack, ctx: UntilContext): Action[]
   const matched = held ?? (w.spec.max && itemCount(w) >= w.spec.max ? WATCH_MATCH.MAX : null);
   if (!matched) return [];
   state.watches.end(w.id);
-  const payload: WatchResolution = { machineId: w.machineId, matched, aggregate: w.aggregate };
+  const givenUp = held && ctx.event?.body.by === WITHDRAWN_BY_GATEWAY ? { code: ctx.event.body.code, reason: ctx.event.body.reason } : {};
+  const payload: WatchResolution = { machineId: w.machineId, matched, aggregate: w.aggregate, ...givenUp };
   return [{ kind: 'resolve', rowId: w.id, payload }];
+}
+
+/** One event through one watch: taken, folded, checked. The resolve when it ended the watch. */
+function readEvent(state: GatewayState, w: WatchTrack, e: WatchEvent, view: MachineView, actions: Action[], now: number): Action[] {
+  w.aggregate = reduceAggregates(w.spec.aggregate, w.aggregate, e, state.reducers).aggregate;
+  const take = w.spec.take?.[e.kind as keyof typeof w.spec.take];
+  const item = take ? itemFor(take, e, state.progressStep) : null;
+  if (item && !w.taken.has(item.itemKey)) {
+    w.taken.add(item.itemKey);
+    actions.push({ kind: 'accumulate', rowId: w.id, itemKey: item.itemKey, payload: withAggregate(w, item.payload) });
+  }
+  return ending(state, w, { event: e, view, aggregate: w.aggregate, ageMs: now - w.createdAt });
+}
+
+/**
+ * Jobs a dispatch ended without: the machine refused them or said it does not
+ * hold them. Each watch bound to one reads it as `withdrawn`, with the
+ * handoff's error code and detail, so a workflow waiting on the job moves on
+ * now. A job whose fate is unknown is not given, since the machine may still run it.
+ */
+export function planJobsWithdrawn(state: GatewayState, m: string, jobIds: string[], why: { code: string; reason: string }): Action[] {
+  const view = state.watches.view(m);
+  const now = Date.now();
+  const at = new Date(now).toISOString();
+  const actions: Action[] = [];
+  for (const jobId of jobIds) {
+    const e: WatchEvent = {
+      kind: WATCH_KIND.WITHDRAWN, id: `withdrawn:${jobId}`, at, machineId: m,
+      body: { event: WATCH_KIND.WITHDRAWN, jobId, by: WITHDRAWN_BY_GATEWAY, ...why, kind: WATCH_KIND.WITHDRAWN, at, machineId: m },
+    };
+    for (const w of state.watches.on(m)) {
+      if (w.handoff || !w.spec.jobId || !jobOwns(w.spec.jobId, jobId) || !state.watches.firstRead(w, e.id)) continue;
+      actions.push(...readEvent(state, w, e, view, actions, now));
+    }
+  }
+  return actions;
 }
 
 export function planWatchRow(state: GatewayState, line: LineDef, event: EscalationEvent): Action[] {
@@ -145,14 +184,7 @@ export function planWatchEvents(state: GatewayState, m: string, parsed: ParsedTo
     let ended: Action[] = [];
     for (const e of events) {
       if (heardAt.get(e.id)! < w.openedAt || !state.watches.firstRead(w, e.id) || !forItsJob(w, e)) continue;
-      w.aggregate = reduceAggregates(w.spec.aggregate, w.aggregate, e, state.reducers).aggregate;
-      const take = w.spec.take?.[e.kind as keyof typeof w.spec.take];
-      const item = take ? itemFor(take, e, state.progressStep) : null;
-      if (item && !w.taken.has(item.itemKey)) {
-        w.taken.add(item.itemKey);
-        actions.push({ kind: 'accumulate', rowId: w.id, itemKey: item.itemKey, payload: withAggregate(w, item.payload) });
-      }
-      ended = ending(state, w, { event: e, view, aggregate: w.aggregate, ageMs: now - w.createdAt });
+      ended = readEvent(state, w, e, view, actions, now);
       if (ended.length) break;
     }
     if (!ended.length) ended = ending(state, w, { view, aggregate: w.aggregate, ageMs: now - w.createdAt });

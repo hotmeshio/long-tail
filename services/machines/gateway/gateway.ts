@@ -56,6 +56,17 @@ export interface GatewaySettings {
   wireWindow?: number;
   /** How long a handler may run before its message parks; 5 s by default. */
   handlerTimeoutMs?: number;
+  /** How long stop() waits to settle before it closes the sessions regardless; 5 s by default. */
+  stopGraceMs?: number;
+}
+
+const DEFAULT_STOP_GRACE_MS = 5_000;
+
+/** Wait for `work` or `ms`, whichever ends first. */
+async function within(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([work.catch(() => undefined), new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); })]);
+  clearTimeout(timer);
 }
 
 export interface GatewayDeps {
@@ -159,18 +170,25 @@ export class MachineGateway {
   /**
    * Hand the line over cleanly: nothing new is raised or sent, a message
    * still being handled is nak'd for the next leader if it would make a row,
-   * receipts for what was applied go out, then the sessions close.
+   * receipts for what was applied go out, then the sessions close. A broker
+   * or database out of reach would hold the settling forever, so after the
+   * grace the sessions close regardless; receipts not sent are delivered again.
    */
   async stop(): Promise<void> {
     if (this.quietTimer) clearInterval(this.quietTimer);
     if (this.watchTimer) clearInterval(this.watchTimer);
     this.executor.stop();
+    const graceMs = this.deps.settings.stopGraceMs ?? DEFAULT_STOP_GRACE_MS;
+    await within(this.settle(), graceMs);
+    // Closing ends whatever settling is still waiting on the broker.
+    await within(Promise.all([this.deps.feed.close(), this.deps.bus.close()]), graceMs);
+  }
+
+  private async settle(): Promise<void> {
     await this.deps.feed.unsubscribe();
     await this.deps.bus.unsubscribe();
     await this.executor.idle();
     await this.receipts.flush();
-    await this.deps.feed.close();
-    await this.deps.bus.close();
   }
 
   /** Machines that report only changes are asked for their full state once the gateway listens. */

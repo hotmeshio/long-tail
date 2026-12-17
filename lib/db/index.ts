@@ -5,6 +5,19 @@ import { loggerRegistry } from '../logger';
 
 /** A new connection that cannot be established within this window fails instead of hanging. */
 const CONNECT_TIMEOUT_MS = 10_000;
+/** Idle time before this side probes the server, so a connection to a lost primary fails in seconds. */
+const KEEPALIVE_DELAY_MS = 10_000;
+
+/**
+ * Every session's startup settings. Long-tail's shared tables live in public: Postgres's
+ * default search_path is `"$user", public`, and a schema named after the connecting role
+ * (a HotMesh app schema named after the DB user) would silently take every unqualified
+ * statement, migrations included. The keepalives are the server's side: it probes a silent
+ * peer after 5 s, every 2 s, and ends its session after 3 misses. A node that loses power
+ * or its network sends nothing, so without them its sessions, and the advisory locks they
+ * hold (leadership, migrations), outlive it by the OS default of two hours.
+ */
+export const SESSION_OPTIONS = '-c search_path=public -c tcp_keepalives_idle=5 -c tcp_keepalives_interval=2 -c tcp_keepalives_count=3';
 
 let pool: Pool | null = null;
 
@@ -30,16 +43,10 @@ export function getPool(): Pool {
     pool = new Pool({
       connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
       keepAlive: true,
+      keepAliveInitialDelayMillis: KEEPALIVE_DELAY_MS,
       ...postgres_options,
-      // Long-tail's shared tables live in public. Postgres's default
-      // search_path is `"$user", public`: if any schema shares the connecting
-      // role's name (e.g. a HotMesh app schema named after the DB user), every
-      // unqualified statement — including CREATE TABLE in migrations — silently
-      // resolves there instead of public, forking the data across two schemas.
-      // Pinning the session search_path makes resolution independent of role
-      // and schema naming. HotMesh connections (getConnection) are unaffected:
-      // the engine fully qualifies its app schemas.
-      options: '-c search_path=public',
+      // HotMesh connections (getConnection) keep their own: the engine fully qualifies its app schemas.
+      options: SESSION_OPTIONS,
     });
     pool.on('error', onIdleConnectionLost);
     // pg-pool drops its own listener while a client is checked out
@@ -63,8 +70,9 @@ export async function connectDedicatedClient(): Promise<Client> {
   const client = new GuardedClient({
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
     keepAlive: true,
+    keepAliveInitialDelayMillis: KEEPALIVE_DELAY_MS,
     ...(postgres_options as ClientConfig),
-    options: '-c search_path=public',
+    options: SESSION_OPTIONS,
   });
   await client.connect();
   return client;

@@ -24,9 +24,10 @@ import { answerRefusal, type AnswerLine } from './answer-check';
 import { ROW_TYPE } from './contracts';
 import { registerItemCheck, unregisterItemCheck, type ItemCheck } from '../escalation/item-checks';
 import { MachineGateway } from './gateway/gateway';
-import { GATEWAY_LOG, composeLogs, consoleLog, eventsLog, type GatewayLog } from './gateway/log';
+import { GATEWAY_LOG, composeLogs, consoleLog, eventsLog, type EventLog, type GatewayLogEvent } from './gateway/log';
 import { ensureFleetAccount } from './identities';
 import { LineLeadership } from './leadership';
+import { DeviceBridge, HELD_LEADERSHIP, type DeviceBridgeLogEvent } from './device-bridge';
 import { RegistryAddressBook } from './line-addresses';
 import { createEscalationFeed, createMachineBus, defaultCodec } from './select';
 import type { HandoffRowAdapter } from './rows';
@@ -35,12 +36,15 @@ import type { MachineHandler } from './gateway/handlers';
 
 type Env = Record<string, string | undefined>;
 
+/** A line's log: its gateway's events and its device bridge's. */
+export type LineLog = EventLog<GatewayLogEvent | DeviceBridgeLogEvent>;
+
 export interface MachineSurfaceOptions {
   lines: LineDef[];
   /** Transport settings (MACHINE_*); defaults to process.env. */
   env?: Env;
   callbacks?: CallbackEventAdapter;
-  log?: GatewayLog;
+  log?: LineLog;
   codec?: FleetCodecSource;
   /** A codec for one line, keyed `<siteId>/<lineId>`; every other line uses `codec`. */
   codecs?: Record<string, FleetCodecSource>;
@@ -116,6 +120,7 @@ export function summarizeLine(line: LineDef, codec: Pick<LineCodec, 'rowOps' | '
 
 class LineRun {
   private gateway?: MachineGateway;
+  private bridge?: DeviceBridge;
   private leading?: Promise<void>;
   private ready = false;
   private stopped = false;
@@ -123,12 +128,15 @@ class LineRun {
   readonly codec: LineCodec;
 
   constructor(
-    public line: LineDef, private readonly config: MachineLineConfig, private readonly opts: MachineSurfaceOptions, private readonly log: GatewayLog,
+    public line: LineDef, private readonly config: MachineLineConfig, private readonly opts: MachineSurfaceOptions, private readonly log: LineLog,
     /** The codecs of every line on this line's site, read when the gateway starts. */
     private readonly siteCodecs: () => LineCodec[] = () => [],
   ) {
     this.leadership = new LineLeadership(`lt-machine-line:${line.siteId}/${line.lineId}`);
     this.codec = codecFor(opts, config, line);
+    if (this.codec.bridged?.length && !config.mqtt) {
+      throw new Error(`fleet ${line.siteId}/${line.lineId} bridges devices with their own broker, so it needs MACHINE_MQTT_URL`);
+    }
   }
 
   start(): void {
@@ -137,8 +145,10 @@ class LineRun {
     this.leadership.run(() => (this.leading = this.lead()), async (err) => {
       this.log.warn(GATEWAY_LOG.LEADERSHIP_LOST, { ...where, error: err.message });
       this.ready = false;
-      await this.gateway?.stop();
+      // The connector hands off at once, never waiting on a gateway whose broker or database is out of reach.
+      const gateway = this.gateway;
       this.gateway = undefined;
+      await Promise.all([gateway?.stop(), this.stopBridge(true)]);
     }).catch((err) => this.log.error(GATEWAY_LOG.START_FAILED, { ...where, error: err.message }));
   }
 
@@ -147,8 +157,30 @@ class LineRun {
     this.stopped = true;
     this.ready = false;
     await this.leading?.catch(() => undefined);
-    await this.gateway?.stop();
+    await Promise.all([this.gateway?.stop(), this.stopBridge()]);
     await this.leadership.stop();
+  }
+
+  /** The codec's devices with their own broker, bridged while this replica leads the fleet. */
+  private startBridge(): void {
+    const { codec, config, line } = this;
+    if (!codec.bridged?.length || !config.mqtt) return;
+    this.bridge = new DeviceBridge({
+      site: config.mqtt,
+      devices: [...codec.bridged],
+      leadershipKey: `lt-machine-line:${line.siteId}/${line.lineId}`,
+      clientIdPrefix: `${line.siteId}-${line.lineId}-bridge`,
+      leadership: HELD_LEADERSHIP,
+      log: this.log,
+    });
+    this.bridge.start();
+  }
+
+  /** A lost lead hands the devices to the next leader; a stop marks them down. */
+  private async stopBridge(handOff = false): Promise<void> {
+    const bridge = this.bridge;
+    this.bridge = undefined;
+    await (handOff ? bridge?.handOff() : bridge?.stop());
   }
 
   /** The gateway, once it leads the line. */
@@ -157,9 +189,10 @@ class LineRun {
   }
 
   private async lead(): Promise<void> {
-    // 1. Identity, 2. gateway on the line's bus and feed, 3. reconcile and consume (gateway.start)
+    // 1. Identity, 2. devices with their own broker, 3. gateway on the line's bus and feed, 4. reconcile and consume (gateway.start)
     const userId = await ensureFleetAccount(this.line);
     if (this.stopped) return;
+    this.startBridge();
     const { config, line, codec } = this;
     const where = { site: line.siteId, line: line.lineId };
     // A wire that stops delivering ends this turn: the gateway stops, the line contends again and ensures its streams anew.
@@ -195,7 +228,7 @@ class LineRun {
 export class MachineSurface implements LineSurface {
   private readonly runs = new Map<string, LineRun>();
 
-  private constructor(private readonly config: MachineLineConfig, private readonly opts: MachineSurfaceOptions, private readonly log: GatewayLog) {}
+  private constructor(private readonly config: MachineLineConfig, private readonly opts: MachineSurfaceOptions, private readonly log: LineLog) {}
 
   /** Validate the configuration, then contend for every line in the background. The registry may add lines later. */
   static start(opts: MachineSurfaceOptions): MachineSurface {

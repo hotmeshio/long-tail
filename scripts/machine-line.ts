@@ -37,6 +37,7 @@ import { connect, StringCodec } from 'nats';
 
 import { DECISION, ROW_TYPE } from '../services/machines/contracts';
 import { exitRole, operatorRole, qualityRole, stationRoles } from '../lib/machines/line';
+import { natsServers } from '../lib/messaging/nats/servers';
 import { FACTORY_FLEET_PATH, automatedAt, loadManifests, manifestSteps } from '../examples/workflows/machine-line/manifests';
 import { readFleet } from '../examples/workflows/machine-line/fleet';
 import { MODE } from '../lib/machines/protocol';
@@ -269,7 +270,7 @@ async function main(): Promise<void> {
   }
 
   // 2. Watch the rows people act on, one at a time
-  const nc = await connect({ servers: NATS_URL, token: NATS_TOKEN || undefined, name: 'machine-line-driver' });
+  const nc = await connect({ servers: natsServers(NATS_URL), token: NATS_TOKEN || undefined, name: 'machine-line-driver' });
   const sc = StringCodec();
   let chain = Promise.resolve();
   nc.subscribe('lt.events.system.escalation.*.*.created', {

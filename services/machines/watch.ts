@@ -98,6 +98,8 @@ export interface WatchResolution extends Record<string, unknown> {
   aggregate: Record<string, unknown>;
   refused?: boolean;
   reason?: string;
+  /** Set when the gateway gave the watch's job up before the machine took it: the handoff's error code, with `reason` its detail. */
+  code?: string;
 }
 
 /** An item's payload: the fields kept, and the kind it came from. */
