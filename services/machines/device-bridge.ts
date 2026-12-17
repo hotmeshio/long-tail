@@ -13,6 +13,12 @@
  * so a late will from a node that died cannot leave a device marked down.
  * A bridge that stops marks its devices down; one that loses the lead leaves
  * presence as it was for the next owner.
+ *
+ * A device's reports reach the site at QoS 1, so a subscriber's persistent
+ * session holds them across its own reconnect. A report that arrives while the
+ * bridge's site session is away is dropped; when that session returns, the
+ * device's `onUp` hook runs again, so a device that reports only changes is
+ * asked for its full state and the site misses no change it made meanwhile.
  */
 
 import type { InboundMessage, LinkWill } from '../../lib/machines/transport/delivery';
@@ -130,7 +136,11 @@ class DeviceLink {
     const site = await this.retry(() => this.opts.open({ ...this.opts.site, clean: true }, this.clientId, { will }), DEVICE_BRIDGE_LOG.SITE_UNREACHABLE);
     if (!site) return;
     this.site = site;
-    site.onStatus((siteUp) => siteUp && this.publishPresence());
+    site.onStatus((siteUp) => {
+      if (!siteUp) return;
+      void this.publishPresence();
+      this.runOnUp();
+    });
     for (const topic of this.device.outbound) await site.subscribe(topic.local, (msg) => this.fromSite(topic.remote, msg));
     if (this.stopped) return;
     this.timer = setInterval(() => this.publishPresence(), this.opts.presenceEveryMs);
@@ -183,11 +193,15 @@ class DeviceLink {
     this.up = up;
     this.opts.log.info(up ? DEVICE_BRIDGE_LOG.DEVICE_UP : DEVICE_BRIDGE_LOG.DEVICE_DOWN, { device: this.device.key });
     void this.publishPresence();
-    if (up && this.device.onUp) {
-      this.device.onUp((topic, payload) => this.toDevice(topic, payload)).catch((err) => {
-        this.opts.log.warn(DEVICE_BRIDGE_LOG.HOOK_FAILED, { device: this.device.key, error: (err as Error).message });
-      });
-    }
+    this.runOnUp();
+  }
+
+  /** The device's hook, while the device is up: when its broker comes up, and when the site session returns. */
+  private runOnUp(): void {
+    if (this.stopped || !this.up || !this.device.onUp) return;
+    this.device.onUp((topic, payload) => this.toDevice(topic, payload)).catch((err) => {
+      this.opts.log.warn(DEVICE_BRIDGE_LOG.HOOK_FAILED, { device: this.device.key, error: (err as Error).message });
+    });
   }
 
   private async publishPresence(): Promise<void> {
@@ -212,7 +226,7 @@ class DeviceLink {
   /** A report that arrives while the site is away is dropped, so none is queued and replayed stale. */
   private toSite(topic: string, payload: string): void {
     if (!this.site?.connected) return;
-    this.site.publish(topic, payload, 0).catch(() => undefined);
+    this.site.publish(topic, payload, 1).catch(() => undefined);
   }
 }
 

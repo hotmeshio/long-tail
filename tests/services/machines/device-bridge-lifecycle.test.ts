@@ -23,7 +23,7 @@ describe('DeviceBridge lifecycle', () => {
     brokers.refused.delete(REPORT);
     await until(() => presence(brokers.at(SITE.url))?.includes('1'), 1_000);
     brokers.at(PRINTER.url)!.deliver(REPORT, '{}');
-    expect(brokers.at(SITE.url)!.published).toContainEqual({ topic: 'line/v1/site-1/printer/PRN-001/report', payload: '{}', qos: 0, retain: false });
+    expect(brokers.at(SITE.url)!.published).toContainEqual({ topic: 'line/v1/site-1/printer/PRN-001/report', payload: '{}', qos: 1, retain: false });
   });
 
   it('publishes no presence when a site subscribe fails, so a reachable device is not called down by a slow site broker', async () => {

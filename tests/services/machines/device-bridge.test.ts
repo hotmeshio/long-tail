@@ -20,7 +20,7 @@ describe('DeviceBridge', () => {
 
     remote.deliver('device/PRN-001/report', '{"print":{"mc_percent":40}}');
     site.deliver('line/v1/site-1/printer/PRN-001/request', '{"pushing":{"command":"pushall"}}');
-    expect(site.published).toContainEqual({ topic: 'line/v1/site-1/printer/PRN-001/report', payload: '{"print":{"mc_percent":40}}', qos: 0, retain: false });
+    expect(site.published).toContainEqual({ topic: 'line/v1/site-1/printer/PRN-001/report', payload: '{"print":{"mc_percent":40}}', qos: 1, retain: false });
     expect(remote.published).toContainEqual({ topic: 'device/PRN-001/request', payload: '{"pushing":{"command":"pushall"}}', qos: 0, retain: false });
   });
 
@@ -70,6 +70,31 @@ describe('DeviceBridge', () => {
     remote.status(true);
     await until(() => ups === 2);
     expect(remote.published.filter((p) => p.payload === 'pushall')).toHaveLength(2);
+  });
+
+  it('runs the device hook again when the site session returns, so a change made while the site was away is reported', async () => {
+    const brokers = fakeBrokers();
+    let ups = 0;
+    bridge(brokers, [printer(async (send) => { ups++; await send('device/PRN-001/request', 'pushall'); })]);
+    await until(() => ups === 1);
+    const site = brokers.at(SITE.url)!;
+    site.status(false);
+    site.status(true);
+    await until(() => ups === 2);
+    expect(brokers.at(PRINTER.url)!.published.filter((p) => p.payload === 'pushall')).toHaveLength(2);
+  });
+
+  it('leaves the device hook alone when the site returns while the device is down', async () => {
+    const brokers = fakeBrokers();
+    let ups = 0;
+    bridge(brokers, [printer(async () => { ups++; })]);
+    await until(() => ups === 1);
+    brokers.at(PRINTER.url)!.status(false);
+    const site = brokers.at(SITE.url)!;
+    site.status(false);
+    site.status(true);
+    await sleep(20);
+    expect(ups).toBe(1);
   });
 
   it('republishes presence on an interval, so a late will from another node is corrected', async () => {

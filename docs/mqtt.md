@@ -104,7 +104,7 @@ const bridge = new Machines.DeviceBridge({
 bridge.start();
 ```
 
-`verifyServer: 'chain'` checks the device's certificate against its CA but not its host name, for a device whose certificate names its serial. Requests that arrive while a device is down are dropped, not queued: the gateway resends what is still open when the device's state comes back.
+`verifyServer: 'chain'` checks the device's certificate against its CA but not its host name, for a device whose certificate names its serial. Requests that arrive while a device is down are dropped, not queued: the gateway resends what is still open when the device's state comes back. The device's messages reach the site at QoS 1, so a subscriber's persistent session holds them across its own reconnect. `onUp` runs each time the device's broker comes up and again each time the bridge's site session returns, so a device that reports only changes is asked for its full state and the site misses none of them.
 
 ## Identity and access
 
