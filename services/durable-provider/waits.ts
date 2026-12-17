@@ -6,7 +6,7 @@ import { isUuid } from '../../lib/uuid';
 import type { LTEscalationRecord } from '../../types';
 import type { LTOpenWaitInput } from '../../types/durable-provider';
 import { ensureEscalationCompatView } from '../escalation/client';
-import { announceCreated, hotMeshHoldsSignalKey } from '../escalation/crud';
+import { announceBornAssigned, announceCreated, hotMeshHoldsSignalKey } from '../escalation/crud';
 import { withSignalKeyLock } from '../escalation/provider-waits';
 import { toEscalationRecord } from '../escalation/map';
 import { DURABLE_LOG, ESCALATION_STORE_NAMESPACE } from './constants';
@@ -41,6 +41,7 @@ const OPEN_ATTEMPTS = 3;
  * Open a wait for a workflow on `provider`. Idempotent on
  * (provider, workflowId, runScope, waitKey): a repeat naming the row's role
  * returns the same row. A `signalKey` is claimed under the signal key lock.
+ * A row opened already assigned is announced as a hand-off to its assignee.
  */
 export async function openWait(provider: string, input: LTOpenWaitInput, createdBy: string): Promise<OpenedWait> {
   const opened = input.signalKey
@@ -49,6 +50,7 @@ export async function openWait(provider: string, input: LTOpenWaitInput, created
   const context = { provider, workflowId: input.workflowId, waitKey: input.waitKey, escalationId: opened.escalation.id };
   if (opened.created) {
     announceCreated(opened.escalation);
+    announceBornAssigned(opened.escalation);
     loggerRegistry.info(DURABLE_LOG.WAIT_OPENED, context);
   } else if (opened.reopened) {
     loggerRegistry.info(DURABLE_LOG.WAIT_REOPENED, context);

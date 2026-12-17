@@ -97,6 +97,8 @@ export function publishEscalationEvent(params: {
   role: string;
   originId?: string;
   status: string;
+  /** A `claimed` event for a row created already assigned: a directed hand-off, not an interactive claim. */
+  assignedAtCreation?: boolean;
   data?: Record<string, any>;
 }): Promise<void> {
   const action = params.type.split('.')[1];
@@ -111,6 +113,7 @@ export function publishEscalationEvent(params: {
     escalationId: params.escalationId,
     originId: params.originId,
     status: params.status,
+    ...(params.assignedAtCreation ? { assignedAtCreation: true } : {}),
     data: params.data,
     timestamp: new Date().toISOString(),
   });
