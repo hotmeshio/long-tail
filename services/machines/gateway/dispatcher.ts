@@ -5,7 +5,8 @@
  * not a refusal: the gateway asks the machine what it holds, and a job it
  * holds counts as accepted. When a dispatch ends without that, the row is
  * resolved with the error and every job is cancelled, so a dispatch still
- * queued for a machine that was away never runs later. A machine-command row is resolved with its command's
+ * queued for a machine that was away never runs later. A watch bound to a job
+ * the machine refused, or said it does not hold, ends as withdrawn. A machine-command row is resolved with its command's
  * reply. Other commands are tracked for their reply and logged. A command the
  * codec has no message for is unsupported: nothing is sent or awaited.
  */
@@ -25,6 +26,7 @@ import { GATEWAY_LOG, type GatewayLog } from './log';
 import type { CommandReply, HeldJobs, ReplyWaiter } from './reply-waiter';
 import { readyAccepted, readyUnspent } from './ready';
 import { DISPATCH_STATE, type GatewayState } from './state';
+import { planJobsWithdrawn } from './watch';
 import type { WireRecorder } from './wire';
 
 export interface DispatcherDeps {
@@ -39,6 +41,8 @@ export interface DispatcherDeps {
   log: GatewayLog;
   /** Records each command the gateway sends, for the line's wire view. */
   wire?: Pick<WireRecorder, 'command'>;
+  /** Runs planned actions, for watches a failed dispatch ends. */
+  apply?: (actions: Action[]) => Promise<unknown>;
 }
 
 type DispatchAction = Extract<Action, { kind: 'dispatch' }>;
@@ -257,15 +261,21 @@ export class Dispatcher {
     if (!row) return;
     row.dispatch = DISPATCH_STATE.REFUSED;
     const unanswered = `${a.machineId} sent no reply after ${this.d.dispatchAttempts} attempts`;
-    const resolution: HandoffResolution = refused
-      ? { received: false, errorCode: HANDOFF_ERROR.DISPATCH_REFUSED, detail: `${a.machineId} ${refused.status}: ${refused.reason}`, ...withCode(refused) }
-      : { received: false, errorCode: HANDOFF_ERROR.NO_REPLY, detail: held ? `${unanswered} and does not hold the job` : `${unanswered}; its state is unknown` };
+    const why = refused
+      ? { code: HANDOFF_ERROR.DISPATCH_REFUSED, reason: `${a.machineId} ${refused.status}: ${refused.reason}` }
+      : { code: HANDOFF_ERROR.NO_REPLY, reason: held ? `${unanswered} and does not hold the job` : `${unanswered}; its state is unknown` };
+    const resolution: HandoffResolution = { received: false, errorCode: why.code, detail: why.reason, ...(refused ? withCode(refused) : {}) };
     log.warn(GATEWAY_LOG.DISPATCH_REFUSED, { row: a.rowId, machine: a.machineId, ...resolution });
     const ended = await lt.resolve(a.rowId, resolution);
     this.check(a.rowId, 'resolve', ended);
     state.close(a.rowId);
     if (ended.outcome !== VERB_OUTCOME.DONE) return;
-    await this.withdraw(a, jobs.filter((_, i) => !replies[i] || took(replies[i])));
+    // Jobs the machine refused or said it does not hold end their watches now; one silent with its state unknown may still run.
+    const gone = jobs.filter((job, i) => (replies[i] ? !took(replies[i]) : !!held && !held.has(job.jobId)));
+    await Promise.all([
+      gone.length && this.d.apply ? this.d.apply(planJobsWithdrawn(state, a.machineId, gone.map((j) => j.jobId), why)) : null,
+      this.withdraw(a, jobs.filter((_, i) => !replies[i] || took(replies[i]))),
+    ]);
   }
 
   /** A job sent again after the machine restarted, for a row that already ended: the reply is only logged. */
