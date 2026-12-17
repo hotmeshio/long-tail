@@ -58,6 +58,11 @@ single definitive statement:
 - `assigned_at_creation: true` — that this was a directed, system-issued
   assignment, not an interactive claim.
 
+A wait opened through a durable provider (`conditional()` on DBOS or Temporal,
+which opens its row through `POST /api/escalations/waits`) with `assignee`
+announces the same `claimed` event when its row is created, so the hand-off
+works the same on every engine.
+
 The dashboard navigates only when all three line up with the viewer and the page
 they are on: `assigned_to === me`, `parent_id ===` the escalation on screen, and
 `assigned_at_creation === true`. An unrelated assignment or a claim the viewer

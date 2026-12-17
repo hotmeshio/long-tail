@@ -125,6 +125,28 @@ export function announceCreated(escalation: LTEscalationRecord): LTEscalationRec
 }
 
 /**
+ * Announce a row created already assigned as a directed hand-off: the
+ * `claimed` event with `assignedAtCreation`, as the engine emits for a
+ * born-assigned condition. The dashboard follows it to the new row.
+ */
+export function announceBornAssigned(escalation: LTEscalationRecord): LTEscalationRecord {
+  if (!escalation.assigned_to) return escalation;
+  publishEscalationChange({
+    type: 'escalation.claimed',
+    source: 'service',
+    workflowId: escalation.workflow_id || '',
+    workflowName: escalation.workflow_type || '',
+    taskQueue: escalation.task_queue || '',
+    escalationId: escalation.id,
+    role: escalation.role,
+    status: 'claimed',
+    assignedAtCreation: true,
+    data: escalationEventData(escalation),
+  });
+  return escalation;
+}
+
+/**
  * Atomic claim. Implicit model — status stays 'pending'; "claimed" is
  * assigned_to + assigned_until > NOW(). `isExtension` is true when the same
  * user re-claims (extends expiry). Returns null when the row is not claimable.
