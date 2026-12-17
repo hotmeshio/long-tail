@@ -1,101 +1,11 @@
 import { describe, it, expect, afterEach } from 'vitest';
 
-import type { InboundMessage, LinkWill } from '../../../lib/machines/transport/delivery';
-import {
-  DEVICE_BRIDGE_LOG, DeviceBridge, type BridgeLeadership, type BridgedDevice, type BridgeSession, type DeviceBridgeLog,
-} from '../../../services/machines/device-bridge';
-import type { MqttEndpoint } from '../../../types/machines';
+import { DEVICE_BRIDGE_LOG, DeviceBridge } from '../../../services/machines/device-bridge';
 import { sleep, until } from '../../../services/machines/testing/wait';
+import { PRINTER, SITE, bridgeHarness, fakeBrokers, fakeLeadership, presence, printer, recordingLog } from '../../helpers/device-bridge-fakes';
 
-const SITE = { url: 'mqtt://site:1883', protocolVersion: 4 } as const;
-const PRINTER = { url: 'mqtts://printer-1:8883', protocolVersion: 4, username: 'bblp', password: 'code' } as const;
-
-class FakeSession implements BridgeSession {
-  connected = true;
-  published: { topic: string; payload: string; qos: number; retain: boolean }[] = [];
-  private handlers: { filter: string; handler: (msg: InboundMessage) => void }[] = [];
-  private listeners: ((up: boolean) => void)[] = [];
-  closed?: boolean;
-
-  constructor(readonly endpoint: MqttEndpoint, readonly clientId: string, readonly will?: LinkWill) {}
-
-  async publish(topic: string, payload: string, qos: 0 | 1, retain = false): Promise<void> {
-    this.published.push({ topic, payload, qos, retain });
-  }
-  async subscribe(filter: string, handler: (msg: InboundMessage) => void): Promise<void> {
-    this.handlers.push({ filter, handler });
-  }
-  onStatus(listener: (up: boolean) => void): void {
-    this.listeners.push(listener);
-  }
-  async close(graceful: boolean): Promise<void> {
-    this.closed = graceful;
-    this.connected = false;
-  }
-  deliver(topic: string, payload: string): void {
-    for (const h of this.handlers.filter((x) => x.filter === topic)) h.handler({ topic, payload, deliveries: 1 });
-  }
-  status(up: boolean): void {
-    this.connected = up;
-    for (const l of this.listeners) l(up);
-  }
-}
-
-/** Sessions by broker; a broker listed in `down` refuses to connect. */
-function fakeBrokers() {
-  const sessions: FakeSession[] = [];
-  const down = new Set<string>();
-  const open = async (endpoint: MqttEndpoint, clientId: string, opts: { will?: LinkWill }) => {
-    if (down.has(endpoint.url)) throw new Error('connection refused');
-    const s = new FakeSession(endpoint, clientId, opts.will);
-    sessions.push(s);
-    return s;
-  };
-  const at = (url: string) => sessions.filter((s) => s.endpoint.url === url).at(-1);
-  return { sessions, down, open, at };
-}
-
-/** Leads at once, until told the lock was lost. */
-function fakeLeadership() {
-  let lost: ((err: Error) => Promise<void>) | undefined;
-  const leadership: BridgeLeadership & { lose(): Promise<void> } = {
-    async run(lead, onLost) { lost = onLost; await lead(); },
-    async stop() { /* nothing held */ },
-    async lose() { await lost?.(new Error('connection lost')); },
-  };
-  return leadership;
-}
-
-function recordingLog() {
-  const events: string[] = [];
-  const log: DeviceBridgeLog = { info: (e) => events.push(e), warn: (e) => events.push(e), error: (e) => events.push(e) };
-  return { events, log };
-}
-
-function printer(onUp?: BridgedDevice['onUp']): BridgedDevice {
-  return {
-    key: 'PRN-001',
-    remote: PRINTER,
-    inbound: [{ remote: 'device/PRN-001/report', local: 'line/v1/site-1/printer/PRN-001/report' }],
-    outbound: [{ local: 'line/v1/site-1/printer/PRN-001/request', remote: 'device/PRN-001/request' }],
-    presence: 'line/v1/site-1/printer/PRN-001/bridge',
-    onUp,
-  };
-}
-
-const running: DeviceBridge[] = [];
-afterEach(async () => {
-  for (const b of running.splice(0)) await b.stop();
-});
-
-function bridge(brokers: ReturnType<typeof fakeBrokers>, devices: BridgedDevice[], extra: Partial<ConstructorParameters<typeof DeviceBridge>[0]> = {}) {
-  const b = new DeviceBridge({ site: SITE, devices, leadershipKey: 'lt-device-bridge:site-1/printer', clientIdPrefix: 'site-1-printer-bridge', open: brokers.open, leadership: fakeLeadership(), retryMs: 5, log: recordingLog().log, ...extra });
-  running.push(b);
-  b.start();
-  return b;
-}
-
-const presence = (s: FakeSession | undefined) => s?.published.filter((p) => p.topic.endsWith('/bridge')).map((p) => p.payload);
+const { bridge, stopAll } = bridgeHarness();
+afterEach(stopAll);
 
 describe('DeviceBridge', () => {
   it('copies the device report onto the site and site requests to the device, under the same session id on both brokers', async () => {

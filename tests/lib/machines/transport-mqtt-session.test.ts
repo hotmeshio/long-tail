@@ -45,6 +45,21 @@ describe('MQTT client options', () => {
     expect(mqttOptions({ url: 'mqtt://a,mqtt://b', protocolVersion: 4 }, 'x').servers).toHaveLength(2);
   });
 
+  it('reads tcp, ssl and websocket schemes, and an IPv6 host without its brackets', () => {
+    expect(mqttServers('tcp://a,ssl://b,wss://c,ws://[::1]:8083')).toEqual([
+      { host: 'a', port: 1883, protocol: 'tcp' },
+      { host: 'b', port: 8883, protocol: 'ssl' },
+      { host: 'c', port: 443, protocol: 'wss' },
+      { host: '::1', port: 8083, protocol: 'ws' },
+    ]);
+  });
+
+  it('refuses a broker list whose paths differ or whose scheme it cannot dial', () => {
+    expect(() => mqttServers('wss://a/mqtt,wss://b/ws')).toThrow(/mixes paths \(\/mqtt and \/ws\)/);
+    expect(() => mqttServers('mqtt://a,http://b')).toThrow(/unsupported scheme "http"/);
+    expect(mqttServers('wss://a/mqtt,wss://b/mqtt')).toHaveLength(2);
+  });
+
   it('checks a TLS broker in full by default, by its CA alone for `chain`, and not at all for `none`', () => {
     const base = { url: 'mqtts://printer:8883', protocolVersion: 4 } as const;
     const full = mqttOptions(base, 'x') as Record<string, unknown>;

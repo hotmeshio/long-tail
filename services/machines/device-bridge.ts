@@ -11,14 +11,18 @@
  * The site session's client id is the same on every node, so a new owner's
  * session replaces the old one, and presence is republished on an interval,
  * so a late will from a node that died cannot leave a device marked down.
+ * A bridge that stops marks its devices down; one that loses the lead leaves
+ * presence as it was for the next owner.
  */
 
 import type { InboundMessage, LinkWill } from '../../lib/machines/transport/delivery';
 import { MqttSession } from '../../lib/machines/transport/mqtt-session';
 import type { BridgedDevice, BridgedTopic, MqttEndpoint } from '../../types/machines';
 
-export type { BridgedDevice, BridgedTopic };
+import { consoleLog, type EventLog } from './gateway/log';
 import { LineLeadership } from './leadership';
+
+export type { BridgedDevice, BridgedTopic };
 
 export const DEVICE_BRIDGE_LOG = {
   STANDBY: 'device_bridge.standby',
@@ -28,23 +32,14 @@ export const DEVICE_BRIDGE_LOG = {
   DEVICE_UP: 'device_bridge.device.up',
   DEVICE_DOWN: 'device_bridge.device.down',
   DEVICE_UNREACHABLE: 'device_bridge.device.unreachable',
+  LINK_FAILED: 'device_bridge.device.link_failed',
   SITE_UNREACHABLE: 'device_bridge.site.unreachable',
   DROPPED: 'device_bridge.message.dropped',
   HOOK_FAILED: 'device_bridge.hook.failed',
 } as const;
 export type DeviceBridgeLogEvent = typeof DEVICE_BRIDGE_LOG[keyof typeof DEVICE_BRIDGE_LOG];
 
-export interface DeviceBridgeLog {
-  info(event: DeviceBridgeLogEvent, context?: Record<string, unknown>): void;
-  warn(event: DeviceBridgeLogEvent, context?: Record<string, unknown>): void;
-  error(event: DeviceBridgeLogEvent, context?: Record<string, unknown>): void;
-}
-
-const consoleBridgeLog: DeviceBridgeLog = {
-  info: (event, context) => console.log(JSON.stringify({ level: 'info', event, ...context })),
-  warn: (event, context) => console.warn(JSON.stringify({ level: 'warn', event, ...context })),
-  error: (event, context) => console.error(JSON.stringify({ level: 'error', event, ...context })),
-};
+export type DeviceBridgeLog = EventLog<DeviceBridgeLogEvent>;
 
 /** What the presence topic carries. */
 export const DEVICE_PRESENCE = { UP: '1', DOWN: '0' } as const;
@@ -104,30 +99,57 @@ class DeviceLink {
     return `${this.opts.clientIdPrefix}-${this.device.key}`;
   }
 
+  /** Wire the device, and again from nothing when a step fails, until it holds or the link stops. */
   async start(): Promise<void> {
+    while (!this.stopped) {
+      try {
+        await this.wire();
+        return;
+      } catch (err) {
+        this.opts.log.warn(DEVICE_BRIDGE_LOG.LINK_FAILED, { device: this.device.key, error: (err as Error).message });
+        await this.unwire(true);
+        await wait(this.opts.retryMs);
+      }
+    }
+  }
+
+  /** `handOff` leaves presence as it was for the next owner; otherwise the device is marked down. */
+  async stop(handOff = false): Promise<void> {
+    this.stopped = true;
+    await this.unwire(!handOff);
+  }
+
+  private async wire(): Promise<void> {
     // 1. Site session, whose will marks the device down; 2. site topics to the device; 3. the device's broker.
     // Presence waits for the first try at the device's broker, so a new owner never flaps a reachable device to 0.
     const will = { topic: this.device.presence, payload: DEVICE_PRESENCE.DOWN, retain: true };
-    this.site = await this.retry(() => this.opts.open({ ...this.opts.site, clean: true }, this.clientId, { will }), DEVICE_BRIDGE_LOG.SITE_UNREACHABLE);
-    if (!this.site) return;
-    this.site.onStatus((siteUp) => siteUp && this.publishPresence());
-    for (const topic of this.device.outbound) await this.site.subscribe(topic.local, (msg) => this.toDevice(topic.remote, msg.payload));
+    const site = await this.retry(() => this.opts.open({ ...this.opts.site, clean: true }, this.clientId, { will }), DEVICE_BRIDGE_LOG.SITE_UNREACHABLE);
+    if (!site) return;
+    this.site = site;
+    site.onStatus((siteUp) => siteUp && this.publishPresence());
+    for (const topic of this.device.outbound) await site.subscribe(topic.local, (msg) => this.fromSite(topic.remote, msg));
+    if (this.stopped) return;
     this.timer = setInterval(() => this.publishPresence(), this.opts.presenceEveryMs);
-    this.remote = await this.retry(() => this.opts.open({ ...this.device.remote, clean: true }, this.clientId, {}), DEVICE_BRIDGE_LOG.DEVICE_UNREACHABLE, () => this.publishPresence());
-    if (!this.remote) return;
-    this.remote.onStatus((remoteUp) => this.setUp(remoteUp));
-    for (const topic of this.device.inbound) {
-      await this.remote.subscribe(topic.remote, (msg) => this.site?.publish(topic.local, msg.payload, 0).catch(() => undefined));
-    }
-    this.setUp(true);
+    const remote = await this.retry(() => this.opts.open({ ...this.device.remote, clean: true }, this.clientId, {}), DEVICE_BRIDGE_LOG.DEVICE_UNREACHABLE, () => this.publishPresence());
+    if (!remote) return;
+    this.remote = remote;
+    for (const topic of this.device.inbound) await remote.subscribe(topic.remote, (msg) => this.toSite(topic.local, msg.payload));
+    // The device counts as up only once its topics are subscribed.
+    remote.onStatus((remoteUp) => this.remote === remote && this.setUp(remoteUp));
+    this.setUp(remote.connected);
   }
 
-  async stop(): Promise<void> {
-    this.stopped = true;
+  /** Close both sessions. A graceful close drops the will, so `markDown` publishes it first. */
+  private async unwire(markDown: boolean): Promise<void> {
     clearInterval(this.timer);
-    // Graceful: the will is dropped, so presence stays as it was until the next owner republishes it.
-    await this.remote?.close(true).catch(() => undefined);
-    await this.site?.close(true).catch(() => undefined);
+    this.timer = undefined;
+    const { site, remote } = this;
+    this.site = undefined;
+    this.remote = undefined;
+    this.up = false;
+    await remote?.close(true).catch(() => undefined);
+    if (markDown && site?.connected) await site.publish(this.device.presence, DEVICE_PRESENCE.DOWN, 1, true).catch(() => undefined);
+    await site?.close(true).catch(() => undefined);
   }
 
   /** Open until it connects or the link stops; undefined once stopped. `firstFailed` runs once, on the first refusal. */
@@ -168,12 +190,24 @@ class DeviceLink {
     await this.site.publish(this.device.presence, this.up ? DEVICE_PRESENCE.UP : DEVICE_PRESENCE.DOWN, 1, true).catch(() => undefined);
   }
 
+  /** A retained message is replayed on every resubscribe, so it is not carried to the device. */
+  private async fromSite(topic: string, msg: InboundMessage): Promise<void> {
+    if (msg.retained) return;
+    await this.toDevice(topic, msg.payload);
+  }
+
   private async toDevice(topic: string, payload: string): Promise<void> {
     if (!this.up || !this.remote) {
       this.opts.log.warn(DEVICE_BRIDGE_LOG.DROPPED, { device: this.device.key, topic });
       return;
     }
     await this.remote.publish(topic, payload, 0).catch(() => undefined);
+  }
+
+  /** A report that arrives while the site is away is dropped, so none is queued and replayed stale. */
+  private toSite(topic: string, payload: string): void {
+    if (!this.site?.connected) return;
+    this.site.publish(topic, payload, 0).catch(() => undefined);
   }
 }
 
@@ -188,7 +222,7 @@ export class DeviceBridge {
     const repeated = keys.find((key, i) => keys.indexOf(key) !== i);
     if (repeated) throw new Error(`DeviceBridge: device key ${repeated} is used twice`);
     this.leadership = opts.leadership ?? new LineLeadership(opts.leadershipKey);
-    this.log = opts.log ?? consoleBridgeLog;
+    this.log = opts.log ?? consoleLog;
   }
 
   /** Contend for the lead; the devices are bridged while this replica holds it. */
@@ -197,13 +231,21 @@ export class DeviceBridge {
     this.log.info(DEVICE_BRIDGE_LOG.STANDBY, where);
     this.leadership.run(async () => this.lead(), async (err) => {
       this.log.warn(DEVICE_BRIDGE_LOG.LEADERSHIP_LOST, { ...where, error: err.message });
-      await this.stopLinks();
+      await this.stopLinks(true);
     }).catch((err) => this.log.error(DEVICE_BRIDGE_LOG.START_FAILED, { ...where, error: err.message }));
   }
 
+  /** Stop bridging and mark every device down. */
   async stop(): Promise<void> {
     this.stopped = true;
-    await this.stopLinks();
+    await this.stopLinks(false);
+    await this.leadership.stop();
+  }
+
+  /** Stop bridging and leave presence as it is, for the owner that takes the devices next. */
+  async handOff(): Promise<void> {
+    this.stopped = true;
+    await this.stopLinks(true);
     await this.leadership.stop();
   }
 
@@ -224,9 +266,9 @@ export class DeviceBridge {
     }
   }
 
-  private async stopLinks(): Promise<void> {
+  private async stopLinks(handOff: boolean): Promise<void> {
     const links = this.links;
     this.links = [];
-    await Promise.all(links.map((link) => link.stop()));
+    await Promise.all(links.map((link) => link.stop(handOff)));
   }
 }

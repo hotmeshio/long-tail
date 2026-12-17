@@ -24,10 +24,10 @@ import { answerRefusal, type AnswerLine } from './answer-check';
 import { ROW_TYPE } from './contracts';
 import { registerItemCheck, unregisterItemCheck, type ItemCheck } from '../escalation/item-checks';
 import { MachineGateway } from './gateway/gateway';
-import { GATEWAY_LOG, composeLogs, consoleLog, eventsLog, type GatewayLog } from './gateway/log';
+import { GATEWAY_LOG, composeLogs, consoleLog, eventsLog, type EventLog, type GatewayLogEvent } from './gateway/log';
 import { ensureFleetAccount } from './identities';
 import { LineLeadership } from './leadership';
-import { DeviceBridge, HELD_LEADERSHIP } from './device-bridge';
+import { DeviceBridge, HELD_LEADERSHIP, type DeviceBridgeLogEvent } from './device-bridge';
 import { RegistryAddressBook } from './line-addresses';
 import { createEscalationFeed, createMachineBus, defaultCodec } from './select';
 import type { HandoffRowAdapter } from './rows';
@@ -36,12 +36,15 @@ import type { MachineHandler } from './gateway/handlers';
 
 type Env = Record<string, string | undefined>;
 
+/** A line's log: its gateway's events and its device bridge's. */
+export type LineLog = EventLog<GatewayLogEvent | DeviceBridgeLogEvent>;
+
 export interface MachineSurfaceOptions {
   lines: LineDef[];
   /** Transport settings (MACHINE_*); defaults to process.env. */
   env?: Env;
   callbacks?: CallbackEventAdapter;
-  log?: GatewayLog;
+  log?: LineLog;
   codec?: FleetCodecSource;
   /** A codec for one line, keyed `<siteId>/<lineId>`; every other line uses `codec`. */
   codecs?: Record<string, FleetCodecSource>;
@@ -125,12 +128,15 @@ class LineRun {
   readonly codec: LineCodec;
 
   constructor(
-    public line: LineDef, private readonly config: MachineLineConfig, private readonly opts: MachineSurfaceOptions, private readonly log: GatewayLog,
+    public line: LineDef, private readonly config: MachineLineConfig, private readonly opts: MachineSurfaceOptions, private readonly log: LineLog,
     /** The codecs of every line on this line's site, read when the gateway starts. */
     private readonly siteCodecs: () => LineCodec[] = () => [],
   ) {
     this.leadership = new LineLeadership(`lt-machine-line:${line.siteId}/${line.lineId}`);
     this.codec = codecFor(opts, config, line);
+    if (this.codec.bridged?.length && !config.mqtt) {
+      throw new Error(`fleet ${line.siteId}/${line.lineId} bridges devices with their own broker, so it needs MACHINE_MQTT_URL`);
+    }
   }
 
   start(): void {
@@ -141,7 +147,7 @@ class LineRun {
       this.ready = false;
       await this.gateway?.stop();
       this.gateway = undefined;
-      await this.stopBridge();
+      await this.stopBridge(true);
     }).catch((err) => this.log.error(GATEWAY_LOG.START_FAILED, { ...where, error: err.message }));
   }
 
@@ -158,22 +164,23 @@ class LineRun {
   /** The codec's devices with their own broker, bridged while this replica leads the fleet. */
   private startBridge(): void {
     const { codec, config, line } = this;
-    if (!codec.bridged?.length) return;
-    if (!config.mqtt) throw new Error(`fleet ${line.siteId}/${line.lineId} bridges devices with their own broker, so it needs MACHINE_MQTT_URL`);
+    if (!codec.bridged?.length || !config.mqtt) return;
     this.bridge = new DeviceBridge({
       site: config.mqtt,
       devices: [...codec.bridged],
       leadershipKey: `lt-machine-line:${line.siteId}/${line.lineId}`,
       clientIdPrefix: `${line.siteId}-${line.lineId}-bridge`,
       leadership: HELD_LEADERSHIP,
+      log: this.log,
     });
     this.bridge.start();
   }
 
-  private async stopBridge(): Promise<void> {
+  /** A lost lead hands the devices to the next leader; a stop marks them down. */
+  private async stopBridge(handOff = false): Promise<void> {
     const bridge = this.bridge;
     this.bridge = undefined;
-    await bridge?.stop();
+    await (handOff ? bridge?.handOff() : bridge?.stop());
   }
 
   /** The gateway, once it leads the line. */
@@ -221,7 +228,7 @@ class LineRun {
 export class MachineSurface implements LineSurface {
   private readonly runs = new Map<string, LineRun>();
 
-  private constructor(private readonly config: MachineLineConfig, private readonly opts: MachineSurfaceOptions, private readonly log: GatewayLog) {}
+  private constructor(private readonly config: MachineLineConfig, private readonly opts: MachineSurfaceOptions, private readonly log: LineLog) {}
 
   /** Validate the configuration, then contend for every line in the background. The registry may add lines later. */
   static start(opts: MachineSurfaceOptions): MachineSurface {

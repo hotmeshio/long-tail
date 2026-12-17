@@ -36,16 +36,28 @@ export interface SessionOptions {
   onRestored?: () => void;
 }
 
-const DEFAULT_PORT: Record<string, number> = { mqtt: 1883, mqtts: 8883, ws: 80, wss: 443 };
+const DEFAULT_PORT = { mqtt: 1883, tcp: 1883, mqtts: 8883, ssl: 8883, ws: 80, wss: 443 } as const;
+type ServerProtocol = keyof typeof DEFAULT_PORT;
 
-/** The brokers in a comma-separated URL list, for mqtt.js to fail over across; none for a single URL. */
+const splitUrls = (url: string) => url.split(',').map((u) => u.trim()).filter(Boolean);
+
+/**
+ * The brokers in a comma-separated URL list, for mqtt.js to fail over across; none for a single URL.
+ * mqtt.js keeps one path for every broker, so a list whose paths differ throws.
+ */
 export function mqttServers(url: string): IClientOptions['servers'] {
-  const urls = url.split(',').map((u) => u.trim()).filter(Boolean);
+  const urls = splitUrls(url);
   if (urls.length < 2) return undefined;
-  return urls.map((u) => {
-    const parsed = new URL(u);
-    const protocol = parsed.protocol.replace(':', '') as 'mqtt' | 'mqtts' | 'ws' | 'wss';
-    return { host: parsed.hostname, port: Number(parsed.port) || DEFAULT_PORT[protocol], protocol };
+  const parsed = urls.map((u) => new URL(u));
+  // Only ws and wss parse an empty path as '/'.
+  const pathOf = (u: URL) => (u.pathname || '/') + u.search;
+  const other = parsed.find((u) => pathOf(u) !== pathOf(parsed[0]));
+  if (other) throw new Error(`MQTT broker list ${url} mixes paths (${pathOf(parsed[0])} and ${pathOf(other)}); every broker in a list shares one path`);
+  return parsed.map((u) => {
+    const protocol = u.protocol.replace(':', '') as ServerProtocol;
+    if (!(protocol in DEFAULT_PORT)) throw new Error(`MQTT broker list ${url} has an unsupported scheme "${protocol}"`);
+    // URL keeps the brackets of an IPv6 host; a socket wants it bare.
+    return { host: u.hostname.replace(/^\[|\]$/g, ''), port: Number(u.port) || DEFAULT_PORT[protocol], protocol };
   });
 }
 
@@ -100,19 +112,36 @@ export class MqttSession {
     });
   }
 
-  /** Connect and wait for the broker's acknowledgement; a refusal rejects. */
+  /**
+   * Connect and wait for the broker's acknowledgement. A single broker rejects on its first refusal;
+   * a list rejects once every broker has been tried, mqtt.js moving to the next on each attempt.
+   */
   static open(endpoint: MqttEndpoint, clientId: string, opts: SessionOptions = {}): Promise<MqttSession> {
-    const first = endpoint.url.split(',')[0].trim();
-    const client = loadMqtt().connect(first, mqttOptions(endpoint, clientId, opts.will));
+    const urls = splitUrls(endpoint.url);
+    const client = loadMqtt().connect(urls[0], mqttOptions(endpoint, clientId, opts.will));
     const session = new MqttSession(client);
     return new Promise((resolve, reject) => {
-      const fail = (err: Error) => {
+      let attempts = 0;
+      let last: Error | undefined;
+      const fail = () => {
+        client.off('error', onError);
+        client.off('close', onClose);
+        client.on('error', () => undefined);
         client.end(true);
-        reject(new Error(`MQTT ${clientId} could not connect to ${endpoint.url}: ${err.message}`));
+        reject(new Error(`MQTT ${clientId} could not connect to ${endpoint.url}: ${last?.message ?? 'connection closed'}`));
       };
-      client.once('error', fail);
+      const onError = (err: Error) => {
+        last = err;
+        if (urls.length === 1) fail();
+      };
+      const onClose = () => {
+        if (++attempts >= urls.length) fail();
+      };
+      client.on('error', onError);
+      client.on('close', onClose);
       client.once('connect', () => {
-        client.off('error', fail);
+        client.off('error', onError);
+        client.off('close', onClose);
         client.on('error', () => undefined);
         client.on('connect', () => opts.onRestored?.());
         resolve(session);
