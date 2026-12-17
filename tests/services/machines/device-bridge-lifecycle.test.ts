@@ -26,6 +26,19 @@ describe('DeviceBridge lifecycle', () => {
     expect(brokers.at(SITE.url)!.published).toContainEqual({ topic: 'line/v1/site-1/printer/PRN-001/report', payload: '{}', qos: 0, retain: false });
   });
 
+  it('publishes no presence when a site subscribe fails, so a reachable device is not called down by a slow site broker', async () => {
+    const brokers = fakeBrokers();
+    const { events, log } = recordingLog();
+    brokers.refused.add(REQUEST);
+    bridge(brokers, [printer()], { log });
+    await until(() => events.filter((e) => e === DEVICE_BRIDGE_LOG.LINK_FAILED).length >= 2);
+    expect(brokers.sessions.flatMap((s) => presence(s) ?? [])).toEqual([]);
+
+    brokers.refused.delete(REQUEST);
+    await until(() => presence(brokers.at(SITE.url))?.includes('1'), 1_000);
+    expect(brokers.sessions.flatMap((s) => presence(s) ?? [])).not.toContain('0');
+  });
+
   it('marks its devices down when it stops, since a graceful close drops the will', async () => {
     const brokers = fakeBrokers();
     const b = bridge(brokers, [printer()]);

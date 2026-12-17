@@ -92,6 +92,8 @@ class DeviceLink {
   private up = false;
   private stopped = false;
   private timer?: NodeJS.Timeout;
+  /** Whether this wiring got as far as the device's broker. */
+  private triedDevice = false;
 
   constructor(private readonly device: BridgedDevice, private readonly opts: Required<Pick<DeviceBridgeOptions, 'site' | 'clientIdPrefix' | 'presenceEveryMs' | 'retryMs' | 'log' | 'open'>>) {}
 
@@ -107,7 +109,8 @@ class DeviceLink {
         return;
       } catch (err) {
         this.opts.log.warn(DEVICE_BRIDGE_LOG.LINK_FAILED, { device: this.device.key, error: (err as Error).message });
-        await this.unwire(true);
+        // A step that failed on the site says nothing about the device, so its presence stays as it was
+        await this.unwire(this.triedDevice);
         await wait(this.opts.retryMs);
       }
     }
@@ -122,6 +125,7 @@ class DeviceLink {
   private async wire(): Promise<void> {
     // 1. Site session, whose will marks the device down; 2. site topics to the device; 3. the device's broker.
     // Presence waits for the first try at the device's broker, so a new owner never flaps a reachable device to 0.
+    this.triedDevice = false;
     const will = { topic: this.device.presence, payload: DEVICE_PRESENCE.DOWN, retain: true };
     const site = await this.retry(() => this.opts.open({ ...this.opts.site, clean: true }, this.clientId, { will }), DEVICE_BRIDGE_LOG.SITE_UNREACHABLE);
     if (!site) return;
@@ -130,6 +134,7 @@ class DeviceLink {
     for (const topic of this.device.outbound) await site.subscribe(topic.local, (msg) => this.fromSite(topic.remote, msg));
     if (this.stopped) return;
     this.timer = setInterval(() => this.publishPresence(), this.opts.presenceEveryMs);
+    this.triedDevice = true;
     const remote = await this.retry(() => this.opts.open({ ...this.device.remote, clean: true }, this.clientId, {}), DEVICE_BRIDGE_LOG.DEVICE_UNREACHABLE, () => this.publishPresence());
     if (!remote) return;
     this.remote = remote;
