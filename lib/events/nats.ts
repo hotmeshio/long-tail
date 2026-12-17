@@ -3,6 +3,7 @@ import { connect, NatsConnection, StringCodec, Subscription } from 'nats';
 
 import { config } from '../../modules/config';
 import { loggerRegistry } from '../logger';
+import { natsServers } from '../messaging/nats/servers';
 import type { LTEvent, LTEventAdapter } from '../../types';
 import type { LTMessage, LTMessagingProvider, LTSubscription } from '../../types/messaging';
 
@@ -105,7 +106,7 @@ export class NatsEventAdapter implements LTEventAdapter {
       return;
     }
     this.nc = await connect({
-      servers: this.url,
+      servers: natsServers(this.url),
       token: this.token,
     });
     loggerRegistry.info(`[lt-events:nats] connected to ${this.url}`);

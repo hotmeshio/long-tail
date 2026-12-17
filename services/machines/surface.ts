@@ -27,6 +27,7 @@ import { MachineGateway } from './gateway/gateway';
 import { GATEWAY_LOG, composeLogs, consoleLog, eventsLog, type GatewayLog } from './gateway/log';
 import { ensureFleetAccount } from './identities';
 import { LineLeadership } from './leadership';
+import { DeviceBridge, HELD_LEADERSHIP } from './device-bridge';
 import { RegistryAddressBook } from './line-addresses';
 import { createEscalationFeed, createMachineBus, defaultCodec } from './select';
 import type { HandoffRowAdapter } from './rows';
@@ -116,6 +117,7 @@ export function summarizeLine(line: LineDef, codec: Pick<LineCodec, 'rowOps' | '
 
 class LineRun {
   private gateway?: MachineGateway;
+  private bridge?: DeviceBridge;
   private leading?: Promise<void>;
   private ready = false;
   private stopped = false;
@@ -139,6 +141,7 @@ class LineRun {
       this.ready = false;
       await this.gateway?.stop();
       this.gateway = undefined;
+      await this.stopBridge();
     }).catch((err) => this.log.error(GATEWAY_LOG.START_FAILED, { ...where, error: err.message }));
   }
 
@@ -148,7 +151,29 @@ class LineRun {
     this.ready = false;
     await this.leading?.catch(() => undefined);
     await this.gateway?.stop();
+    await this.stopBridge();
     await this.leadership.stop();
+  }
+
+  /** The codec's devices with their own broker, bridged while this replica leads the fleet. */
+  private startBridge(): void {
+    const { codec, config, line } = this;
+    if (!codec.bridged?.length) return;
+    if (!config.mqtt) throw new Error(`fleet ${line.siteId}/${line.lineId} bridges devices with their own broker, so it needs MACHINE_MQTT_URL`);
+    this.bridge = new DeviceBridge({
+      site: config.mqtt,
+      devices: [...codec.bridged],
+      leadershipKey: `lt-machine-line:${line.siteId}/${line.lineId}`,
+      clientIdPrefix: `${line.siteId}-${line.lineId}-bridge`,
+      leadership: HELD_LEADERSHIP,
+    });
+    this.bridge.start();
+  }
+
+  private async stopBridge(): Promise<void> {
+    const bridge = this.bridge;
+    this.bridge = undefined;
+    await bridge?.stop();
   }
 
   /** The gateway, once it leads the line. */
@@ -157,9 +182,10 @@ class LineRun {
   }
 
   private async lead(): Promise<void> {
-    // 1. Identity, 2. gateway on the line's bus and feed, 3. reconcile and consume (gateway.start)
+    // 1. Identity, 2. devices with their own broker, 3. gateway on the line's bus and feed, 4. reconcile and consume (gateway.start)
     const userId = await ensureFleetAccount(this.line);
     if (this.stopped) return;
+    this.startBridge();
     const { config, line, codec } = this;
     const where = { site: line.siteId, line: line.lineId };
     // A wire that stops delivering ends this turn: the gateway stops, the line contends again and ensures its streams anew.

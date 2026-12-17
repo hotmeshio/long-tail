@@ -36,6 +36,28 @@ export interface SessionOptions {
   onRestored?: () => void;
 }
 
+const DEFAULT_PORT: Record<string, number> = { mqtt: 1883, mqtts: 8883, ws: 80, wss: 443 };
+
+/** The brokers in a comma-separated URL list, for mqtt.js to fail over across; none for a single URL. */
+export function mqttServers(url: string): IClientOptions['servers'] {
+  const urls = url.split(',').map((u) => u.trim()).filter(Boolean);
+  if (urls.length < 2) return undefined;
+  return urls.map((u) => {
+    const parsed = new URL(u);
+    const protocol = parsed.protocol.replace(':', '') as 'mqtt' | 'mqtts' | 'ws' | 'wss';
+    return { host: parsed.hostname, port: Number(parsed.port) || DEFAULT_PORT[protocol], protocol };
+  });
+}
+
+/** TLS options for how far the broker's certificate is checked. */
+function verifyOptions(verify: MqttEndpoint['verifyServer']): Partial<IClientOptions> {
+  if (verify === 'none') return { rejectUnauthorized: false };
+  // Signed by the CA, issued to any name (a device's certificate often names its serial, not its address).
+  // mqtt.js hands its options to tls.connect, whose checkServerIdentity its types leave out.
+  if (verify === 'chain') return { checkServerIdentity: () => undefined } as Partial<IClientOptions>;
+  return {};
+}
+
 /** Client options for one identity; `{clientId}` in a path or username picks that identity's credentials. */
 export function mqttOptions(endpoint: MqttEndpoint, clientId: string, will?: LinkWill): IClientOptions {
   const fill = (value?: string) => value?.split('{clientId}').join(clientId);
@@ -43,8 +65,10 @@ export function mqttOptions(endpoint: MqttEndpoint, clientId: string, will?: Lin
   return {
     clientId,
     protocolVersion: endpoint.protocolVersion,
-    clean: false,
-    ...(endpoint.protocolVersion === 5 ? { properties: { sessionExpiryInterval: SESSION_EXPIRY_SEC } } : {}),
+    clean: endpoint.clean ?? false,
+    ...(endpoint.protocolVersion === 5 && !endpoint.clean ? { properties: { sessionExpiryInterval: SESSION_EXPIRY_SEC } } : {}),
+    servers: mqttServers(endpoint.url),
+    ...verifyOptions(endpoint.verifyServer),
     ca: file(endpoint.caFile),
     cert: file(endpoint.certFile),
     key: file(endpoint.keyFile),
@@ -78,7 +102,8 @@ export class MqttSession {
 
   /** Connect and wait for the broker's acknowledgement; a refusal rejects. */
   static open(endpoint: MqttEndpoint, clientId: string, opts: SessionOptions = {}): Promise<MqttSession> {
-    const client = loadMqtt().connect(endpoint.url, mqttOptions(endpoint, clientId, opts.will));
+    const first = endpoint.url.split(',')[0].trim();
+    const client = loadMqtt().connect(first, mqttOptions(endpoint, clientId, opts.will));
     const session = new MqttSession(client);
     return new Promise((resolve, reject) => {
       const fail = (err: Error) => {
@@ -97,6 +122,12 @@ export class MqttSession {
 
   get connected(): boolean {
     return this.client.connected;
+  }
+
+  /** Called with true on each reconnect and false each time the connection closes. */
+  onStatus(listener: (up: boolean) => void): void {
+    this.client.on('connect', () => listener(true));
+    this.client.on('close', () => listener(false));
   }
 
   async subscribe(filter: string, handler: Handler): Promise<void> {

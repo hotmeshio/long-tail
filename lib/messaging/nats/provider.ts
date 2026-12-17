@@ -9,6 +9,7 @@ import { connect, type NatsConnection, type Subscription } from 'nats';
 import type { LTMessage, LTMessagingProvider, LTPubSub, LTStreams, LTSubscription, Subject } from '../../../types/messaging';
 import { loggerRegistry } from '../../logger';
 import { MESSAGING_LOG } from '../constants';
+import { natsServers } from './servers';
 import { NatsStreams, payloadOf } from './streams';
 
 export interface NatsMessagingOptions {
@@ -55,7 +56,7 @@ export class NatsMessagingProvider implements LTMessagingProvider {
   async connect(): Promise<void> {
     if (this.connected) return;
     const { url, token, user, password, name } = this.opts;
-    this.nc = await connect({ servers: url, token, user, pass: password, name });
+    this.nc = await connect({ servers: natsServers(url), token, user, pass: password, name });
     this.durable = await this.jetStream(this.nc);
   }
 

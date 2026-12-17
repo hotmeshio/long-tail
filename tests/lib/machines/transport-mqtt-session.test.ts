@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { mqttOptions, retainedFlag, subscribeOptions } from '../../../lib/machines/transport';
+import { mqttOptions, mqttServers, retainedFlag, subscribeOptions } from '../../../lib/machines/transport';
 
 let dir: string;
 beforeAll(() => {
@@ -33,6 +33,33 @@ describe('MQTT client options', () => {
     expect(o.username).toBe('u-m1');
     expect(o.will).toMatchObject({ topic: 't/presence', qos: 1, retain: true });
     expect(String(o.will?.payload)).toBe('{"online":false}');
+  });
+
+  it('fails over across every broker in a comma-separated URL list, with each scheme\'s default port', () => {
+    expect(mqttServers('mqtt://node-a:1883, mqtt://node-b,mqtts://node-c:8884')).toEqual([
+      { host: 'node-a', port: 1883, protocol: 'mqtt' },
+      { host: 'node-b', port: 1883, protocol: 'mqtt' },
+      { host: 'node-c', port: 8884, protocol: 'mqtts' },
+    ]);
+    expect(mqttServers('mqtt://only:1883')).toBeUndefined();
+    expect(mqttOptions({ url: 'mqtt://a,mqtt://b', protocolVersion: 4 }, 'x').servers).toHaveLength(2);
+  });
+
+  it('checks a TLS broker in full by default, by its CA alone for `chain`, and not at all for `none`', () => {
+    const base = { url: 'mqtts://printer:8883', protocolVersion: 4 } as const;
+    const full = mqttOptions(base, 'x') as Record<string, unknown>;
+    expect(full.checkServerIdentity).toBeUndefined();
+    expect(full.rejectUnauthorized).toBeUndefined();
+    const chain = mqttOptions({ ...base, verifyServer: 'chain' }, 'x') as Record<string, unknown>;
+    expect((chain.checkServerIdentity as () => unknown)()).toBeUndefined();
+    expect(chain.rejectUnauthorized).toBeUndefined();
+    expect(mqttOptions({ ...base, verifyServer: 'none' }, 'x').rejectUnauthorized).toBe(false);
+  });
+
+  it('a clean endpoint starts a fresh session and asks MQTT 5 to keep nothing', () => {
+    const o = mqttOptions({ url: 'mqtt://b', protocolVersion: 5, clean: true }, 'bridge');
+    expect(o.clean).toBe(true);
+    expect(o.properties).toBeUndefined();
   });
 
   it('a missing certificate file throws instead of connecting without it', () => {

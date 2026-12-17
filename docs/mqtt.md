@@ -22,7 +22,7 @@ A subscription names a topic, or a filter over many: `+` matches one level and `
 
 The payload is bytes. The machines Long Tail works with send JSON.
 
-Long Tail sites run Mosquitto as the broker. Long Tail works with MQTT 3.1.1 and MQTT 5.
+A Long Tail site runs NATS as its broker: NATS serves MQTT 3.1.1 to the machines and keeps their sessions, queued messages and retained topics in JetStream. Long Tail also works with any MQTT 3.1.1 or MQTT 5 broker.
 
 ## Retained messages hold current state
 
@@ -74,6 +74,37 @@ The broker keeps only the last retained message on each topic and the messages q
 | `LINE_TELEMETRY` | Readings | 3 days |
 
 The gateway reads events through a durable consumer, which keeps its place in the stream. A gateway that stops and starts again carries on from the first message it had not finished, so nothing a machine said while the gateway was down is lost.
+
+## A broker on several nodes
+
+A site that runs on more than one node runs one NATS server on each, joined as a cluster, with `mqtt { stream_replicas: 3 }`. JetStream then keeps every session, queued message and retained topic on all three, and a client that reconnects to any node resumes its session there. Give every client the list of nodes: an MQTT URL or a NATS URL may be a comma-separated list (`mqtt://node-a:1883,mqtt://node-b:1883,mqtt://node-c:1883`), and the client fails over across them.
+
+## Devices that host their own broker
+
+Some devices run their own MQTT broker and expect the site to connect to them; a Bambu printer in LAN mode is one. NATS does not dial out, so `Machines.DeviceBridge` does it. For each device it holds a session on the device's broker and one on the site's, copies the device's topics across in both directions, and keeps a retained presence topic on the site: `1` while the device answers and `0` while it does not, with `0` as the will of its site session.
+
+A fleet whose machines host their own broker declares them on its codec, as `bridged`. The fleet's gateway runs their bridge while it leads the fleet, so the bridge moves to another node with the gateway, and a codec made from the fleet follows it as machines join and leave. The site session keeps the same client id on every node and republishes presence on an interval, so a late will from a node that died is corrected.
+
+A bridge can also run on its own, leading through its own advisory lock:
+
+```ts
+const bridge = new Machines.DeviceBridge({
+  site: { url: 'mqtt://nats:1883', protocolVersion: 4 },
+  leadershipKey: 'lt-device-bridge:site-1/printer',
+  clientIdPrefix: 'site-1-printer-bridge',
+  devices: [{
+    key: 'PRN-001',
+    remote: { url: 'mqtts://10.0.0.21:8883', protocolVersion: 4, username: 'bblp', password: accessCode, verifyServer: 'chain', caFile },
+    inbound: [{ remote: 'device/PRN-001/report', local: 'line/v1/site-1/printer/PRN-001/report' }],
+    outbound: [{ local: 'line/v1/site-1/printer/PRN-001/request', remote: 'device/PRN-001/request' }],
+    presence: 'line/v1/site-1/printer/PRN-001/bridge',
+    onUp: (send) => send('device/PRN-001/request', JSON.stringify({ pushing: { command: 'pushall' } })),
+  }],
+});
+bridge.start();
+```
+
+`verifyServer: 'chain'` checks the device's certificate against its CA but not its host name, for a device whose certificate names its serial. Requests that arrive while a device is down are dropped, not queued: the gateway resends what is still open when the device's state comes back.
 
 ## Identity and access
 

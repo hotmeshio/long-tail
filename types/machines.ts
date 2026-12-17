@@ -236,7 +236,30 @@ export interface EscalationFeed {
   close(): Promise<void>;
 }
 
+/** One topic copied between a device's own broker and the site's. */
+export interface BridgedTopic {
+  remote: string;
+  local: string;
+}
+
+/** A device that hosts its own MQTT broker, carried onto the site broker by `Machines.DeviceBridge`. */
+export interface BridgedDevice {
+  /** Unique within the bridge; it names the device's sessions. */
+  key: string;
+  /** The device's own broker. */
+  remote: MqttEndpoint;
+  /** Device topics copied onto the site. */
+  inbound: BridgedTopic[];
+  /** Site topics copied to the device. */
+  outbound: BridgedTopic[];
+  /** The retained site topic that says whether the device is reachable. */
+  presence: string;
+  /** Runs each time the device's broker comes up, e.g. to ask the device for its full state. */
+  onUp?: (send: (topic: string, payload: string) => Promise<void>) => Promise<void>;
+}
+
 export interface MqttEndpoint {
+  /** One broker URL, or a comma-separated list of them (one per cluster node) the client fails over across. */
   url: string;
   /** 5 = MQTT 5 (the machine broker), 4 = MQTT 3.1.1. */
   protocolVersion: 4 | 5;
@@ -246,4 +269,8 @@ export interface MqttEndpoint {
   keyFile?: string;
   username?: string;
   password?: string;
+  /** How a TLS broker's certificate is checked: `full` (the default), `chain` (signed by the CA, any host name) or `none`. */
+  verifyServer?: 'full' | 'chain' | 'none';
+  /** Start a fresh session on every connect; by default the session and its queued messages persist. */
+  clean?: boolean;
 }

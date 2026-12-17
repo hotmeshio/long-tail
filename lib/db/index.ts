@@ -5,6 +5,8 @@ import { loggerRegistry } from '../logger';
 
 /** A new connection that cannot be established within this window fails instead of hanging. */
 const CONNECT_TIMEOUT_MS = 10_000;
+/** Idle time before TCP keepalive probes start, so a lost primary drops its sessions (and their advisory locks) in seconds. */
+const KEEPALIVE_DELAY_MS = 10_000;
 
 let pool: Pool | null = null;
 
@@ -30,6 +32,7 @@ export function getPool(): Pool {
     pool = new Pool({
       connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
       keepAlive: true,
+      keepAliveInitialDelayMillis: KEEPALIVE_DELAY_MS,
       ...postgres_options,
       // Long-tail's shared tables live in public. Postgres's default
       // search_path is `"$user", public`: if any schema shares the connecting
@@ -63,6 +66,7 @@ export async function connectDedicatedClient(): Promise<Client> {
   const client = new GuardedClient({
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
     keepAlive: true,
+    keepAliveInitialDelayMillis: KEEPALIVE_DELAY_MS,
     ...(postgres_options as ClientConfig),
     options: '-c search_path=public',
   });

@@ -6,7 +6,7 @@
  * host whose machines speak another protocol supplies a codec for it.
  */
 
-import type { FleetDef, LineDef } from '../../../types/machines';
+import type { BridgedDevice, FleetDef, LineDef } from '../../../types/machines';
 import { CHANNEL, JOB_EVENT, type Op } from './constants';
 import { inspectMessage, type Inspection } from './contract';
 import { buildEnvelope, type Envelope, type MachineIdent } from './envelope';
@@ -139,6 +139,12 @@ export interface LineCodec {
    * names any path under an open field such as `detail`, a watch may name only those under it.
    */
   readonly vocabulary?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Machines that host their own MQTT broker. The fleet's leader carries each onto the site broker
+   * (`Machines.DeviceBridge`) while it leads. Made with the codec, so a codec made from the fleet
+   * follows it as machines join and leave.
+   */
+  readonly bridged?: readonly BridgedDevice[];
   /** One wire message as zero or more line-protocol messages; empty when the topic is not a machine's. */
   decode(topic: string, payload: string, retained?: boolean): Inspection[];
   /** The command as wire messages; none when the machines have no such command, and the gateway then sends nothing. */

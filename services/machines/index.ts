@@ -9,6 +9,7 @@ export * from './roles';
 export * from './identities';
 export * from './line-addresses';
 export * from './surface';
+export * from './device-bridge';
 export * from './registry';
 export * from './registry-sync';
 export * from './rows';
