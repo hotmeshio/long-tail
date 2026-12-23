@@ -1,50 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest';
 
-import { resolveBrokers } from '../../../services/broker/config';
-import { BrokerRunner, type RunnerDeps } from '../../../services/broker/runner';
-import type { BrokerSnapshot } from '../../../services/broker/status';
+import { runnerRig as rig, stopRigRunners } from '../../helpers/broker-runner-rig';
 import { sleep, until } from '../../../services/machines/testing/wait';
-import type { BrokerContext, BrokerPass, LTBrokerConfig } from '../../../types/broker';
 
-interface Rig {
-  runner: BrokerRunner;
-  wakes: string[];
-  reports: Array<BrokerSnapshot & { now: boolean }>;
-  stuck: string[];
-  emit: () => void;
-  subscribed: () => number;
-}
-
-const live: BrokerRunner[] = [];
-afterEach(async () => {
-  for (const runner of live.splice(0)) await runner.stop();
-});
-
-function rig(run: (ctx: BrokerContext) => Promise<BrokerPass | void>, config: Partial<LTBrokerConfig> = {}): Rig {
-  const [broker] = resolveBrokers([{
-    name: 'print', roles: ['need'], every: '10s', minGap: '20ms', timeout: '60ms', backoff: { min: '10ms', max: '40ms' }, ...config,
-    run: async (ctx) => {
-      wakes.push(ctx.wokenBy);
-      return run(ctx);
-    },
-  }]);
-  const wakes: string[] = [];
-  const reports: Rig['reports'] = [];
-  const stuck: string[] = [];
-  const listeners = new Set<() => void>();
-  const deps: RunnerDeps = {
-    lt: {} as RunnerDeps['lt'],
-    subscribe: (_roles, onEvent) => {
-      listeners.add(onEvent);
-      return () => listeners.delete(onEvent);
-    },
-    report: (_name, snapshot, opts) => reports.push({ ...snapshot, now: opts?.now === true }),
-    onStuck: (name) => stuck.push(name),
-  };
-  const runner = new BrokerRunner(broker, deps);
-  live.push(runner);
-  return { runner, wakes, reports, stuck, emit: () => listeners.forEach((l) => l()), subscribed: () => listeners.size };
-}
+afterEach(stopRigRunners);
 
 describe('BrokerRunner', () => {
   it('runs the first pass at start, then waits', async () => {
@@ -52,7 +11,7 @@ describe('BrokerRunner', () => {
     r.runner.start();
     await until(() => r.reports.some((s) => s.state === 'waiting'));
     expect(r.wakes).toEqual(['start']);
-    expect(r.reports[0]).toMatchObject({ state: 'running', now: true });
+    expect(r.reports[0]).toMatchObject({ state: 'running', now: true, wokenBy: 'start' });
     expect(r.reports[1]).toMatchObject({ state: 'waiting', counts: { bound: 2 }, consecutiveFailures: 0, lastError: null });
     expect(r.reports[1].lastOkAt).toBeInstanceOf(Date);
   });

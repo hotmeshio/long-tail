@@ -3,7 +3,7 @@ import { eventRegistry } from '../../lib/events';
 import { sanitizeSubjectToken } from '../../lib/events/matching';
 import { loggerRegistry } from '../../lib/logger';
 import { BROKER_STATUS_GAP_MS } from '../../modules/defaults';
-import type { BrokerState, BrokerStatus } from '../../types/broker';
+import type { BrokerState, BrokerStatus, BrokerWake } from '../../types/broker';
 
 import { BROKER_EVENT_SOURCE, BROKER_LOG, brokerUpdatedSubject } from './constants';
 import { DELETE_HOLDER_BROKERS, DELETE_UNDECLARED_BROKERS, LIST_BROKER_STATUS, UPSERT_BROKER_STATUS } from './sql';
@@ -18,6 +18,8 @@ export interface BrokerSnapshot {
   lastError: string | null;
   consecutiveFailures: number;
   counts: Record<string, number>;
+  /** Why the last pass ran; null before the first. */
+  wokenBy?: BrokerWake | null;
 }
 
 interface Slot {
@@ -36,6 +38,7 @@ const LAST_ERROR_MAX_CHARS = 2_000;
  */
 export class BrokerStatusWriter {
   private readonly slots = new Map<string, Slot>();
+  private readonly inFlight = new Set<Promise<void>>();
   private closed = false;
 
   constructor(private readonly holder: string, private readonly gapMs: number = BROKER_STATUS_GAP_MS) {}
@@ -48,20 +51,26 @@ export class BrokerStatusWriter {
     if (wait === 0) {
       clearTimeout(slot.timer);
       slot.timer = undefined;
-      void this.write(name, slot);
+      this.track(this.write(name, slot));
     } else if (!slot.timer) {
       slot.timer = setTimeout(() => {
         slot.timer = undefined;
-        void this.write(name, slot);
+        this.track(this.write(name, slot));
       }, wait);
     }
   }
 
-  /** Stop writing; pending reports are dropped. */
-  close(): void {
+  /** Stop writing; pending reports are dropped. Resolves once the writes already sent have finished. */
+  async close(): Promise<void> {
     this.closed = true;
     for (const slot of this.slots.values()) clearTimeout(slot.timer);
     this.slots.clear();
+    await Promise.allSettled([...this.inFlight]);
+  }
+
+  private track(write: Promise<void>): void {
+    this.inFlight.add(write);
+    void write.finally(() => this.inFlight.delete(write));
   }
 
   private slot(name: string): Slot {
@@ -85,6 +94,7 @@ export class BrokerStatusWriter {
         name, this.holder, snapshot.state, snapshot.roles, snapshot.lastPassAt, snapshot.lastOkAt,
         snapshot.lastError?.slice(0, LAST_ERROR_MAX_CHARS) ?? null, snapshot.consecutiveFailures,
         JSON.stringify(snapshot.counts), snapshot.governs?.siteId ?? null, snapshot.governs?.fleetId ?? null,
+        snapshot.wokenBy ?? null,
       ]);
       publishBrokerUpdated(name, { state: snapshot.state, holder: this.holder });
     } catch (err) {
@@ -135,6 +145,9 @@ export async function listBrokerStatus(): Promise<BrokerStatus[]> {
     last_error: r.last_error ?? null,
     consecutive_failures: r.consecutive_failures,
     counts: r.counts ?? {},
+    last_woken_by: r.last_woken_by ?? null,
+    position: r.position ?? null,
+    position_at: iso(r.position_at),
     updated_at: iso(r.updated_at) as string,
   }));
 }

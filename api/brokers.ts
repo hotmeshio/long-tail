@@ -1,5 +1,37 @@
-import { listBrokers as listBrokerStatus } from '../services/broker';
-import type { LTApiResult } from '../types/sdk';
+import { mayManageRoles } from '../modules/capabilities';
+import {
+  BrokerRequestError,
+  declaredBroker,
+  listBrokers as listBrokerStatus,
+  runBrokerPass as runPass,
+  setBrokerPosition as resetPosition,
+  wakeBroker as wake,
+} from '../services/broker';
+import { hasRole } from '../services/user/roles';
+import type { LTApiAuth, LTApiResult } from '../types/sdk';
+
+/** A refused broker request as an API result; anything else is a 500. */
+function brokerFailure(err: any): LTApiResult {
+  if (err instanceof BrokerRequestError) return { status: err.status, error: err.message };
+  return { status: 500, error: err?.message ?? 'broker request failed' };
+}
+
+async function attempt(status: number, work: () => Promise<unknown>): Promise<LTApiResult> {
+  try {
+    return { status, data: await work() };
+  } catch (err) {
+    return brokerFailure(err);
+  }
+}
+
+const forbidden = (what: string): LTApiResult => ({ status: 403, error: `Forbidden: ${what}` });
+
+/** Admins and role managers may wake any broker; holders of one of its `wakeRoles` may wake that one. */
+async function mayWake(auth: LTApiAuth, wakeRoles: string[]): Promise<boolean> {
+  if (await mayManageRoles(auth)) return true;
+  for (const role of wakeRoles) if (await hasRole(auth.userId, role)) return true;
+  return false;
+}
 
 /**
  * Declared brokers and their latest reported state.
@@ -12,4 +44,46 @@ export async function listBrokers(): Promise<LTApiResult> {
   } catch (err: any) {
     return { status: 500, error: err.message };
   }
+}
+
+/**
+ * Ask the container that runs a broker for a pass soon. The ask folds into the
+ * next pass under the broker's `minGap`.
+ *
+ * @returns `{ status: 202, data: { name, asked: true } }`; 404 when this container does not declare the broker
+ */
+export async function wakeBroker(input: { name: string }, auth: LTApiAuth): Promise<LTApiResult> {
+  try {
+    const broker = declaredBroker(input.name);
+    if (!(await mayWake(auth, broker.wakeRoles))) return forbidden(`may not wake broker "${broker.name}"`);
+    await wake(broker.name);
+    return { status: 202, data: { name: broker.name, asked: true } };
+  } catch (err) {
+    return brokerFailure(err);
+  }
+}
+
+/**
+ * Replace a broker's position. The container that runs it re-leads and reads
+ * the new value; a position of null clears it.
+ *
+ * @returns `{ status: 200, data: { name, position } }`
+ */
+export async function setBrokerPosition(input: { name: string; position: unknown }, auth: LTApiAuth): Promise<LTApiResult> {
+  if (!(await mayManageRoles(auth))) return forbidden('role-management access required');
+  return attempt(200, async () => {
+    await resetPosition(input.name, input.position ?? null);
+    return { name: input.name, position: input.position ?? null };
+  });
+}
+
+/**
+ * Run one pass of a broker on this container and return what it did. For
+ * tests and simulations, in process: the container must hold the broker lock.
+ *
+ * @returns `{ status: 200, data: BrokerPassResult }`; 409 when this container does not hold the lock, 504 when the pass did not finish within `waitMs`
+ */
+export async function runBrokerPass(input: { name: string; waitMs?: number }, auth: LTApiAuth): Promise<LTApiResult> {
+  if (!(await mayManageRoles(auth))) return forbidden('role-management access required');
+  return attempt(200, () => runPass(input.name, input.waitMs));
 }

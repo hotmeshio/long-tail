@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { brokerRolePath, type BrokerStatus } from '../../api/brokers';
 import type { Column } from '../../components/common/data/DataTable';
 import { TimeAgo } from '../../components/common/display/TimeAgo';
-import { BROKER_STATE_DOT, BROKER_STATE_LABEL, countsLine, failuresLine, isBackingOff } from './broker-display';
+import { BROKER_STATE_DOT, BROKER_STATE_LABEL, countsLine, failuresLine, isBackingOff, positionLine } from './broker-display';
 
 const NONE = '—';
 
@@ -67,7 +67,16 @@ export function brokerColumns(): Column<BrokerStatus>[] {
       label: 'Last pass',
       className: 'w-32',
       priority: 2,
-      render: (row) => <When date={row.last_pass_at} />,
+      render: (row) => (
+        <span className="block min-w-0">
+          <When date={row.last_pass_at} />
+          {row.last_pass_at && row.last_woken_by && (
+            <span className="block text-2xs font-mono text-text-tertiary truncate" title={`Woken by ${row.last_woken_by}`}>
+              {row.last_woken_by}
+            </span>
+          )}
+        </span>
+      ),
     },
     {
       key: 'lastOk',
@@ -75,6 +84,15 @@ export function brokerColumns(): Column<BrokerStatus>[] {
       className: 'w-32',
       priority: 2,
       render: (row) => <When date={row.last_ok_at} />,
+    },
+    {
+      key: 'position',
+      label: 'Position',
+      priority: 2,
+      render: (row) => {
+        const line = positionLine(row.position);
+        return <span className="text-2xs font-mono text-text-secondary truncate block" title={line}>{line || NONE}</span>;
+      },
     },
     {
       key: 'counts',

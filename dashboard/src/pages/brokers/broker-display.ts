@@ -23,6 +23,12 @@ export function countsLine(counts: BrokerStatus['counts']): string {
     .join(' · ');
 }
 
+/** A saved position on one line: a string as it is, anything else as compact JSON; empty when none. */
+export function positionLine(position: BrokerStatus['position']): string {
+  if (position === null || position === undefined) return '';
+  return typeof position === 'string' ? position : JSON.stringify(position);
+}
+
 /** Failed passes in a row, in words; empty when the last pass was good. */
 export function failuresLine(broker: BrokerStatus): string {
   const n = broker.consecutive_failures;

@@ -1,11 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { countsLine, failuresLine, holdersOf, isBackingOff } from '../broker-display';
+import { countsLine, failuresLine, holdersOf, isBackingOff, positionLine } from '../broker-display';
 import { broker } from './fixtures';
 
 describe('broker-display', () => {
   it('writes the last counts on one line', () => {
     expect(countsLine({ matched: 3, skipped: 1 })).toBe('matched 3 · skipped 1');
     expect(countsLine({})).toBe('');
+  });
+
+  it('writes a position on one line, and nothing when none is saved', () => {
+    expect(positionLine({ cursor: 'evt-41', seen: 3 })).toBe('{"cursor":"evt-41","seen":3}');
+    expect(positionLine('evt-41')).toBe('evt-41');
+    expect(positionLine(1200)).toBe('1200');
+    expect(positionLine(null)).toBe('');
+    expect(positionLine(undefined)).toBe('');
   });
 
   it('words failed passes and stays empty after a good pass', () => {

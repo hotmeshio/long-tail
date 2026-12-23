@@ -10,6 +10,9 @@ export const BROKER_LOG = {
   PASS_TIMED_OUT: '[lt-broker] pass.timed_out',
   PASS_STUCK: '[lt-broker] pass.stuck',
   STATUS_WRITE_FAILED: '[lt-broker] status.write_failed',
+  SIGNAL_SEND_FAILED: '[lt-broker] signal.send_failed',
+  POSITION_RESET: '[lt-broker] position.reset',
+  DEPOSED: '[lt-broker] deposed',
 } as const;
 
 export const BROKER_STATE = {
@@ -24,7 +27,24 @@ export const BROKER_WAKE = {
   INTERVAL: 'interval',
   AGAIN: 'again',
   RETRY: 'retry',
+  WAKE: 'wake',
 } as const;
+
+/** Postgres channel the holder listens on, on its lock connection. Payload: `<kind>:<broker name>`. */
+export const BROKER_SIGNAL_CHANNEL = 'lt_broker_signal';
+
+export const BROKER_SIGNAL = {
+  WAKE: 'wake',
+  RESET: 'reset',
+} as const;
+
+export type BrokerSignalKind = (typeof BROKER_SIGNAL)[keyof typeof BROKER_SIGNAL];
+
+/** Each container sends at most one signal per broker and kind per gap, first and last of a burst. */
+export const BROKER_SIGNAL_SEND_GAP_MS = 250;
+
+/** Largest position, as JSON. A position is a cursor or an offset, not a store. */
+export const BROKER_POSITION_MAX_BYTES = 8 * 1024;
 
 export const BROKER_EVENT_SOURCE = 'broker';
 
