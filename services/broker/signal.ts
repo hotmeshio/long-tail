@@ -22,7 +22,8 @@ export function parseSignal(payload: string): { kind: string; name: string } | n
   return at > 0 ? { kind: payload.slice(0, at), name: payload.slice(at + 1) } : null;
 }
 
-async function send(kind: BrokerSignalKind, name: string): Promise<void> {
+/** Signal the holder of a broker at once, from any container; throws when the send fails. */
+export async function sendBrokerSignalNow(kind: BrokerSignalKind, name: string): Promise<void> {
   await getPool().query(SEND_BROKER_SIGNAL, [BROKER_SIGNAL_CHANNEL, signalPayload(kind, name)]);
 }
 
@@ -42,14 +43,14 @@ export async function sendBrokerSignal(kind: BrokerSignalKind, name: string, gap
   const wait = slot.lastSent + gapMs - performance.now();
   if (wait <= 0) {
     slot.lastSent = performance.now();
-    await send(kind, name);
+    await sendBrokerSignalNow(kind, name);
     return;
   }
   const pending = slot;
   pending.timer = setTimeout(() => {
     pending.timer = undefined;
     pending.lastSent = performance.now();
-    send(kind, name).catch((err) => {
+    sendBrokerSignalNow(kind, name).catch((err) => {
       loggerRegistry.warn(BROKER_LOG.SIGNAL_SEND_FAILED, { broker: name, kind, error: (err as Error).message });
     });
   }, wait);

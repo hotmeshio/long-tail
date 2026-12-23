@@ -13,6 +13,7 @@ export const BROKER_LOG = {
   SIGNAL_SEND_FAILED: '[lt-broker] signal.send_failed',
   POSITION_RESET: '[lt-broker] position.reset',
   DEPOSED: '[lt-broker] deposed',
+  TERM_CLAIM_FAILED: '[lt-broker] term.claim_failed',
 } as const;
 
 export const BROKER_STATE = {
@@ -40,7 +41,7 @@ export const BROKER_SIGNAL = {
 
 export type BrokerSignalKind = (typeof BROKER_SIGNAL)[keyof typeof BROKER_SIGNAL];
 
-/** Each container sends at most one signal per broker and kind per gap, first and last of a burst. */
+/** Each container sends at most one wake per broker per gap, first and last of a burst. */
 export const BROKER_SIGNAL_SEND_GAP_MS = 250;
 
 /** Largest position, as JSON. A position is a cursor or an offset, not a store. */

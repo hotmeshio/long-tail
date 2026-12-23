@@ -7,7 +7,7 @@ import {
   setBrokerPosition as resetPosition,
   wakeBroker as wake,
 } from '../services/broker';
-import { hasRole } from '../services/user/roles';
+import { getUserRoles } from '../services/user/roles';
 import type { LTApiAuth, LTApiResult } from '../types/sdk';
 
 /** A refused broker request as an API result; anything else is a 500. */
@@ -26,11 +26,16 @@ async function attempt(status: number, work: () => Promise<unknown>): Promise<LT
 
 const forbidden = (what: string): LTApiResult => ({ status: 403, error: `Forbidden: ${what}` });
 
-/** Admins and role managers may wake any broker; holders of one of its `wakeRoles` may wake that one. */
+/**
+ * Holders of one of a broker's `wakeRoles` may wake it, and admins and role managers any broker.
+ * The wake roles go first, in one query, since a webhook's caller is usually one of them.
+ */
 async function mayWake(auth: LTApiAuth, wakeRoles: string[]): Promise<boolean> {
-  if (await mayManageRoles(auth)) return true;
-  for (const role of wakeRoles) if (await hasRole(auth.userId, role)) return true;
-  return false;
+  if (wakeRoles.length && auth.userId) {
+    const held = await getUserRoles(auth.userId);
+    if (held.some((r) => wakeRoles.includes(r.role))) return true;
+  }
+  return mayManageRoles(auth);
 }
 
 /**

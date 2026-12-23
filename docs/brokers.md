@@ -171,7 +171,9 @@ await start({ brokers: [vendorFeed] });
 - **A returned position that fails to save fails the pass.** The broker backs off and retries from the last saved position.
 - **A cursor, never a secret.** The position is shown as stored on `GET /api/brokers` and on the Brokers page. Keep credentials, tokens and personal identifiers out of it. It is capped at 8 KiB.
 
-Set a position from outside with `lt.brokers.setPosition({ name, position })` or `PUT /api/brokers/:name/position` with `{ position }`, for administrators and the `engineer` role. `position: null` clears it. The container running the brokers lets the lock go and takes it again to pick the new position up, so every broker on it pauses for a few seconds.
+Set a position from outside with `lt.brokers.setPosition({ name, position })` or `PUT /api/brokers/:name/position` with `{ position }`, for administrators and the `engineer` role. `position: null` clears it. The call saves the position, then signals the holder at once. When the signal cannot be sent, the call fails with 500 although the position is saved; set it again.
+
+A reset is a leadership handoff. The holder lets the lock go, which aborts the pass in flight of every broker it runs, not only the one reset, and contends again after a pause of a few seconds. Any container may take the lock next, a standby included, and the next holder starts from the new position. A save that finds its term moved on hands the lock over the same way.
 
 ### Wake a broker
 
@@ -180,6 +182,8 @@ await lt.brokers.wake({ name: 'vendor-feed' });   // { status: 202, data: { name
 ```
 
 Over HTTP: `POST /api/brokers/:name/wake`. Any container that declares the broker can take the call; the ask reaches the container holding the lock through Postgres, and folds into the next pass under `minGap` like an event. A burst of calls sends one signal per broker every 250 ms. Administrators, role managers and holders of a role in `wakeRoles` may wake a broker.
+
+A wake that no holder hears is not kept: the broker reads at its next interval, or after up to `rest` when it is resting. That happens while no container holds the lock, and during a rolling deploy while the holder runs a version that does not listen for wakes; the call still answers 202.
 
 Call it from the route that receives a source's webhook, so the broker reads as soon as something arrives and the interval stays a backstop.
 

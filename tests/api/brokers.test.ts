@@ -3,10 +3,24 @@ import type { PoolClient } from 'pg';
 
 const grants = vi.hoisted(() => ({
   mayManageRoles: vi.fn(async (_principal: unknown) => false),
-  hasRole: vi.fn(async (_userId: string, _role: string) => false),
+  getUserRoles: vi.fn(async (_userId: string) => [] as Array<{ role: string }>),
 }));
 vi.mock('../../modules/capabilities', async (io) => ({ ...(await io<object>()), mayManageRoles: grants.mayManageRoles }));
-vi.mock('../../services/user/roles', async (io) => ({ ...(await io<object>()), hasRole: grants.hasRole }));
+const signals = vi.hoisted(() => ({ failNext: false }));
+vi.mock('../../services/broker/signal', async (io) => {
+  const real = await io<typeof import('../../services/broker/signal')>();
+  return {
+    ...real,
+    sendBrokerSignalNow: async (kind: 'wake' | 'reset', name: string) => {
+      if (signals.failNext) {
+        signals.failNext = false;
+        throw new Error('connection terminated');
+      }
+      return real.sendBrokerSignalNow(kind, name);
+    },
+  };
+});
+vi.mock('../../services/user/roles', async (io) => ({ ...(await io<object>()), getUserRoles: grants.getUserRoles }));
 
 import { runBrokerPass, setBrokerPosition, wakeBroker } from '../../api/brokers';
 import { getPool } from '../../lib/db';
@@ -33,7 +47,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   grants.mayManageRoles.mockReset().mockResolvedValue(false);
-  grants.hasRole.mockReset().mockResolvedValue(false);
+  grants.getUserRoles.mockReset().mockResolvedValue([]);
   heard.length = 0;
   await startBrokers({ brokers: [{ name: NAME, run: async () => undefined, wakeRoles: ['feed-ops'] }], readonly: true, clientFor });
 });
@@ -54,14 +68,15 @@ describe('wakeBroker', () => {
 
   it('refuses a caller with no grant', async () => {
     expect(await wakeBroker({ name: NAME }, caller)).toEqual({ status: 403, error: `Forbidden: may not wake broker "${NAME}"` });
-    expect(grants.hasRole).toHaveBeenCalledWith('user-1', 'feed-ops');
+    expect(grants.getUserRoles).toHaveBeenCalledTimes(1);
     await sleep(30);
     expect(heard).toEqual([]);
   });
 
-  it('lets a holder of a wake role, or a role manager, wake it', async () => {
-    grants.hasRole.mockResolvedValue(true);
+  it('lets a holder of a wake role wake it with one role query', async () => {
+    grants.getUserRoles.mockResolvedValue([{ role: 'reader' }, { role: 'feed-ops' }]);
     expect(await wakeBroker({ name: NAME }, caller)).toEqual({ status: 202, data: { name: NAME, asked: true } });
+    expect(grants.mayManageRoles).not.toHaveBeenCalled();
     await until(() => heard.length === 1);
     expect(heard).toEqual([`wake:${NAME}`]);
   });
@@ -87,6 +102,14 @@ describe('setBrokerPosition', () => {
     await until(() => heard.includes(`reset:${NAME}`));
     const { rows } = await getPool().query('SELECT position FROM lt_broker_positions WHERE name = $1', [NAME]);
     expect(rows[0].position).toEqual({ cursor: 'evt-1' });
+  });
+
+  it('fails when the holder may not have heard, so the caller sets it again', async () => {
+    grants.mayManageRoles.mockResolvedValue(true);
+    signals.failNext = true;
+    expect(await setBrokerPosition({ name: NAME, position: { cursor: 'evt-2' } }, caller)).toEqual({
+      status: 500, error: `broker "${NAME}" position is saved, but its holder was not told; set it again`,
+    });
   });
 
   it('answers 404 for an undeclared broker and 400 for a position over the cap', async () => {

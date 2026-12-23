@@ -1,38 +1,15 @@
 import { loggerRegistry } from '../../lib/logger';
-import type { LTClient } from '../../sdk';
 import type { BrokerPass, BrokerPassResult, BrokerWake } from '../../types/broker';
 
 import { Backoff } from './backoff';
 import type { ResolvedBroker } from './config';
 import { BROKER_LOG, BROKER_STATE, BROKER_WAKE } from './constants';
-import { clonePosition, passResult, raceTimeout, TIMED_OUT, type Outcome } from './pass';
+import { clonePosition, passResult, raceTimeout, runBoundedPass, type Outcome } from './pass';
+import type { PassDemand, RunnerDeps } from './runner-types';
 import type { BrokerSnapshot } from './status';
 import { Wake, type PassWaiter } from './wake';
 
-/** The position this runner starts from, and the save fenced to the term its holder claimed. */
-export interface RunnerPosition {
-  value: unknown | null;
-  /** False when the term has moved on and nothing was written. */
-  save: (value: unknown) => Promise<boolean>;
-}
-
-export interface RunnerDeps {
-  lt: LTClient;
-  /** Call `onEvent` on each escalation event for the roles; returns the unsubscribe. */
-  subscribe: (roles: string[], onEvent: () => void) => () => void;
-  report: (name: string, snapshot: BrokerSnapshot, opts?: { now?: boolean }) => void;
-  /** A pass ignored its abort through a second timeout. */
-  onStuck: (name: string) => void;
-  /** A save found the term moved on: another holder or a reset owns the position now. */
-  onDeposed: (name: string) => void;
-  position?: RunnerPosition;
-}
-
-/** A pass asked for by a caller, and how to stop waiting for it. */
-export interface PassDemand {
-  result: Promise<BrokerPassResult>;
-  cancel: () => void;
-}
+export type { PassDemand, RunnerDeps, RunnerPosition } from './runner-types';
 
 /**
  * One broker's loop on the container that holds the lock: one pass at a time,
@@ -189,47 +166,29 @@ export class BrokerRunner {
     return this.stopped ? null : BROKER_WAKE.RETRY;
   }
 
-  /** Run one pass, aborting it at the timeout; a pass that outlives a second timeout is stuck. */
-  private async runPass(wokenBy: BrokerWake): Promise<Outcome> {
+  private runPass(wokenBy: BrokerWake): Promise<Outcome> {
     const { name, timeoutMs } = this.broker;
-    const abort = new AbortController();
-    const onStop = () => abort.abort();
-    this.life.signal.addEventListener('abort', onStop, { once: true });
-    const pass = Promise.resolve()
-      .then(() => this.broker.run({
-        name, lt: this.deps.lt, signal: abort.signal, logger: loggerRegistry, wokenBy,
-        position: clonePosition(this.position),
-        savePosition: (value) => this.savePosition(value),
-      }))
-      .then(async (result) => {
+    return runBoundedPass(
+      async (signal) => {
+        const result = await this.broker.run({
+          name, lt: this.deps.lt, signal, logger: loggerRegistry, wokenBy,
+          position: clonePosition(this.position),
+          savePosition: (value) => this.savePosition(value),
+        });
         // A pass already aborted reports a failure, so its returned position is not kept.
-        if (result && result.position !== undefined && !abort.signal.aborted) await this.savePosition(result.position);
+        if (result && result.position !== undefined && !signal.aborted) await this.savePosition(result.position);
         return result;
-      });
-    const settled: Promise<Outcome> = pass.then(
-      (result) => ({ ok: true, pass: result }),
-      (err) => ({ ok: false, error: err instanceof Error ? err : new Error(String(err)) }),
+      },
+      {
+        broker: name, timeoutMs, life: this.life.signal, onStuck: () => this.deps.onStuck(name),
+        track: (settled) => {
+          this.inFlight = settled;
+          void settled.then(() => {
+            if (this.inFlight === settled) this.inFlight = undefined;
+          });
+        },
+      },
     );
-    this.inFlight = settled;
-    try {
-      const first = await raceTimeout(settled, timeoutMs);
-      if (first !== TIMED_OUT) return first;
-      abort.abort();
-      loggerRegistry.warn(BROKER_LOG.PASS_TIMED_OUT, { broker: name, timeout_ms: timeoutMs });
-      const second = await raceTimeout(settled, timeoutMs);
-      const error = new Error(`pass timed out after ${timeoutMs}ms`);
-      if (second !== TIMED_OUT) return { ok: false, error };
-      if (!this.stopped) {
-        loggerRegistry.error(BROKER_LOG.PASS_STUCK, { broker: name, timeout_ms: timeoutMs });
-        this.deps.onStuck(name);
-      }
-      return { ok: false, error, stuck: true };
-    } finally {
-      this.life.signal.removeEventListener('abort', onStop);
-      void settled.then(() => {
-        if (this.inFlight === settled) this.inFlight = undefined;
-      });
-    }
   }
 
   /** Save under this holder's term; memory follows only a save that landed. */
