@@ -225,4 +225,7 @@ export const GATED_ROUTES: GatedRoute[] = [
 
   // routes/brokers.ts
   { method: 'GET', path: '/brokers', gate: 'roleManager' },
+  // The api checks the broker's wakeRoles.
+  { method: 'POST', path: '/brokers/feed/wake', gate: 'none', body: {} },
+  { method: 'PUT', path: '/brokers/feed/position', gate: 'roleManager', body: { position: { cursor: 'c-1' } } },
 ];

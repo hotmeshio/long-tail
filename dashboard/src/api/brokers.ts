@@ -18,6 +18,11 @@ export interface BrokerStatus {
   last_error: string | null;
   consecutive_failures: number;
   counts: Record<string, number>;
+  /** Why the last pass ran; older servers leave it out. */
+  last_woken_by?: string | null;
+  /** Where a broker over an outside source has read to, as stored; older servers leave it out. */
+  position?: unknown;
+  position_at?: string | null;
   updated_at: string;
 }
 

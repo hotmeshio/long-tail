@@ -239,6 +239,7 @@ export type {
   LTBrokerConfig,
   BrokerContext,
   BrokerPass,
+  BrokerPassResult,
   BrokerStatus,
   BrokerState,
   BrokerWake,

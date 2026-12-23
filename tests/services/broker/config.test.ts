@@ -55,4 +55,17 @@ describe('resolveBrokers', () => {
     expect(() => resolveBrokers([{ name: 'print', run, roles: [''] }])).toThrow('roles must be a list of role names');
     expect(() => resolveBrokers([{ name: 'print', run }, { name: 'print', run }])).toThrow('broker "print" is declared twice');
   });
+
+  it('reads rest and wakeRoles, and leaves both off by default', () => {
+    const [plain] = resolveBrokers([{ name: 'print', run }]);
+    expect(plain).toMatchObject({ restMs: null, wakeRoles: [] });
+    const [feed] = resolveBrokers([{ name: 'feed', run, every: '30s', rest: '10m', wakeRoles: ['ops', 'ops'] }]);
+    expect(feed).toMatchObject({ restMs: 600_000, wakeRoles: ['ops'] });
+  });
+
+  it('throws when rest is shorter than every or malformed, and on malformed wakeRoles', () => {
+    expect(() => resolveBrokers([{ name: 'feed', run, every: '1m', rest: '30s' }])).toThrow('broker "feed": rest is shorter than every');
+    expect(() => resolveBrokers([{ name: 'feed', run, rest: 'later' }])).toThrow('broker "feed": rest must be a positive duration');
+    expect(() => resolveBrokers([{ name: 'feed', run, wakeRoles: 'ops' as any }])).toThrow('wakeRoles must be a list of role names');
+  });
 });

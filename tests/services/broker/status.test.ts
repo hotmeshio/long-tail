@@ -7,6 +7,7 @@ import { CallbackEventAdapter } from '../../../lib/events/callback';
 import {
   BrokerStatusWriter, clearHolderStatus, listBrokerStatus, pruneBrokerStatus, type BrokerSnapshot,
 } from '../../../services/broker/status';
+import { claimBrokerTerms, saveBrokerPosition } from '../../../services/broker/position';
 import { sleep, until } from '../../../services/machines/testing/wait';
 
 const MARK = `st${Date.now()}`;
@@ -36,6 +37,7 @@ afterEach(() => {
 
 afterAll(async () => {
   await getPool().query('DELETE FROM lt_brokers WHERE name LIKE $1', [`${MARK}-%`]);
+  await getPool().query('DELETE FROM lt_broker_positions WHERE name LIKE $1', [`${MARK}-%`]);
 });
 
 describe('BrokerStatusWriter', () => {
@@ -104,6 +106,34 @@ describe('BrokerStatusWriter', () => {
     writer.report(name('e'), snapshot({ state: 'backing-off' }), { now: true });
     await sleep(60);
     expect((await rowOf(name('e')))!.state).toBe('waiting');
+  });
+});
+
+describe('broker status fields', () => {
+  it('records why the last pass ran and keeps it when a report carries none', async () => {
+    writer = new BrokerStatusWriter(HOLDER, 5_000);
+    writer.report(name('w'), snapshot({ wokenBy: 'wake' }), { now: true });
+    expect((await waitRow(name('w'))).last_woken_by).toBe('wake');
+    writer.report(name('w'), snapshot({ state: 'running', wokenBy: null }), { now: true });
+    expect((await waitRow(name('w'), (r) => r.state === 'running')).last_woken_by).toBe('wake');
+  });
+
+  it('shows the saved position with the status, and null when none is saved', async () => {
+    writer = new BrokerStatusWriter(HOLDER, 5_000);
+    writer.report(name('p'), snapshot(), { now: true });
+    expect(await waitRow(name('p'))).toMatchObject({ position: null, position_at: null });
+    const terms = await claimBrokerTerms([name('p')]);
+    await saveBrokerPosition(name('p'), terms.get(name('p'))!.term, { cursor: 'evt-41' }, HOLDER);
+    const row = (await rowOf(name('p')))!;
+    expect(row.position).toEqual({ cursor: 'evt-41' });
+    expect(typeof row.position_at).toBe('string');
+  });
+
+  it('close waits for a write already sent', async () => {
+    writer = new BrokerStatusWriter(HOLDER, 5_000);
+    writer.report(name('z'), snapshot(), { now: true });
+    await writer.close();
+    expect(await rowOf(name('z'))).toBeDefined();
   });
 });
 

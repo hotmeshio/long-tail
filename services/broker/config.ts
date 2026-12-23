@@ -21,6 +21,9 @@ export interface ResolvedBroker {
   backoffMaxMs: number;
   timeoutMs: number;
   minGapMs: number;
+  /** Longest wait while passes return idle; null keeps `everyMs` fixed. */
+  restMs: number | null;
+  wakeRoles: string[];
   executeAs: string;
   /** The fleet the broker governs, when it is a fleet's governor. */
   governs: { siteId: string; fleetId: string } | null;
@@ -34,26 +37,40 @@ function duration(broker: string, field: string, value: unknown, fallback: strin
   return ms;
 }
 
+function roleNames(broker: string, field: string, value: unknown): string[] {
+  const roles = value ?? [];
+  if (!Array.isArray(roles) || roles.some((r) => typeof r !== 'string' || !r)) {
+    throw new Error(`broker "${broker}": ${field} must be a list of role names`);
+  }
+  return [...new Set(roles as string[])];
+}
+
+function restMs(broker: string, value: unknown, everyMs: number): number | null {
+  if (value === undefined || value === null) return null;
+  const ms = duration(broker, 'rest', value, '');
+  if (ms < everyMs) throw new Error(`broker "${broker}": rest is shorter than every`);
+  return ms;
+}
+
 function resolveBroker(config: LTBrokerConfig): ResolvedBroker {
   const name = config?.name;
   if (typeof name !== 'string' || !name.trim()) throw new Error('a broker needs a name');
   if (typeof config.run !== 'function') throw new Error(`broker "${name}": run must be a function`);
-  const roles = config.roles ?? [];
-  if (!Array.isArray(roles) || roles.some((r) => typeof r !== 'string' || !r)) {
-    throw new Error(`broker "${name}": roles must be a list of role names`);
-  }
   const backoffMinMs = duration(name, 'backoff.min', config.backoff?.min, BROKER_BACKOFF_MIN);
   const backoffMaxMs = duration(name, 'backoff.max', config.backoff?.max, BROKER_BACKOFF_MAX);
   if (backoffMinMs > backoffMaxMs) throw new Error(`broker "${name}": backoff.min is longer than backoff.max`);
+  const everyMs = duration(name, 'every', config.every, BROKER_EVERY);
   return {
     name,
-    run: config.run,
-    roles: [...new Set(roles)],
-    everyMs: duration(name, 'every', config.every, BROKER_EVERY),
+    run: (ctx) => config.run(ctx),
+    roles: roleNames(name, 'roles', config.roles),
+    everyMs,
     backoffMinMs,
     backoffMaxMs,
     timeoutMs: duration(name, 'timeout', config.timeout, BROKER_TIMEOUT),
     minGapMs: duration(name, 'minGap', config.minGap, BROKER_MIN_GAP),
+    restMs: restMs(name, config.rest, everyMs),
+    wakeRoles: roleNames(name, 'wakeRoles', config.wakeRoles),
     // A governor acts as its fleet's account unless it names another.
     executeAs: config.executeAs?.trim() || (config.governs ? controllerName(config.governs.siteId, config.governs.fleetId) : brokerBotName(name)),
     governs: config.governs ? { siteId: config.governs.siteId, fleetId: config.governs.fleetId } : null,

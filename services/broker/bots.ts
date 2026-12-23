@@ -10,14 +10,14 @@ const UNIQUE_VIOLATION = '23505';
 const BOT_ROLE_TYPE = 'member';
 const BOT_ROLE_SCOPE = { read_scope: 'all', write_scope: 'all' } as const;
 
-/** Throws naming every role a broker declares that the deployment does not have. */
+/** Throws naming every role, in `roles` or `wakeRoles`, that a broker declares and the deployment does not have. */
 export async function assertBrokerRolesExist(brokers: ResolvedBroker[]): Promise<void> {
-  const declared = [...new Set(brokers.flatMap((b) => b.roles))];
+  const declared = [...new Set(brokers.flatMap((b) => [...b.roles, ...b.wakeRoles]))];
   if (!declared.length) return;
   const { rows } = await getPool().query(ROLES_PRESENT, [declared]);
   const present = new Set(rows.map((r) => r.role));
   for (const broker of brokers) {
-    const missing = broker.roles.filter((role) => !present.has(role));
+    const missing = [...new Set([...broker.roles, ...broker.wakeRoles])].filter((role) => !present.has(role));
     if (missing.length) {
       throw new Error(`broker "${broker.name}": role ${missing.map((r) => `"${r}"`).join(', ')} does not exist; declare it under roles`);
     }

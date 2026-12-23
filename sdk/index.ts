@@ -363,6 +363,12 @@ export function createClient(options: LTClientOptions = {}) {
     // ── Retention ──────────────────────────────────────────────────────────
     brokers: {
       list: brokersApi.listBrokers,
+      /** Ask the container that runs a broker for a pass soon. */
+      wake: bindAuth(brokersApi.wakeBroker, auth),
+      /** Replace a broker's position; null clears it. */
+      setPosition: bindAuth(brokersApi.setBrokerPosition, auth),
+      /** One pass on this container, which must hold the broker lock. For tests. */
+      runPass: bindAuth(brokersApi.runBrokerPass, auth),
     },
 
     retention: {

@@ -11,7 +11,7 @@
  * even when the old holder can still reach everything but Postgres.
  */
 
-import type { PoolClient } from 'pg';
+import type { Notification, PoolClient } from 'pg';
 
 import { getPool } from '../db';
 
@@ -37,7 +37,17 @@ export interface SessionLockOptions {
   /** How often the holder pings its connection, and how long it waits for the answer. */
   pingMs?: number;
   pingTimeoutMs?: number;
+  /** LISTEN on the lock's connection while leading, so notifications reach only the holder. */
+  listen?: SessionLockListen;
 }
+
+export interface SessionLockListen {
+  /** A Postgres channel name: lowercase letters, digits and underscores. */
+  channel: string;
+  onNotify: (payload: string) => void;
+}
+
+const CHANNEL_NAME = /^[a-z_][a-z0-9_]*$/;
 
 export class SessionLock {
   private client?: PoolClient;
@@ -49,12 +59,18 @@ export class SessionLock {
   private readonly retryMs: number;
   private readonly pingMs: number;
   private readonly pingTimeoutMs: number;
+  private readonly listen?: SessionLockListen;
+  private onNotification?: (msg: Notification) => void;
 
   constructor(private readonly statement: SessionLockStatement, opts: SessionLockOptions = {}) {
     this.connect = opts.connect ?? (() => getPool().connect());
     this.retryMs = opts.retryMs ?? RETRY_MS;
     this.pingMs = opts.pingMs ?? PING_MS;
     this.pingTimeoutMs = opts.pingTimeoutMs ?? PING_TIMEOUT_MS;
+    if (opts.listen && !CHANNEL_NAME.test(opts.listen.channel)) {
+      throw new Error(`listen channel "${opts.listen.channel}" must be lowercase letters, digits and underscores`);
+    }
+    this.listen = opts.listen;
   }
 
   /**
@@ -97,6 +113,7 @@ export class SessionLock {
     const err = await this.holdLock(client, lead);
     this.leading = false;
     this.endTurn = undefined;
+    this.onNotification = undefined;
     // stop() has let the connection go.
     if (this.stopped) return;
     await lost(err);
@@ -118,6 +135,7 @@ export class SessionLock {
       if (this.stopped) return new Error('leadership stopped');
       this.leading = true;
       stopPinging = this.ping(client, endThisTurn);
+      await this.startListening(client);
       await lead();
       return await ended;
     } catch (err) {
@@ -125,6 +143,24 @@ export class SessionLock {
     } finally {
       stopPinging();
     }
+  }
+
+  private async startListening(client: PoolClient): Promise<void> {
+    if (!this.listen) return;
+    const { channel, onNotify } = this.listen;
+    this.onNotification = (msg) => {
+      if (msg.channel === channel) onNotify(msg.payload ?? '');
+    };
+    client.on('notification', this.onNotification);
+    await client.query(`LISTEN ${channel}`);
+  }
+
+  /** A connection going back to the pool carries no subscription and no handler. */
+  private async stopListening(client: PoolClient): Promise<void> {
+    if (!this.onNotification) return;
+    client.off('notification', this.onNotification);
+    this.onNotification = undefined;
+    if (this.listen) await client.query(`UNLISTEN ${this.listen.channel}`);
   }
 
   /**
@@ -164,6 +200,7 @@ export class SessionLock {
       return;
     }
     try {
+      await this.stopListening(client);
       await client.query(this.statement.unlock, this.statement.values);
       client.release();
     } catch {
