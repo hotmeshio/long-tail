@@ -8,6 +8,7 @@ import {
 import { assessResolverPayload } from '../../services/escalation/resolver-validation';
 import { getEnforcingRoles } from '../../services/role/enforcement-cache';
 import { validationFailure } from './resolve';
+import { refuseSignalTarget } from './stored-invocation';
 import type { LTApiAuth, LTApiResult } from '../../types/sdk';
 import type { ScanAvailability } from '../../types';
 import { isUuid } from '../../lib/uuid';
@@ -88,6 +89,8 @@ export async function claimByMetadata(
     if (input.assertId !== undefined && !isUuid(input.assertId)) {
       return { status: 404, error: 'No pending escalation found for this metadata' };
     }
+    const signalTarget = refuseSignalTarget(input.metadata);
+    if (signalTarget) return signalTarget;
 
     const resolved = await resolveAssignee(input.assignee, auth, input.provisionIfAbsent);
     if ('error' in resolved) return resolved.error;

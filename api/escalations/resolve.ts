@@ -8,6 +8,7 @@ import { getEngine as getYamlEngine } from '../../services/yaml-workflow/deploye
 import { createClient } from '../../workers';
 import { JOB_EXPIRE_SECS, ESCALATION_BULK_RESOLVE_MAX } from '../../modules/defaults';
 import { assertReadAccess, assertWriteAccess, assertLiveClaimant, getEscalationWriteScope } from './helpers';
+import { refuseRerun } from './stored-invocation';
 import { assessResolverPayload, checkResolverPayload, toValidationErrorBody } from '../../services/escalation/resolver-validation';
 import { getEnforcingRoles } from '../../services/role/enforcement-cache';
 import type { ResolverSchemaViolationReport } from '../../services/escalation/resolver-validation';
@@ -124,6 +125,9 @@ export async function resolveEscalation(
     if (strategy) {
       const directive = await strategy.onResolution({ escalation, resolverPayload, envelope });
       if (directive.action === 'triage') {
+        // Triage may start the row's workflow again, so it takes the re-run check.
+        const triageDenied = await refuseRerun(escalation, auth);
+        if (triageDenied) return triageDenied;
         return resolveViaTriage(escalation, resolverPayload, directive.triageEnvelope, outcome);
       }
     }
@@ -139,7 +143,9 @@ export async function resolveEscalation(
       return { status: 200, data: { acknowledged: true, escalationId: escalation.id } };
     }
 
-    // Path E: standard re-run
+    // Path E: standard re-run. A refusal leaves the row pending.
+    const rerunDenied = await refuseRerun(escalation, auth);
+    if (rerunDenied) return rerunDenied;
     return resolveViaRerun(escalation, envelope, resolverPayload, outcome);
   } catch (err: any) {
     return { status: 500, error: err.message };

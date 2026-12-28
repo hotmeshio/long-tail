@@ -18,6 +18,7 @@ vi.mock('../../../services/agent/index', () => ({ getAgent: mocks.getAgent }));
 vi.mock('../../../services/agent/subscriptions', () => ({ getSubscription: mocks.getSubscription }));
 
 import { assertMayConfigureAgent, assertMayConfigureSubscription } from '../../../services/agent/authority';
+import { InvocationError } from '../../../services/workflow-invocation';
 
 const ME = 'caller';
 
@@ -48,6 +49,17 @@ describe('assertMayConfigureAgent', () => {
     mocks.getAgent.mockResolvedValue({ id: 'a1', user_id: 'stored-bot', behaviors: { schedules: [{ cron: '* * * * *' }] } });
     await assertMayConfigureAgent(ME, { id: 'a1', description: 'x' } as any);
     expect(mocks.assertMayActAs).toHaveBeenCalledWith(ME, 'stored-bot');
+  });
+
+  it("a schedule's workflow must pass its invocation rules for the configurer", async () => {
+    await assertMayConfigureAgent(ME, { user_id: 'bot-a', behaviors: { schedules: [{ cron: '* * * * *', workflow_type: 'probe' }] } });
+    expect(mocks.checkInvocationRoles).toHaveBeenCalledWith('probe', ME);
+  });
+
+  it('a schedule naming a workflow the configurer may not invoke is refused', async () => {
+    mocks.checkInvocationRoles.mockRejectedValueOnce(new InvocationError('Insufficient role for invocation', 403));
+    await expect(assertMayConfigureAgent(ME, { user_id: 'bot-a', behaviors: { schedules: [{ cron: '* * * * *', workflow_type: 'probe' }] } }))
+      .rejects.toMatchObject({ statusCode: 403 });
   });
 
   it('an agent with no schedules and no identity is allowed', async () => {

@@ -25,6 +25,7 @@ A role is a task queue with four verbs — **search** (list/get), **claim**, **a
 - `read_scope` governs which escalations a member **sees** — list, `/available`, get-by-id, find-by-metadata, and stats. `self` means escalations assigned to the member (`assigned_to = user`); `all` means the whole role queue.
 - `write_scope` governs which escalations a member may **act on** — claim, resolve, cancel. `self` means only items already assigned to them; `none` is read-only.
 - Releasing, escalating and assigning by query are queue-management verbs and require `write_scope=all`. Creating a standalone escalation (`POST /api/escalations`) requires `write_scope=all` or global escalation access. An envelope that names stored files (`envelope.files`) also requires builder access (superadmin or engineer).
+- A `workflow_type` on a created escalation is an invocation request: resolving the row starts that workflow, so the creator must pass the same check as `POST /api/workflows/:type/invoke` (`403` otherwise). The `long-tail-system` task queue is named by a superadmin or the platform. The envelope's `lt` identity and `metadata.certified` are set by the platform and are refused with `400` when supplied. So are the signal targets `metadata.signal_id` and `metadata.signal_routing`, which a workflow writes for its own row. The same `400` answers a metadata patch that names one on claim, bind, accumulate, batch-item resolution or open wait.
 
 Defaults are `read_scope=all` and `write_scope=all` — the full-queue worker — so a plain `member` works the whole queue. See [Work-Surface Scope](roles.md#work-surface-scope) in the Roles API for the five member profiles and the **write ⊆ read** constraint.
 
@@ -358,6 +359,8 @@ Returns `404` when the key is unknown, `409` when the escalation is already term
 ### What happens during resolution
 
 > Applies to the **re-run** path (an escalation with no `signal_id`, `signal_routing`, or `signal_key`). Signal-based and signal-key escalations resume the live workflow in place, as described above.
+
+A person never chooses the workflow a resolution starts. Before the re-run, the row's `workflow_type` is checked against the live grants of the account that created it (`created_by`), and a workflow that acts with system authority is also checked against the resolver. A refused re-run returns `403` and leaves the row `pending`. A row a workflow created for itself has no `created_by` and re-runs as described here.
 
 1. The route reads the escalation record and verifies it is still `pending`.
 2. It reconstructs the original workflow envelope from the escalation's `envelope` field (or from the parent task if the escalation envelope is missing).
@@ -747,7 +750,7 @@ Return claimed escalations to the available pool — the admin override of someo
 PATCH /api/escalations/bulk-escalate
 ```
 
-Reassign multiple escalations to a different role. Requires admin or superadmin permission for the current escalation roles.
+Reassign multiple escalations to a different role. Requires admin or superadmin permission for the current escalation roles, and authorization to escalate from each of those roles to `targetRole` (the check the single escalate endpoint applies); `403` otherwise, with nothing moved.
 
 **Request body:**
 
@@ -1005,6 +1008,7 @@ Release a claimed escalation back to the available pool. Only the user who holds
 | `workflow_id` | `string` | HotMesh workflow ID |
 | `task_queue` | `string` | Task queue (needed for resolution re-run) |
 | `workflow_type` | `string` | Workflow name (needed for resolution re-run) |
+| `created_by` | `string \| null` | Account that created the row through the API; `null` for a row a workflow created |
 | `role` | `string` | Target role |
 | `assigned_to` | `string` | Claimer's user ID |
 | `assigned_until` | `ISO 8601` | Claim expiry |

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { setupRouteTest, authHeaders } from './setup';
+import * as escalationService from '../../services/escalation';
 
 const ctx = setupRouteTest(4617);
 
@@ -23,6 +24,17 @@ describe('Escalation routes', () => {
       expect(res.status).toBe(400);
       const body = await res.json() as any;
       expect(body.error).toContain('type');
+    });
+
+    it('returns 400 when metadata names a signal target', async () => {
+      const res = await fetch(`${ctx.BASE}/escalations`, {
+        method: 'POST',
+        headers: authHeaders(ctx.builderToken),
+        body: JSON.stringify({ type: 'support', role: 'reviewer', metadata: { signal_id: 'sig-1' } }),
+      });
+      expect(res.status).toBe(400);
+      const body = await res.json() as any;
+      expect(body.error).toContain('signal_id');
     });
 
     it('returns 400 when role is missing', async () => {
@@ -386,20 +398,18 @@ describe('Escalation routes', () => {
 
     it('signal-backed escalation is not resolved in DB (signal path taken)', async () => {
       const orderId = `signal-resolve-test-${Date.now()}`;
-      const createRes = await fetch(`${ctx.BASE}/escalations`, {
-        method: 'POST',
-        headers: authHeaders(ctx.builderToken),
-        body: JSON.stringify({
-          type: 'meta-signal-test',
-          role: 'reviewer',
-          description: 'Signal-backed metadata resolve test',
-          metadata: { orderId, signal_id: `sig-${Date.now()}` },
-          workflow_id: 'test-wf',
-          workflow_type: 'testWorkflow',
-          task_queue: 'test-queue',
-        }),
+      // A workflow writes its own signal target; the service layer stands in for it here.
+      await escalationService.createEscalation({
+        type: 'meta-signal-test',
+        subtype: 'meta-signal-test',
+        role: 'reviewer',
+        description: 'Signal-backed metadata resolve test',
+        envelope: '{}',
+        metadata: { orderId, signal_id: `sig-${Date.now()}` },
+        workflow_id: 'test-wf',
+        workflow_type: 'testWorkflow',
+        task_queue: 'test-queue',
       });
-      expect(createRes.status).toBe(201);
 
       // Resolve by metadata — signal path will fail (no running workflow)
       // but the escalation should NOT be resolved in the DB

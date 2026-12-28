@@ -20,6 +20,8 @@ export interface CreateEscalationInput {
   span_id?: string;
   /** Open the row as an accumulator: items are added to it before it resolves. */
   accumulate?: AccumulateConfig;
+  /** The account that created the row through the API. Unset for a row a workflow creates. */
+  created_by?: string;
 }
 
 export interface ClaimResult {

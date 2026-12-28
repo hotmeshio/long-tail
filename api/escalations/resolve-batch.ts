@@ -7,6 +7,7 @@ import type { LTApiAuth, LTApiResult } from '../../types/sdk';
 import { assertReadAccess, assertWriteAccess, getEscalationWriteScope } from './helpers';
 import { validationFailure, redactPasswords, resolverIdentity } from './resolve';
 import { restrictScopeRoles } from './metadata';
+import { refuseSignalTarget } from './stored-invocation';
 import { CLAIM_EXPIRED_OUTCOME } from '../../modules/defaults';
 import { embeddedFormSchema } from '../../shared/form-validation/embedded-form';
 
@@ -44,6 +45,8 @@ export async function resolveBatchItem(
     const { id, itemKey, resolverPayload, metadata } = input;
     if (!itemKey) return { status: 400, error: 'itemKey is required' };
     if (!resolverPayload) return { status: 400, error: 'resolverPayload is required' };
+    const signalTarget = refuseSignalTarget(metadata);
+    if (signalTarget) return signalTarget;
 
     const escalation = await escalationService.getEscalation(id);
     if (!escalation) return { status: 404, error: 'Escalation not found' };
@@ -120,6 +123,8 @@ export async function resolveBatchItemBySignalKey(
     if (!signalKey) return { status: 400, error: 'signalKey is required' };
     if (!itemKey) return { status: 400, error: 'itemKey is required' };
     if (!resolverPayload) return { status: 400, error: 'resolverPayload is required' };
+    const signalTarget = refuseSignalTarget(metadata);
+    if (signalTarget) return signalTarget;
 
     const escalation = await escalationService.getEscalationBySignalKey(signalKey);
     if (!escalation) return { status: 404, error: 'Escalation not found' };
@@ -185,6 +190,8 @@ export async function resolveBatchItemByMetadata(
     if (!key || !value) return { status: 400, error: 'key and value are required' };
     if (!itemKey) return { status: 400, error: 'itemKey is required' };
     if (!resolverPayload) return { status: 400, error: 'resolverPayload is required' };
+    const signalTarget = refuseSignalTarget(metadata);
+    if (signalTarget) return signalTarget;
 
     const writeScope = await getEscalationWriteScope(auth.userId);
     const allowedRoles = restrictScopeRoles(

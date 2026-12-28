@@ -6,7 +6,8 @@
  * capability subscription (a tool called with lt-system authority), is a
  * superadmin's to configure. A durable subscription starts its workflow
  * under that workflow's invocation rules, for the configurer here and for
- * the run identity each time it fires.
+ * the run identity each time it fires. A schedule that names a workflow is
+ * checked for the configurer the same way.
  */
 import { assertMayActAs, checkInvocationRoles, InvocationError } from '../workflow-invocation';
 import { isSuperAdmin } from '../user';
@@ -35,6 +36,7 @@ export async function assertMayConfigureAgent(
   if (behaviors?.cron) await assertIdentity(callerId, userId, 'the agent schedule');
   for (const schedule of behaviors?.schedules ?? []) {
     await assertIdentity(callerId, schedule.execute_as || userId, 'an agent schedule');
+    if (schedule.workflow_type) await checkInvocationRoles(schedule.workflow_type, callerId);
   }
 }
 

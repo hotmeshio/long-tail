@@ -5,6 +5,7 @@ import { compileSchemaValidator, formatValidationErrors } from '../../services/r
 import { ESCALATION_METADATA_KEYS, ESCALATION_ENVELOPE_KEYS, assertLookupRefs, assertFileRefs, type AccumulateConfig } from '../../types/escalation';
 import { mayBuild } from '../../modules/capabilities';
 import { assertQueueManageAccess } from './helpers';
+import { refuseStoredInvocation } from './stored-invocation';
 import type { LTApiResult, LTApiAuth } from '../../types/sdk';
 import { embeddedFormError } from '../../shared/form-validation/embedded-form';
 
@@ -19,13 +20,16 @@ const SIGNAL_KEY_MAX = 255;
  * that originate outside the durable workflow engine. The caller must
  * hold the target role or be a superadmin.
  *
+ * A `workflow_type` is an invocation request: resolving the row starts that
+ * workflow, so the caller must pass the same check as invoking it directly.
+ *
  * @param input.type — escalation category (e.g. `"support"`, `"approval"`)
  * @param input.subtype — subcategory for finer routing
  * @param input.role — role responsible for resolving this escalation
  * @param input.description — human-readable summary
  * @param input.priority — 1 (critical) through 4 (low), default 2
  * @param input.envelope — serialized context for the resolver
- * @param input.metadata — arbitrary key-value data (e.g. signal_routing)
+ * @param input.metadata key-value facets for the row; a signal target (signal_id, signal_routing) is refused
  * @param input.escalation_payload — serialized payload for the resolver UI
  * @param input.accumulate opens the row as an accumulator (`{ max?, unique?, resolveAtMax? }`), so items are added before it resolves
  * @param input.signal_key creates the row once per key: a repeat returns the existing row (200)
@@ -109,6 +113,9 @@ export async function createEscalation(
     const invalidMetadata = await refuseMetadata(role, input.metadata ?? {});
     if (invalidMetadata) return invalidMetadata;
 
+    const notInvocable = await refuseStoredInvocation(input, auth);
+    if (notInvocable) return notInvocable;
+
     const row = {
       type,
       subtype: input.subtype ?? type,
@@ -124,6 +131,7 @@ export async function createEscalation(
       workflow_id: input.workflow_id,
       task_queue: input.task_queue,
       workflow_type: input.workflow_type,
+      created_by: auth.userId,
       ...(input.accumulate ? { accumulate: input.accumulate } : {}),
     };
 

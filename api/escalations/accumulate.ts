@@ -15,6 +15,7 @@ import type { LTApiAuth, LTApiResult } from '../../types/sdk';
 import { assertReadAccess, assertWriteAccess, getEscalationWriteScope } from './helpers';
 import { validationFailure, redactPasswords, resolverIdentity } from './resolve';
 import { restrictScopeRoles } from './metadata';
+import { refuseSignalTarget } from './stored-invocation';
 import { hasFacetValue } from '../../lib/facet-value';
 import type { FacetValue } from '../../types/facets';
 import { CLAIM_EXPIRED_OUTCOME } from '../../modules/defaults';
@@ -229,6 +230,8 @@ export async function accumulateItem(
     const { id, itemKey, metadata } = input;
     const keyError = itemKeyError(itemKey);
     if (keyError) return keyError;
+    const signalTarget = refuseSignalTarget(metadata);
+    if (signalTarget) return signalTarget;
     const initiator = await resolveActor(input.initiatedBy, auth);
     if ('error' in initiator) return initiator.error;
 
@@ -283,6 +286,8 @@ export async function accumulateItemBySignalKey(
     if (!signalKey) return { status: 400, error: 'signalKey is required' };
     const keyError = itemKeyError(itemKey);
     if (keyError) return keyError;
+    const signalTarget = refuseSignalTarget(metadata);
+    if (signalTarget) return signalTarget;
     const initiator = await resolveActor(input.initiatedBy, auth);
     if ('error' in initiator) return initiator.error;
 
@@ -337,6 +342,8 @@ export async function accumulateItemByMetadata(
     if (!key || !hasFacetValue(value)) return { status: 400, error: 'key and value are required' };
     const keyError = itemKeyError(itemKey);
     if (keyError) return keyError;
+    const signalTarget = refuseSignalTarget(metadata);
+    if (signalTarget) return signalTarget;
     const initiator = await resolveActor(input.initiatedBy, auth);
     if ('error' in initiator) return initiator.error;
     const selectorError = containerSelectorError(input.container);

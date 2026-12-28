@@ -5,6 +5,8 @@ import { mayBuild } from '../modules/capabilities';
 import type { LTApiResult, LTApiAuth } from '../types/sdk';
 import type { LTTaskRecord } from '../types';
 
+const TASK_CREATE_REFUSAL = 'Creating a task record takes builder access (superadmin or engineer)';
+
 /**
  * How a caller sees task rows. A builder, and the person a run was started by
  * or runs as, see the whole row; anyone else sees it without the run's input
@@ -25,9 +27,10 @@ async function taskViewFor(auth?: LTApiAuth): Promise<(task: LTTaskRecord) => LT
  *
  * Tasks represent workflow executions tracked by the LT interceptor.
  * Required fields: `workflow_id`, `workflow_type`, `lt_type`,
- * `signal_id`, `parent_workflow_id`, and `envelope`.
+ * `signal_id`, `parent_workflow_id`, and `envelope`. A task row records a run
+ * the platform tracks, so writing one by hand takes builder access.
  *
- * @returns `{ status: 201, data: <task record> }`
+ * @returns `{ status: 201, data: <task record> }`, or 403 without builder access
  */
 export async function createTask(
   input: {
@@ -48,6 +51,9 @@ export async function createTask(
   auth: LTApiAuth,
 ): Promise<LTApiResult> {
   try {
+    if (!(await mayBuild(auth))) {
+      return { status: 403, error: TASK_CREATE_REFUSAL };
+    }
     const { workflow_id, workflow_type, lt_type, signal_id, parent_workflow_id } = input;
     if (!workflow_id || typeof workflow_id !== 'string') {
       return { status: 400, error: 'workflow_id is required' };

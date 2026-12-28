@@ -371,6 +371,8 @@ export interface LTEscalationRecord {
 
   // routing / ownership
   role: string;
+  // The account that created the row through the API; null for a row a workflow created.
+  created_by: string | null;
   assigned_to: string | null;
   assigned_until: Date | null;
 

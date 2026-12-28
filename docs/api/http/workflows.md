@@ -146,6 +146,8 @@ PUT /api/workflows/:type/config
 | `resolver_schema` | `object \| null` | `null` | **Deprecated** legacy fallback only. The escalation form is owned by the target role as a versioned `form_schema`. |
 | `cron_schedule` | `string \| null` | `null` | Cron expression for scheduled execution (e.g., `"0 9 * * *"`) |
 
+A config is a standing invocation, so its writer must be able to run it: a workflow that acts with system authority, or a `task_queue` of `long-tail-system`, takes a superadmin (`403`), and `envelope_schema.lt` is refused with `400` (name the identity with `execute_as`).
+
 **Example request:**
 
 ```json

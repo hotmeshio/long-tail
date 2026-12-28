@@ -8,6 +8,8 @@ Tasks represent workflow executions tracked by the LT interceptor. A task record
 POST /api/tasks
 ```
 
+Requires builder access (superadmin or engineer); `403` otherwise. Workflows record their own tasks through the interceptor.
+
 **Request body:**
 
 | Field | Type | Required | Description |

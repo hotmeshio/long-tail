@@ -105,6 +105,7 @@ async function insertEscalation(input: CreateEscalationInput, signalKey?: string
     escalationPayload: toJsonObject(input.escalation_payload),
     ...(input.accumulate ? { accumulate: input.accumulate } : {}),
     ...(signalKey ? { signalKey } : {}),
+    ...(input.created_by ? { createdBy: input.created_by } : {}),
   });
 }
 

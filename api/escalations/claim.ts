@@ -5,6 +5,7 @@ import {
   type ProvisionIfAbsent,
 } from './helpers';
 import { restrictScopeRoles } from './metadata';
+import { refuseSignalTarget } from './stored-invocation';
 import type { LTApiResult, LTApiAuth } from '../../types/sdk';
 
 /**
@@ -86,6 +87,8 @@ export async function claimForAssignee(
   },
   auth: LTApiAuth,
 ): Promise<LTApiResult & { assigneeId?: string }> {
+  const signalTarget = refuseSignalTarget(input.metadata);
+  if (signalTarget) return signalTarget;
   const resolved = await resolveAssignee(input.assignee, auth, input.provisionIfAbsent);
   if ('error' in resolved) return resolved.error;
   const writeScope = await getEscalationWriteScope(auth.userId);

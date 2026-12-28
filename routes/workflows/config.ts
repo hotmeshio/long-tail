@@ -1,5 +1,6 @@
 import { Router } from '../../lib/http';
-import { assertMayActAs, InvocationError } from '../../services/workflow-invocation';
+import { InvocationError } from '../../services/workflow-invocation';
+import { assertMayConfigureWorkflow } from '../../services/config/authority';
 
 import * as api from '../../api/workflows';
 import { requireAdmin } from '../../modules/auth';
@@ -45,15 +46,18 @@ router.get('/:type/input-lookups', async (req, res) => {
  * Requires admin or superadmin role.
  */
 router.put('/:type/config', requireAdmin, async (req, res) => {
-  // Every invocation of this workflow runs as execute_as, so it may not exceed the caller.
-  if (req.body.execute_as) {
-    try {
-      await assertMayActAs(req.auth!.userId, req.body.execute_as);
-    } catch (err: any) {
-      if (!(err instanceof InvocationError)) throw err;
-      res.status(err.statusCode).json({ error: err.message });
-      return;
-    }
+  // A config is a standing invocation, so it may not exceed the caller.
+  try {
+    await assertMayConfigureWorkflow(req.auth!.userId, {
+      workflow_type: req.params.type as string,
+      task_queue: req.body.task_queue,
+      execute_as: req.body.execute_as,
+      envelope_schema: req.body.envelope_schema,
+    });
+  } catch (err: any) {
+    if (!(err instanceof InvocationError)) throw err;
+    res.status(err.statusCode).json({ error: err.message });
+    return;
   }
   const result = await api.upsertWorkflowConfig({
     type: req.params.type as string,
