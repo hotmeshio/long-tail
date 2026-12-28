@@ -9,7 +9,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 import * as configService from '../../../services/config';
-import { assertMayActAs } from '../../../services/workflow-invocation';
+import { assertMayConfigureWorkflow } from '../../../services/config/authority';
 import { externalCaller, type ToolCallExtra } from '../caller-auth';
 import { resolveLookupContext } from '../../../services/knowledge/lookup-cache';
 import { describeMissingLookupRefs } from '../../../services/knowledge/lookup-refs';
@@ -103,9 +103,9 @@ export function registerWorkflowConfigTools(server: McpServer): void {
     },
     async (args: z.infer<typeof upsertWorkflowConfigSchema>, extra?: ToolCallExtra) => {
       const caller = externalCaller(extra);
-      if (caller && args.execute_as) {
+      if (caller) {
         try {
-          await assertMayActAs(caller.userId, args.execute_as);
+          await assertMayConfigureWorkflow(caller.userId, args);
         } catch (err: any) {
           return errorResult(err.message);
         }

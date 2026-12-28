@@ -97,6 +97,8 @@ POST /api/agents
 | `knowledge_domain` | `string` | No | Knowledge domain to own |
 | `behaviors` | `object` | No | `{ schedules?: AgentSchedule[] }` |
 
+A schedule's `workflow_type` must be one the caller may invoke (`403` otherwise).
+
 **Response 201:** The created agent.
 
 ## Update agent automation

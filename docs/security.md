@@ -118,3 +118,11 @@ A password sign-in keeps the username and password in the tab's session storage,
 ## The API
 
 `/api` answers same-origin requests carrying a bearer token, with no CORS headers. The OAuth discovery and token endpoints for MCP clients answer any origin, which those clients require.
+
+### Stored invocations
+
+A record that names a workflow is an invocation request, checked like `invoke_workflow` when it is written:
+
+- **Escalations.** A row's `workflow_type` is checked against its creator when the row is created and again, from live grants, before a resolution re-runs it. A person never chooses the workflow a resolution starts. See [Escalations](api/http/escalations.md#what-happens-during-resolution).
+- **Workflow configs.** A config's schedule starts its workflow on its queue as its `execute_as`. A workflow that acts with system authority, or one on the `long-tail-system` queue, is a superadmin's to configure, and the envelope's `lt` identity comes from `execute_as`.
+- **Agent schedules.** A schedule's `workflow_type` is checked against whoever configures the agent.

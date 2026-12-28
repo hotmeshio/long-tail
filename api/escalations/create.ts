@@ -5,6 +5,7 @@ import { compileSchemaValidator, formatValidationErrors } from '../../services/r
 import { ESCALATION_METADATA_KEYS, ESCALATION_ENVELOPE_KEYS, assertLookupRefs, assertFileRefs, type AccumulateConfig } from '../../types/escalation';
 import { mayBuild } from '../../modules/capabilities';
 import { assertQueueManageAccess } from './helpers';
+import { refuseStoredInvocation } from './stored-invocation';
 import type { LTApiResult, LTApiAuth } from '../../types/sdk';
 import { embeddedFormError } from '../../shared/form-validation/embedded-form';
 
@@ -18,6 +19,9 @@ const SIGNAL_KEY_MAX = 255;
  * Useful for manual work items, support tickets, or approval requests
  * that originate outside the durable workflow engine. The caller must
  * hold the target role or be a superadmin.
+ *
+ * A `workflow_type` is an invocation request: resolving the row starts that
+ * workflow, so the caller must pass the same check as invoking it directly.
  *
  * @param input.type — escalation category (e.g. `"support"`, `"approval"`)
  * @param input.subtype — subcategory for finer routing
@@ -109,6 +113,9 @@ export async function createEscalation(
     const invalidMetadata = await refuseMetadata(role, input.metadata ?? {});
     if (invalidMetadata) return invalidMetadata;
 
+    const notInvocable = await refuseStoredInvocation(input, auth);
+    if (notInvocable) return notInvocable;
+
     const row = {
       type,
       subtype: input.subtype ?? type,
@@ -124,6 +131,7 @@ export async function createEscalation(
       workflow_id: input.workflow_id,
       task_queue: input.task_queue,
       workflow_type: input.workflow_type,
+      created_by: auth.userId,
       ...(input.accumulate ? { accumulate: input.accumulate } : {}),
     };
 

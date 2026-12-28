@@ -22,6 +22,9 @@ export const CAPABILITY_INVOKE_WORKFLOW = 'capabilityInvoke';
  */
 export const SYSTEM_AUTHORITY_WORKFLOWS: ReadonlySet<string> = new Set([CAPABILITY_INVOKE_WORKFLOW]);
 
+/** The queue the platform's own workflows run on. Only a superadmin or the platform names it. */
+export const SYSTEM_TASK_QUEUE = 'long-tail-system';
+
 const ROLE_TYPE_RANK: Record<string, number> = { member: 1, admin: 2, superadmin: 3 };
 
 function holdsSuperadmin(roles: readonly InvocationRoleGrant[]): boolean {

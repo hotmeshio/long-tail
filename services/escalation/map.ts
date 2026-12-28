@@ -37,6 +37,7 @@ export function toEscalationRecord(entry: EscalationEntry): LTEscalationRecord {
     workflow_type: entry.workflow_type,
     signal_key: entry.signal_key,
     role: entry.role ?? '',
+    created_by: entry.created_by ?? null,
     assigned_to: entry.assigned_to,
     assigned_until: entry.assigned_until,
     resolved_at: entry.resolved_at,
