@@ -16,7 +16,9 @@ vi.mock('../../../services/workflow-invocation', async () => {
 import * as userService from '../../../services/user';
 import { checkInvocationRoles, InvocationError } from '../../../services/workflow-invocation';
 import { CAPABILITY_INVOKE_WORKFLOW, SYSTEM_TASK_QUEUE } from '../../../services/invocation-access';
-import { refuseStoredInvocation, refuseRerun } from '../../../api/escalations/stored-invocation';
+import {
+  refuseStoredInvocation, refuseRerun, refuseSignalTarget, PLATFORM_METADATA_KEYS,
+} from '../../../api/escalations/stored-invocation';
 
 const mockSuperAdmin = vi.mocked(userService.isSuperAdmin);
 const mockCheck = vi.mocked(checkInvocationRoles);
@@ -74,6 +76,23 @@ describe('refuseStoredInvocation', () => {
     }
   });
 
+  it('refuses metadata that names a signal target, before any lookup', async () => {
+    const targets = [
+      { [PLATFORM_METADATA_KEYS.SIGNAL_ID]: 'sig-1' },
+      { [PLATFORM_METADATA_KEYS.SIGNAL_ROUTING]: { signalId: 'sig-1', workflowId: 'wf-1', taskQueue: OPEN_QUEUE } },
+    ];
+    for (const metadata of targets) {
+      const res = await refuseStoredInvocation({ workflow_type: OPEN_WORKFLOW, metadata }, MEMBER);
+      expect(res?.status).toBe(400);
+      expect(res?.error).toContain(Object.keys(metadata)[0]);
+    }
+    expect(mockCheck).not.toHaveBeenCalled();
+  });
+
+  it('passes metadata that carries only facets', async () => {
+    expect(await refuseStoredInvocation({ metadata: { orderId: 'o-1', signal: 'ready' } }, MEMBER)).toBeNull();
+  });
+
   it('refuses a workflow or queue that is not a non-empty string', async () => {
     expect((await refuseStoredInvocation({ workflow_type: ['capabilityInvoke'] }, MEMBER))?.status).toBe(400);
     expect((await refuseStoredInvocation({ task_queue: { name: SYSTEM_TASK_QUEUE } }, MEMBER))?.status).toBe(400);
@@ -127,5 +146,22 @@ describe('refuseRerun', () => {
     const res = await refuseRerun(row({ workflow_type: CAPABILITY_INVOKE_WORKFLOW, created_by: CREATOR }), MEMBER);
     expect(res?.status).toBe(403);
     expect(mockCheck).toHaveBeenCalledWith(CAPABILITY_INVOKE_WORKFLOW, CREATOR);
+  });
+});
+
+describe('refuseSignalTarget', () => {
+  it('passes absent metadata and metadata that names no signal target', () => {
+    expect(refuseSignalTarget(undefined)).toBeNull();
+    expect(refuseSignalTarget({ orderId: 'order-1' })).toBeNull();
+  });
+
+  it.each(Object.values(PLATFORM_METADATA_KEYS))('refuses metadata.%s with 400, naming the key', (key) => {
+    const res = refuseSignalTarget({ orderId: 'order-1', [key]: 'sig-1' });
+    expect(res?.status).toBe(400);
+    expect(res?.error).toContain(`metadata.${key}`);
+  });
+
+  it('refuses a null signal target, which would clear the one a workflow wrote', () => {
+    expect(refuseSignalTarget({ [PLATFORM_METADATA_KEYS.SIGNAL_ID]: null })?.status).toBe(400);
   });
 });

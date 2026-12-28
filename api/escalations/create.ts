@@ -29,7 +29,7 @@ const SIGNAL_KEY_MAX = 255;
  * @param input.description — human-readable summary
  * @param input.priority — 1 (critical) through 4 (low), default 2
  * @param input.envelope — serialized context for the resolver
- * @param input.metadata — arbitrary key-value data (e.g. signal_routing)
+ * @param input.metadata key-value facets for the row; a signal target (signal_id, signal_routing) is refused
  * @param input.escalation_payload — serialized payload for the resolver UI
  * @param input.accumulate opens the row as an accumulator (`{ max?, unique?, resolveAtMax? }`), so items are added before it resolves
  * @param input.signal_key creates the row once per key: a repeat returns the existing row (200)

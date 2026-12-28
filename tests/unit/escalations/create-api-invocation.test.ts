@@ -85,6 +85,13 @@ describe('createEscalation: a named workflow is an invocation request', () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
+  it('refuses a signal target in metadata, for a superadmin too', async () => {
+    mockSuperAdmin.mockResolvedValue(true);
+    const res = await createEscalation({ type: 'qa', role: ROLE, metadata: { orderId: 'o-1', signal_id: 'sig-1' } }, MEMBER);
+    expect(res.status).toBe(400);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
   it('lets a superadmin store the system-authority workflow on the system queue', async () => {
     grants({ role: 'superadmin', type: 'superadmin' });
     mockSuperAdmin.mockResolvedValue(true);

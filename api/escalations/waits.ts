@@ -4,6 +4,7 @@ import * as escalationService from '../../services/escalation';
 import type { LTOpenWaitInput } from '../../types/durable-provider';
 import type { LTApiResult, LTApiAuth } from '../../types/sdk';
 import { assertCreatable } from './create';
+import { refuseSignalTarget } from './stored-invocation';
 import { assertReadAccess } from './helpers';
 
 const PRIORITIES = [1, 2, 3, 4];
@@ -28,6 +29,8 @@ export async function openDurableWait(input: Partial<LTOpenWaitInput>, auth: LTA
     const undeclarable = refuseDeclaration(valid);
     if (undeclarable) return { status: 400, error: undeclarable };
 
+    const signalTarget = refuseSignalTarget(valid.metadata);
+    if (signalTarget) return signalTarget;
     const refused = await assertCreatable(valid.role, valid.metadata ?? {}, auth);
     if (refused) return refused;
     const unlinked = await refuseLineage(valid, auth);

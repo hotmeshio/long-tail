@@ -1,5 +1,6 @@
 import * as escalationService from '../../services/escalation';
 import * as userService from '../../services/user';
+import * as roleService from '../../services/role';
 import * as taskService from '../../services/task';
 import { createClient } from '../../workers';
 import { JOB_EXPIRE_SECS } from '../../modules/defaults';
@@ -253,12 +254,14 @@ export async function bulkUnassign(
 }
 
 /**
- * Route multiple escalations to a different role.
+ * Route multiple escalations to a different role. The caller must manage
+ * every departing role and be authorized to escalate from each to the target,
+ * the same check the single escalate path applies.
  *
  * @param input.ids — array of escalation UUIDs
  * @param input.targetRole — destination role
  * @param auth — authenticated user context
- * @returns `{ status: 200, data: { updated: number } }`
+ * @returns `{ status: 200, data: { updated: number } }` or 403
  */
 export async function bulkEscalate(
   input: { ids: string[]; targetRole: string },
@@ -280,12 +283,29 @@ export async function bulkEscalate(
     // publish under BOTH queues — the one the row leaves and the one it
     // joins (same contract as the single escalate path).
     const beforeRows = await escalationService.getEscalationScopeRows(ids);
+    const denied = await refuseEscalationTarget(auth.userId, beforeRows, targetRole);
+    if (denied) return denied;
     const updated = await escalationService.bulkEscalateToRole(ids, targetRole);
     if (updated > 0) publishBulkReassignEvents(beforeRows, targetRole);
     return { status: 200, data: { updated } };
   } catch (err: any) {
     return { status: 500, error: err.message };
   }
+}
+
+/** The single escalate path's target check, applied once per departing role. */
+async function refuseEscalationTarget(
+  userId: string,
+  rows: { role: string }[],
+  targetRole: string,
+): Promise<LTApiResult | null> {
+  const departingRoles = [...new Set(rows.map((row) => row.role))];
+  for (const role of departingRoles) {
+    if (!(await roleService.canEscalateTo(userId, role, targetRole))) {
+      return { status: 403, error: 'Not authorized to escalate to this role' };
+    }
+  }
+  return null;
 }
 
 /**

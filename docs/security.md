@@ -124,5 +124,8 @@ A password sign-in keeps the username and password in the tab's session storage,
 A record that names a workflow is an invocation request, checked like `invoke_workflow` when it is written:
 
 - **Escalations.** A row's `workflow_type` is checked against its creator when the row is created and again, from live grants, before a resolution re-runs it. A person never chooses the workflow a resolution starts. See [Escalations](api/http/escalations.md#what-happens-during-resolution).
+- **Signal targets.** `metadata.signal_id` and `metadata.signal_routing` name the running workflow a resolution signals. A workflow writes them for its own row. The API refuses them wherever a caller supplies metadata: create, open wait, claim, bind, accumulate and batch-item resolution.
 - **Workflow configs.** A config's schedule starts its workflow on its queue as its `execute_as`. A workflow that acts with system authority, or one on the `long-tail-system` queue, is a superadmin's to configure, and the envelope's `lt` identity comes from `execute_as`.
 - **Agent schedules.** A schedule's `workflow_type` is checked against whoever configures the agent.
+- **Task records.** `POST /api/tasks` takes builder access. A workflow records its own tasks.
+- **Invoke options.** The queue, workflow and acting identity of an invocation come from the workflow's config and the caller's token; values placed in `options` never replace them.

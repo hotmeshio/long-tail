@@ -23,11 +23,20 @@ describe('Task routes', () => {
       expect(res.status).toBe(401);
     });
 
+    it('returns 403 to a member, who holds no builder access', async () => {
+      const res = await fetch(`${ctx.BASE}/tasks`, {
+        method: 'POST',
+        headers: authHeaders(ctx.memberToken),
+        body: JSON.stringify(validTask),
+      });
+      expect(res.status).toBe(403);
+    });
+
     it('returns 400 when workflow_id is missing', async () => {
       const { workflow_id, ...missing } = validTask;
       const res = await fetch(`${ctx.BASE}/tasks`, {
         method: 'POST',
-        headers: authHeaders(ctx.memberToken),
+        headers: authHeaders(ctx.builderToken),
         body: JSON.stringify(missing),
       });
       expect(res.status).toBe(400);
@@ -39,7 +48,7 @@ describe('Task routes', () => {
       const { workflow_type, ...missing } = validTask;
       const res = await fetch(`${ctx.BASE}/tasks`, {
         method: 'POST',
-        headers: authHeaders(ctx.memberToken),
+        headers: authHeaders(ctx.builderToken),
         body: JSON.stringify(missing),
       });
       expect(res.status).toBe(400);
@@ -51,7 +60,7 @@ describe('Task routes', () => {
       const { lt_type, ...missing } = validTask;
       const res = await fetch(`${ctx.BASE}/tasks`, {
         method: 'POST',
-        headers: authHeaders(ctx.memberToken),
+        headers: authHeaders(ctx.builderToken),
         body: JSON.stringify(missing),
       });
       expect(res.status).toBe(400);
@@ -63,7 +72,7 @@ describe('Task routes', () => {
       const { signal_id, ...missing } = validTask;
       const res = await fetch(`${ctx.BASE}/tasks`, {
         method: 'POST',
-        headers: authHeaders(ctx.memberToken),
+        headers: authHeaders(ctx.builderToken),
         body: JSON.stringify(missing),
       });
       expect(res.status).toBe(400);
@@ -75,7 +84,7 @@ describe('Task routes', () => {
       const { parent_workflow_id, ...missing } = validTask;
       const res = await fetch(`${ctx.BASE}/tasks`, {
         method: 'POST',
-        headers: authHeaders(ctx.memberToken),
+        headers: authHeaders(ctx.builderToken),
         body: JSON.stringify(missing),
       });
       expect(res.status).toBe(400);
@@ -86,7 +95,7 @@ describe('Task routes', () => {
     it('creates a task with valid input', async () => {
       const res = await fetch(`${ctx.BASE}/tasks`, {
         method: 'POST',
-        headers: authHeaders(ctx.memberToken),
+        headers: authHeaders(ctx.builderToken),
         body: JSON.stringify(validTask),
       });
       const body = await res.json() as any;
@@ -102,7 +111,7 @@ describe('Task routes', () => {
     it('creates a task with optional fields', async () => {
       const res = await fetch(`${ctx.BASE}/tasks`, {
         method: 'POST',
-        headers: authHeaders(ctx.memberToken),
+        headers: authHeaders(ctx.builderToken),
         body: JSON.stringify({
           ...validTask,
           workflow_id: 'test-wf-optional',
@@ -124,7 +133,7 @@ describe('Task routes', () => {
       const { envelope, ...noEnvelope } = validTask;
       const res = await fetch(`${ctx.BASE}/tasks`, {
         method: 'POST',
-        headers: authHeaders(ctx.memberToken),
+        headers: authHeaders(ctx.builderToken),
         body: JSON.stringify({ ...noEnvelope, workflow_id: 'test-wf-no-env', signal_id: 'sig-no-env' }),
       });
       expect(res.status).toBe(201);

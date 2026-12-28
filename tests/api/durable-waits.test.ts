@@ -11,6 +11,7 @@ import { durableProviderRegistry } from '../../services/durable-provider';
 import { openWait } from '../../services/durable-provider/waits';
 import { assertCreatable } from '../../api/escalations/create';
 import { FakeDurableProvider } from '../helpers/fake-durable-provider';
+import { PLATFORM_METADATA_KEYS } from '../../api/escalations/stored-invocation';
 
 const AUTH = { userId: '00000000-0000-4000-8000-000000000001' };
 const BODY = { workflowId: 'wf-1', waitKey: 'review', role: 'reviewer', type: 'order-review' };
@@ -60,6 +61,14 @@ describe('POST /api/escalations/waits', () => {
     const result = await openDurableWait(BODY, AUTH as any);
     expect(result.status).toBe(403);
     expect(assertCreatable).toHaveBeenCalledWith('reviewer', {}, AUTH);
+    expect(openWait).not.toHaveBeenCalled();
+  });
+
+  it('refuses a signal target in metadata with 400, before the create checks', async () => {
+    const result = await openDurableWait({ ...BODY, metadata: { [PLATFORM_METADATA_KEYS.SIGNAL_ID]: 'sig-1' } }, AUTH as any);
+    expect(result.status).toBe(400);
+    expect(result.error).toContain(PLATFORM_METADATA_KEYS.SIGNAL_ID);
+    expect(assertCreatable).not.toHaveBeenCalled();
     expect(openWait).not.toHaveBeenCalled();
   });
 

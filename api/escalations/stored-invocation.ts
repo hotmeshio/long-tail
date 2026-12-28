@@ -7,15 +7,20 @@ import type { LTEscalationRecord } from '../../types/escalation';
 /** Envelope keys the platform writes: the acting identity and the interceptor opt-in. */
 export const PLATFORM_ENVELOPE_KEYS = { IDENTITY: 'lt', CERTIFIED: 'certified' } as const;
 
+/** Metadata keys that name the running workflow a resolution signals. A workflow writes them for its own row. */
+export const PLATFORM_METADATA_KEYS = { SIGNAL_ID: 'signal_id', SIGNAL_ROUTING: 'signal_routing' } as const;
+
 const SYSTEM_QUEUE_REFUSAL = `Only a superadmin may name the "${SYSTEM_TASK_QUEUE}" task queue`;
 
 /**
- * Why a caller may not store this workflow, queue and envelope on a row, or null.
- * A row's workflow_type starts on resolve, so naming one is an invocation and
- * takes the same check as invoking it directly.
+ * Why a caller may not store this workflow, queue, envelope and metadata on a
+ * row, or null. A row's workflow_type starts on resolve, so naming one is an
+ * invocation and takes the same check as invoking it directly. A signal target
+ * in metadata picks the running workflow a resolution signals, so a caller
+ * never supplies one.
  */
 export async function refuseStoredInvocation(
-  input: { workflow_type?: unknown; task_queue?: unknown; envelope?: string },
+  input: { workflow_type?: unknown; task_queue?: unknown; envelope?: string; metadata?: Record<string, any> },
   auth: LTApiAuth,
 ): Promise<LTApiResult | null> {
   const { workflow_type: workflowType, task_queue: taskQueue } = input;
@@ -29,6 +34,8 @@ export async function refuseStoredInvocation(
   if (platformKey) {
     return { status: 400, error: `envelope.${platformKey} is set by the platform and cannot be supplied` };
   }
+  const signalTarget = refuseSignalTarget(input.metadata);
+  if (signalTarget) return signalTarget;
   if (workflowType) {
     const denied = await refuseInvocation(workflowType, auth.userId);
     if (denied) return denied;
@@ -74,6 +81,22 @@ async function refuseInvocation(workflowType: string, userId: string): Promise<L
     }
     throw err;
   }
+}
+
+/**
+ * Why a caller may not merge this metadata into a pending row, or null. A
+ * patch follows the create rule: it never names a signal target.
+ */
+export function refuseSignalTarget(metadata: Record<string, any> | undefined): LTApiResult | null {
+  const signalKey = platformMetadataKey(metadata);
+  if (!signalKey) return null;
+  return { status: 400, error: `metadata.${signalKey} is set by the platform and cannot be supplied` };
+}
+
+/** The signal target a caller's metadata sets, or null. */
+function platformMetadataKey(metadata: Record<string, any> | undefined): string | null {
+  if (!metadata || typeof metadata !== 'object') return null;
+  return Object.values(PLATFORM_METADATA_KEYS).find((key) => metadata[key] !== undefined) ?? null;
 }
 
 /** The platform-owned path a caller's envelope sets, or null. Malformed JSON is the caller's parse error to report. */
