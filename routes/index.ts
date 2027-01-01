@@ -1,6 +1,8 @@
 import { Router } from '../lib/http';
 
 import { requireAuth } from '../modules/auth';
+import { config } from '../modules/config';
+import { createKeyScopeGuard } from '../modules/key-scopes';
 import { requireNativeEngine, WORKFLOW_NEUTRAL_ROUTES, WORKFLOW_STATE_NEUTRAL_ROUTES } from './native-engine';
 import authRouter from './auth';
 import authSSORouter from './auth-sso';
@@ -57,6 +59,7 @@ router.use('/settings', settingsRouter);
 
 // Apply auth to all API routes
 router.use(requireAuth);
+router.use(createKeyScopeGuard(config.LT_KEY_SCOPE_ENFORCEMENT));
 
 router.use('/nats-credentials', natsCredentialsRouter);
 router.use('/tasks', requireNativeEngine(), tasksRouter);

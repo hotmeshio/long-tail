@@ -187,6 +187,15 @@ Builder is the most powerful capability after superadmin. It includes registerin
 
 Put plainly: **scope is read or write; role is which tools and which records.** A read key answers questions; a full key with the right role also acts.
 
+**A key can be held to named tools.** Add one `mcp:allow:<tool>` scope per tool, using the name `/mcp` lists it by (for example `admin_resolve_escalation`, not `resolve_escalation`). The key then sees and calls only those tools, and only those its scope and role already reach: an allow entry never adds a tool. A key with no `mcp:allow:` entries sees every tool it reaches, as before. Creating a key whose allow entry names no `/mcp` tool answers `422` naming it.
+
+```json
+{ "name": "review-agent", "scopes": ["mcp:full", "mcp:allow:find_escalations", "mcp:allow:claim_escalation",
+  "mcp:allow:admin_resolve_escalation", "mcp:allow:release_escalation"] }
+```
+
+**Reading a row's files.** `get_escalation_files` returns signed links to the files a row names. `read_escalation_file` returns one file's bytes by its `as`, to a caller who may read the row: text as text, images as images, anything else as an embedded blob, up to `LT_MCP_ESCALATION_FILE_READ_MAX_BYTES` (10 MB). It reads only files the row names. It is off until a deployment sets `mcp.exposure.escalationFileRead: true` in `start()` or `LT_MCP_ESCALATION_FILE_READ=true`, because it serves file content over `/mcp` rather than through the file route's own checks; turn it on where `/mcp` callers are held to the same standard as the dashboard.
+
 Resolving an escalation shows both at work. `admin_resolve_escalation` changes state, so the key needs `mcp:full`, and the account needs write access to that escalation's role. Reading the same queue first, with `find_escalations` or `search_by_facets`, needs only `mcp:read`. The rule holds for every tool: reading is cheap to grant, writing is deliberate.
 
 **Read-safe workflow invocation.** A workflow registered with `read_safe: true` in its config (a side-effect-free lookup) is invocable by read-scoped callers through `invoke_workflow_read_safe` — the read-safe variant of `invoke_workflow`. Any workflow may be attempted; one without the flag fails with a clear error, so the flag on the config is the whole contract. Declare it on the worker profile (`readSafe: true`) or set it through the workflow-config admin surface; the flag is fail-closed and defaults off.
@@ -385,6 +394,7 @@ These tools act with full authority, so at `/mcp` they are listed for superadmin
 | `check_resolution` | Check whether an escalation is resolved and read its payload |
 | `get_escalation_lookups` | Read the knowledge lookups pinned on an escalation |
 | `get_escalation_files` | Sign the stored files an escalation names |
+| `read_escalation_file` | Return one file an escalation names; off unless the deployment turns it on |
 | `get_available_work` | List pending, unclaimed escalations for a role |
 | `claim_and_resolve` | Claim and resolve an escalation in one atomic call |
 | `resolve_escalation` | Resolve an escalation that is already claimed |

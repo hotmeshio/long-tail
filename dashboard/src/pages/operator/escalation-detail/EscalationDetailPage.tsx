@@ -45,6 +45,7 @@ import { VIEWPORT_STAGES, expandViewportSrc, readViewport } from '../../../lib/x
 import { embedWriteRunsNow, isReadOnlyLogin } from '../../../lib/station-login';
 import { useMyRoles } from '../../../api/users';
 import { IframeViewport } from '../../../components/escalation/IframeViewport';
+import { ReleaseReading, readReleaseReading } from '../../../components/escalation/ReleaseReading';
 import { ClaimExpiryModal } from './ClaimExpiryModal';
 import { useClaimClock } from '../../../hooks/useClaimClock';
 import { readDraft, saveDraft, clearDraft } from '../../../lib/draft-store';
@@ -487,6 +488,7 @@ function EscalationDetailView({ id }: { id: string }) {
     ? escalationPayload as Record<string, unknown>
     : null;
   const triageData = payloadObj?._triage as Record<string, unknown> | undefined;
+  const releaseReading = readReleaseReading(esc?.metadata as Record<string, unknown> | null | undefined);
   const resolverObj = (typeof resolverPayload === 'object' && resolverPayload !== null && !Array.isArray(resolverPayload))
     ? resolverPayload as Record<string, unknown>
     : null;
@@ -833,6 +835,10 @@ function EscalationDetailView({ id }: { id: string }) {
                 onRetryTriage={handleRetryTriage}
                 isRetrying={claim.isPending || resolve.isPending}
               />
+
+              {releaseReading && (
+                <ReleaseReading reading={releaseReading} outcome={(esc.metadata as Record<string, unknown> | null)?.reading_outcome} />
+              )}
 
               {scanNotice && editable && !noticeAtField && (
                 <p

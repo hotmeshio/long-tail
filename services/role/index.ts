@@ -32,6 +32,7 @@ import {
 } from './sql';
 
 import { invalidateRoleEnforcement } from './enforcement-cache';
+import { invalidateLockedFacets } from './locked-facets';
 
 import type {
   EscalationChain,
@@ -205,6 +206,7 @@ export async function updateRoleMetadata(
   // Enforcement state may have changed — drop this role's cached entries so
   // the resolve gate sees the write immediately in this process.
   invalidateRoleEnforcement(role);
+  invalidateLockedFacets();
   // The statement's CTEs share one snapshot, so the returned row cannot see
   // the upstream sync it just performed — echo the write, or read when the
   // field wasn't touched.

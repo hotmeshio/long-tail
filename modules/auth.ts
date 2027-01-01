@@ -8,6 +8,7 @@ import { mayAdminister, mayBuild, mayIssueCredentials, mayManageRoles, mayReadWo
 import { ssoProvision } from '../services/user/sso-provision';
 import { validateBotApiKey } from '../services/auth/bot-api-key';
 import { highestRoleType } from '../services/auth/oauth-server/access-token';
+import { BOT_PRINCIPAL_TYPE } from './key-scopes';
 import type { AuthPayload, LTAuthAdapter } from '../types';
 
 // Re-export types for convenience
@@ -67,7 +68,8 @@ export class JwtAuthAdapter implements LTAuthAdapter {
         userId: key.user_id,
         role: highestRoleType(key.roles ?? []),
         scopes: key.scopes ?? [],
-        principalType: 'bot',
+        principalType: BOT_PRINCIPAL_TYPE,
+        keyId: key.id,
       };
     } catch {
       return null;

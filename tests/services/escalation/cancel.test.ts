@@ -81,4 +81,20 @@ describe('cancelEscalation', () => {
       expect.objectContaining({ type: 'escalation.cancelled', status: 'cancelled' }),
     );
   });
+
+  it('carries the canceller on the event only, and leaves the reason as is', async () => {
+    const { publishEscalationEvent } = await import('../../../lib/events/publish');
+    mockCancel.mockResolvedValue({ ok: true, entry: makeEntry({ status: 'cancelled' }) });
+    await cancelEscalation(ESC_ID, 'person-1');
+    expect(mockCancel).toHaveBeenCalledWith(ESC_ID);
+    const event = vi.mocked(publishEscalationEvent).mock.calls[0][0] as any;
+    expect(event.data).toMatchObject({ reason: 'workflow_terminated', cancelled_by: 'person-1' });
+  });
+
+  it('a cancel without an actor carries no cancelled_by', async () => {
+    const { publishEscalationEvent } = await import('../../../lib/events/publish');
+    mockCancel.mockResolvedValue({ ok: true, entry: makeEntry({ status: 'cancelled' }) });
+    await cancelEscalation(ESC_ID);
+    expect((vi.mocked(publishEscalationEvent).mock.calls[0][0] as any).data).not.toHaveProperty('cancelled_by');
+  });
 });

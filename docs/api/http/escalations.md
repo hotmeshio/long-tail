@@ -976,6 +976,7 @@ Release a claimed escalation back to the available pool. Only the user who holds
 | Field | Type | Description |
 |-------|------|-------------|
 | `quiet` | boolean | Perform the identical release without publishing the `released` event. For bookkeeping releases — a dispatcher's held-skip loop freeing rows every ranking window — that are not lifecycle transitions. Faceted machine claims are already silent; this is the release-side counterpart. Default: `false` (loud). |
+| `reading` | object | `{ payload?, evidence?, note? }`: what the releaser read. It is written to `metadata.reading` in the same statement as the release, with the releaser's id (`by`) and the time (`at`). `payload` is an object, `note` text, `evidence` any JSON; at least one is present and the whole is at most `LT_RELEASE_READING_MAX_BYTES` (16 KB). A later resolve by id or signal key stamps `reading_outcome` ([Handing a row back](../../hitl/resolution.md#handing-a-row-back-with-a-reading)). An unusable reading answers `400` and nothing is released. |
 
 **Response 200:**
 

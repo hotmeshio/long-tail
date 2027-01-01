@@ -16,10 +16,12 @@ import { assertReadAccess, assertWriteAccess, getEscalationWriteScope } from './
 import { validationFailure, redactPasswords, resolverIdentity } from './resolve';
 import { restrictScopeRoles } from './metadata';
 import { refuseSignalTarget } from './stored-invocation';
+import { refuseLockedFacets, refuseLockedFacetsOnSelection } from './locked-facets';
 import { hasFacetValue } from '../../lib/facet-value';
 import type { FacetValue } from '../../types/facets';
 import { CLAIM_EXPIRED_OUTCOME } from '../../modules/defaults';
 import { embeddedFormSchema } from '../../shared/form-validation/embedded-form';
+import { stampResolution } from './provenance';
 
 /** Names the second row of a reciprocal add or removal. Exactly one selector. */
 export interface ReciprocalInput {
@@ -251,6 +253,8 @@ export async function accumulateItem(
     }
     const denied = await assertWriteAccess(auth.userId, escalation);
     if (denied) return denied;
+    const locked = await refuseLockedFacets(metadata, [escalation]);
+    if (locked) return locked;
 
     const reciprocal = await gateReciprocal(input.reciprocal, auth);
     if ('error' in reciprocal) return reciprocal.error;
@@ -260,7 +264,7 @@ export async function accumulateItem(
     const result = await escalationService.accumulateItem(escalation.id, {
       itemKey,
       payload: payload.payload,
-      metadata: { ...metadata, resolved_by: auth.userId },
+      metadata: stampResolution(metadata, auth),
       actor: initiator.actor,
       assertClaim: input.assertClaim ? auth.userId : undefined,
       resolvedBy: await resolverIdentity(auth),
@@ -298,6 +302,8 @@ export async function accumulateItemBySignalKey(
 
     const denied = await assertWriteAccess(auth.userId, escalation);
     if (denied) return { status: 404, error: 'Escalation not found' };
+    const locked = await refuseLockedFacets(metadata, [escalation]);
+    if (locked) return locked;
 
     const reciprocal = await gateReciprocal(input.reciprocal, auth);
     if ('error' in reciprocal) return reciprocal.error;
@@ -307,7 +313,7 @@ export async function accumulateItemBySignalKey(
     const result = await escalationService.accumulateItemBySignalKey(signalKey, {
       itemKey,
       payload: payload.payload,
-      metadata: { ...metadata, resolved_by: auth.userId },
+      metadata: stampResolution(metadata, auth),
       actor: initiator.actor,
       resolvedBy: await resolverIdentity(auth),
       reciprocal: completedBy(reciprocal.reciprocal, auth.userId),
@@ -351,10 +357,14 @@ export async function accumulateItemByMetadata(
 
     const writeScope = await getEscalationWriteScope(auth.userId);
     const allowedRoles = restrictScopeRoles(writeScope.allRoles, writeScope.global, input.restrictRoles);
+    const locked = await refuseLockedFacetsOnSelection(
+      metadata, { ...input.container?.facets, [key]: value }, allowedRoles,
+    );
+    if (locked) return locked;
     const reciprocal = await gateReciprocal(input.reciprocal, auth);
     if ('error' in reciprocal) return reciprocal.error;
     const resolvedBy = await resolverIdentity(auth);
-    const outcome = { ...metadata, resolved_by: auth.userId };
+    const outcome = stampResolution(metadata, auth);
 
     // A narrowed selector picks in Long Tail, then adds by id; the by-id
     // statement re-checks pending under its lock, and type, subtype and the

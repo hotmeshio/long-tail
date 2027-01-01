@@ -6,6 +6,9 @@ import {
 } from './helpers';
 import { restrictScopeRoles } from './metadata';
 import { refuseSignalTarget } from './stored-invocation';
+import { patchTouchesLockedFacets, refuseLockedFacets } from './locked-facets';
+import { readingError } from './reading';
+import { ESCALATION_READING_KEYS, type LTReleaseReading } from '../../types/escalation';
 import type { LTApiResult, LTApiAuth } from '../../types/sdk';
 
 /**
@@ -89,6 +92,11 @@ export async function claimForAssignee(
 ): Promise<LTApiResult & { assigneeId?: string }> {
   const signalTarget = refuseSignalTarget(input.metadata);
   if (signalTarget) return signalTarget;
+  if (await patchTouchesLockedFacets(input.metadata)) {
+    const row = await escalationService.getEscalation(input.id);
+    const locked = row ? await refuseLockedFacets(input.metadata, [row]) : null;
+    if (locked) return locked;
+  }
   const resolved = await resolveAssignee(input.assignee, auth, input.provisionIfAbsent);
   if ('error' in resolved) return resolved.error;
   const writeScope = await getEscalationWriteScope(auth.userId);
@@ -107,16 +115,24 @@ export async function claimForAssignee(
  * `escalation.released` event unless `quiet` — the identical release with no
  * event, for bookkeeping releases that are not lifecycle transitions.
  *
+ * With `reading`, what the releaser read stays on the row as
+ * `metadata.reading`, written in the same statement as the release.
+ *
  * @param input.id — escalation UUID
  * @param input.quiet — suppress the `released` event (default: loud)
+ * @param input.reading: `{ payload?, evidence?, note? }` kept on the row
  * @param auth — authenticated user context
  * @returns `{ status: 200, data: { escalation } }` or 409
  */
 export async function releaseEscalation(
-  input: { id: string; quiet?: boolean },
+  input: { id: string; quiet?: boolean; reading?: LTReleaseReading },
   auth: LTApiAuth,
 ): Promise<LTApiResult> {
   try {
+    if (input.reading !== undefined) {
+      const problem = readingError(input.reading);
+      if (problem) return { status: 400, error: problem };
+    }
     const escalation = await escalationService.getEscalation(input.id);
     if (!escalation) return { status: 404, error: 'Escalation not found' };
 
@@ -125,9 +141,18 @@ export async function releaseEscalation(
     const manageDenied = await assertQueueManageAccess(auth.userId, escalation.role);
     if (manageDenied) return manageDenied;
 
-    const result = await escalationService.releaseEscalation(input.id, auth.userId, {
-      quiet: input.quiet === true,
-    });
+    let result;
+    if (input.reading !== undefined) {
+      const locked = await refuseLockedFacets({ [ESCALATION_READING_KEYS.READING]: input.reading }, [escalation]);
+      if (locked) return locked;
+      result = await escalationService.releaseWithReading(input.id, auth.userId, input.reading, {
+        quiet: input.quiet === true,
+      });
+    } else {
+      result = await escalationService.releaseEscalation(input.id, auth.userId, {
+        quiet: input.quiet === true,
+      });
+    }
     if (!result) {
       return { status: 409, error: 'Escalation not found or not claimed by you' };
     }

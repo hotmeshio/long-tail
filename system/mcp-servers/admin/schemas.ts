@@ -77,20 +77,32 @@ export const claimEscalationSchema = z.object({
   id: z.string().describe('Escalation UUID'),
   duration_minutes: z.number().int().optional().default(30)
     .describe('Lock duration in minutes'),
+  metadata: z.record(z.any()).optional()
+    .describe('Facets merged into the row in the same write'),
 });
 
 export const releaseEscalationSchema = z.object({
   id: z.string().describe('Escalation UUID to release back to the pool'),
+  reading: z.object({
+    payload: z.record(z.any()).optional().describe('The resolution the releaser would propose'),
+    evidence: z.any().optional().describe('What the proposal rests on, e.g. cited passages'),
+    note: z.string().optional().describe('Why the row is handed back'),
+  }).strict().optional()
+    .describe('What the releaser read, kept on the row as metadata.reading. A later resolve by id stamps reading_outcome: agreed or overridden.'),
 });
 
 export const resolveEscalationSchema = z.object({
   id: z.string().describe('Escalation UUID to resolve'),
   resolverPayload: z.record(z.any()).describe('Resolution payload (matches the escalation form/resolver schema)'),
+  metadata: z.record(z.any()).optional()
+    .describe('Facets merged into the row in the same write'),
 });
 
 export const resolveBySignalKeySchema = z.object({
   signalKey: z.string().describe('Deterministic signal_key of an efficient escalation'),
   resolverPayload: z.record(z.any()).describe('Resolution payload'),
+  metadata: z.record(z.any()).optional()
+    .describe('Facets merged into the row in the same write'),
 });
 
 const adminReciprocalSchema = z.object({

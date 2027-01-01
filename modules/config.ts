@@ -96,6 +96,10 @@ export const config = {
   LT_ESCALATION_FILE_URL_TTL_SECONDS: positiveInt('LT_ESCALATION_FILE_URL_TTL_SECONDS', 900),
   LT_ESCALATION_FILE_URL_MIN_SECONDS: positiveInt('LT_ESCALATION_FILE_URL_MIN_SECONDS', 60),
   LT_ESCALATION_FILE_URL_MAX_SECONDS: positiveInt('LT_ESCALATION_FILE_URL_MAX_SECONDS', 14400),
+  /** Whether /mcp exposes read_escalation_file. Off unless set to true. */
+  LT_MCP_ESCALATION_FILE_READ: process.env.LT_MCP_ESCALATION_FILE_READ === 'true',
+  /** Largest file read_escalation_file returns, in bytes. */
+  LT_MCP_ESCALATION_FILE_READ_MAX_BYTES: positiveInt('LT_MCP_ESCALATION_FILE_READ_MAX_BYTES', 10_485_760),
 
   /** Identity keys (badge tokens) leave user reads and need credentialIssuer to write. `false` keeps the earlier behavior. */
   LT_PROTECT_IDENTITY_KEYS: process.env.LT_PROTECT_IDENTITY_KEYS !== 'false',
@@ -109,6 +113,10 @@ export const config = {
   LT_LABELS_DELIVERY_LEASE_SECONDS: positiveInt('LT_LABELS_DELIVERY_LEASE_SECONDS', 120),
   /** How /api/files serves HTML, SVG, XML and script: sandbox, attachment or inline. */
   LT_FILE_ACTIVE_CONTENT: process.env.LT_FILE_ACTIVE_CONTENT || 'sandbox',
+  /** Bot keys with scopes but no api:write on /api: off, report-only or enforce. */
+  LT_KEY_SCOPE_ENFORCEMENT: process.env.LT_KEY_SCOPE_ENFORCEMENT || 'off',
+  /** Role locked facets: enforce refuses a patch that changes one, report-only logs it and lets it through. */
+  LT_LOCKED_FACETS: process.env.LT_LOCKED_FACETS || 'enforce',
   /** Security headers on every Long Tail response: off, enforce or report-only. */
   LT_SECURITY_HEADERS: process.env.LT_SECURITY_HEADERS || 'off',
   /** Sources added to the CSP baseline, as `directive source ...; directive source ...`. */

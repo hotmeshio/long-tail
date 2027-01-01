@@ -13,7 +13,10 @@ import { builtinMcpServerFactories } from '../../system';
 import { getDomainIndex } from '../domain';
 import { getMachineSurface } from '../../modules/machines';
 import type { CapabilityAccess, LTMcpGrant } from '../../types';
-import type { ExposureConfig } from './exposure';
+import {
+  ESCALATION_FILE_READ_TOOL, escalationFileReadEnabled, getExposureConfig, type ExposureConfig,
+} from './exposure';
+import { allowedToolsOf } from './tool-allow-list';
 
 /**
  * The MCP `instructions` string. When a domain dictionary is registered,
@@ -150,29 +153,24 @@ function isToolAllowed(
   return entry?.read_safe === true;
 }
 
-// ── Unified server creation ──────────────────────────────────────────────────
+// ── Tool names ───────────────────────────────────────────────────────────────
+
+/** A registered tool and the name /mcp lists it under. */
+interface ShippedTool {
+  server: string;
+  toolName: string;
+  finalName: string;
+  tool: any;
+}
 
 /**
- * Create a unified McpServer with the tools this caller may use from all
- * qualifying shipped servers. Called per-request in stateless mode, so a tool
- * the caller lacks the capability for is neither listed nor callable. When
- * the request calls one tool, only that tool is registered and only its gate
- * is checked. Server instances are cached; only the McpServer wrapper and
- * tool registrations are fresh (pure in-memory).
+ * Every enabled tool the allowed shipped servers register, under its /mcp
+ * name. Names are claimed in server order before any caller filtering, so a
+ * tool keeps its name for every caller; a collision takes the server's prefix.
  */
-export async function createUnifiedMcpServer(
-  access: CapabilityAccess,
-  exposure?: ExposureConfig,
-  callerScopes?: string[],
-  requestedTool?: string,
-  grants: readonly LTMcpGrant[] = [],
-): Promise<McpServer> {
-  const unified = new McpServer(
-    { name: 'long-tail', version: '1.0.0' },
-    { instructions: await buildInstructions() },
-  );
+async function listShippedTools(exposure?: ExposureConfig): Promise<ShippedTool[]> {
   const named = new Set<string>();
-  const registered = new Set<string>();
+  const shipped: ShippedTool[] = [];
 
   for (const [name] of Object.entries(builtinMcpServerFactories)) {
     if (!isServerAllowed(name, exposure)) continue;
@@ -190,8 +188,6 @@ export async function createUnifiedMcpServer(
       for (const [toolName, tool] of Object.entries(tools)) {
         if (!tool?.handler || !tool.enabled) continue;
 
-        // Deduplicate: prefix with server short name on collision. Names are
-        // claimed before filtering so a tool keeps its name for every caller.
         let finalName = toolName;
         if (named.has(toolName)) {
           const prefix = name.replace('long-tail-', '').replace(/-/g, '_');
@@ -199,31 +195,68 @@ export async function createUnifiedMcpServer(
           if (named.has(finalName)) continue; // still a collision — skip
         }
         named.add(finalName);
-
-        if (requestedTool !== undefined && finalName !== requestedTool) continue;
-        if (!holdsToolGrant(toolName, name, grants)) continue;
-        if (!(await isToolPermitted(toolName, name, access))) continue;
-        if (!isToolAllowed(toolName, name, exposure, callerScopes)) continue;
-        registered.add(finalName);
-
-        // Re-register the tool handler on the unified server.
-        // Use the low-level `tool()` API since we already have the parsed handler.
-        (unified as any).registerTool(
-          finalName,
-          {
-            title: tool.title,
-            description: tool.description,
-            inputSchema: tool.inputSchema,
-            annotations: tool.annotations,
-          },
-          tool.handler,
-        );
+        shipped.push({ server: name, toolName, finalName, tool });
       }
     } catch (err: any) {
       loggerRegistry.error(
         `[lt-mcp:endpoint] server "${name}" failed to load, skipping its tools: ${err?.stack || err?.message || err}`,
       );
     }
+  }
+  return shipped;
+}
+
+/** The names /mcp lists its tools under with the deployment's exposure settings. */
+export async function listShippedToolNames(exposure: ExposureConfig | undefined = getExposureConfig()): Promise<Set<string>> {
+  return new Set((await listShippedTools(exposure)).map((t) => t.finalName));
+}
+
+// ── Unified server creation ──────────────────────────────────────────────────
+
+/**
+ * Create a unified McpServer with the tools this caller may use from all
+ * qualifying shipped servers. Called per-request in stateless mode, so a tool
+ * the caller lacks the capability for is neither listed nor callable. When
+ * the request calls one tool, only that tool is registered and only its gate
+ * is checked. A caller whose scopes name `mcp:allow:<tool>` entries sees only
+ * those tools. Server instances are cached; only the McpServer wrapper and
+ * tool registrations are fresh (pure in-memory).
+ */
+export async function createUnifiedMcpServer(
+  access: CapabilityAccess,
+  exposure?: ExposureConfig,
+  callerScopes?: string[],
+  requestedTool?: string,
+  grants: readonly LTMcpGrant[] = [],
+): Promise<McpServer> {
+  const unified = new McpServer(
+    { name: 'long-tail', version: '1.0.0' },
+    { instructions: await buildInstructions() },
+  );
+  const allowList = allowedToolsOf(callerScopes);
+  const registered = new Set<string>();
+
+  for (const { server, toolName, finalName, tool } of await listShippedTools(exposure)) {
+    if (requestedTool !== undefined && finalName !== requestedTool) continue;
+    if (!holdsToolGrant(toolName, server, grants)) continue;
+    if (!(await isToolPermitted(toolName, server, access))) continue;
+    if (!isToolAllowed(toolName, server, exposure, callerScopes)) continue;
+    if (allowList && !allowList.has(finalName)) continue;
+    if (finalName === ESCALATION_FILE_READ_TOOL && !escalationFileReadEnabled(exposure)) continue;
+    registered.add(finalName);
+
+    // Re-register the tool handler on the unified server.
+    // Use the low-level `tool()` API since we already have the parsed handler.
+    (unified as any).registerTool(
+      finalName,
+      {
+        title: tool.title,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+        annotations: tool.annotations,
+      },
+      tool.handler,
+    );
   }
 
   // A call to one denied or unknown tool registers none; the tool handlers

@@ -70,7 +70,7 @@ describe('dispatchChoiceVerb writes the presented row by id', () => {
   it('cancel locks the presented row, then cancels it', async () => {
     await dispatchChoiceVerb(choice('cancel'), ctx, row);
     expect(claimByMetadata.mock.calls[0][0].assertId).toBe(row.id);
-    expect(cancelEscalation).toHaveBeenCalledWith(row.id);
+    expect(cancelEscalation).toHaveBeenCalledWith(row.id, 'associate-1');
   });
 
   it('release releases the presented row without searching by code', async () => {

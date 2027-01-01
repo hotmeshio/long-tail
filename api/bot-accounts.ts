@@ -1,6 +1,7 @@
 import { getBotApiKeyOwner } from '../services/auth/bot-api-key';
 import * as iam from '../services/iam';
 import { isValidRoleType } from '../services/user';
+import { allowedToolsOf, unknownAllowedTools } from '../services/mcp/tool-allow-list';
 import type { LTApiResult, LTApiAuth } from '../types/sdk';
 
 /**
@@ -251,9 +252,11 @@ export async function listBotKeys(input: {
  *
  * @param input.id — unique identifier of the bot
  * @param input.name — human-readable name for the API key (required)
- * @param input.scopes — optional list of permission scopes to restrict the key
+ * @param input.scopes: optional list of permission scopes to restrict the key;
+ *   `mcp:allow:<tool>` entries limit the key to those /mcp tools
  * @param input.expires_at — optional ISO 8601 expiration timestamp
- * @returns `{ status: 201, data: ApiKey }` the newly created API key (includes the secret)
+ * @returns `{ status: 201, data: ApiKey }` the newly created API key (includes
+ *   the secret), or 422 naming any `mcp:allow` tool /mcp does not list
  */
 export async function createBotKey(input: {
   id: string;
@@ -264,6 +267,10 @@ export async function createBotKey(input: {
   try {
     if (!input.name) {
       return { status: 400, error: 'name is required' };
+    }
+    const unknownTools = await unknownToolsIn(input.scopes);
+    if (unknownTools.length) {
+      return { status: 422, error: `Unknown tool(s) in mcp:allow scopes: ${unknownTools.join(', ')}` };
     }
     const expiresAt = input.expires_at ? new Date(input.expires_at) : undefined;
     const result = await iam.createBotKey(
@@ -282,6 +289,13 @@ export async function createBotKey(input: {
     }
     return { status: 500, error: err.message };
   }
+}
+
+/** The `mcp:allow` tools /mcp does not list. Loads the tool list only when the scopes name one. */
+async function unknownToolsIn(scopes: string[] | undefined): Promise<string[]> {
+  if (!allowedToolsOf(scopes)) return [];
+  const { listShippedToolNames } = await import('../services/mcp/external-server');
+  return unknownAllowedTools(scopes, await listShippedToolNames());
 }
 
 /**

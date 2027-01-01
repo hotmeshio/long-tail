@@ -149,6 +149,18 @@ curl -H "Authorization: Bearer lt_bot_a1b2c3..." \
   -d '{"prompt": "Check system health"}'
 ```
 
+### Key scopes
+
+A key's scopes narrow what its account may do; they never add to it.
+
+| Scope | Effect |
+|---|---|
+| `mcp:read` / `mcp:full` | At `/mcp`, read-safe tools only, or every tool the account's role reaches ([MCP access](mcp.md#access-which-tools-and-which-records)) |
+| `mcp:allow:<tool>` | At `/mcp`, only the named tools. A key with none sees every tool it reaches |
+| `api:write` | At `/api`, with `LT_KEY_SCOPE_ENFORCEMENT` on: mutating requests |
+
+With `LT_KEY_SCOPE_ENFORCEMENT=enforce`, a key that carries scopes but not `api:write` is read-only on `/api`: `GET` requests and the read-style `POST` routes (`search-by-facets`, `aggregate-by-facets`, `timeline-by-facet`, `related`, `related/rows`, label preview, retention schedule preview) pass, and every other write answers `403 This API key lacks the api:write scope`. `report-only` logs the request and lets it through. A key with no scopes, a person's token and an OAuth token are never affected. The default is `off`.
+
 ## Identity Flow
 
 Identity propagates automatically from HTTP request to activity:
@@ -287,6 +299,8 @@ Every task record carries three audit columns:
 
 These columns enable queries like "show all workflows a service account executed" or "find every workflow initiated by user X but executed by bot Y."
 
+Escalation rows carry the same split. Every resolve stamps `resolved_by`; a resolve by a bot key also stamps `resolved_principal: 'bot'` and `resolved_key_id`. A single cancel carries `cancelled_by` on its `escalation.cancelled` event ([Resolution](hitl/resolution.md#who-resolved-it)).
+
 The MCP client also emits debug-level audit logs for every tool invocation:
 
 ```
@@ -299,7 +313,7 @@ The MCP client also emits debug-level audit logs for every tool invocation:
 | Credential | Scope | Lifetime | Revocation |
 |---|---|---|---|
 | User JWT | Full API (RBAC-scoped) | 24 hours | Logout / expiry |
-| Bot API key | Full API (RBAC-scoped) | Until revoked | A builder revokes the key |
+| Bot API key | Full API (RBAC-scoped), narrowed by its [scopes](#key-scopes) | Until revoked | A builder revokes the key |
 | Delegation token | Specific scopes | 5 min (max 1 hr) | Expires naturally |
 | OAuth token | Provider scopes | Provider-set | User revokes in Connections |
 

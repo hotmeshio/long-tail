@@ -119,12 +119,17 @@ A password sign-in keeps the username and password in the tab's session storage,
 
 `/api` answers same-origin requests carrying a bearer token, with no CORS headers. The OAuth discovery and token endpoints for MCP clients answer any origin, which those clients require.
 
+A bot key's scopes narrow it. `mcp:allow:<tool>` entries hold a key to named `/mcp` tools, and `LT_KEY_SCOPE_ENFORCEMENT=enforce` makes a key that carries scopes but not `api:write` read-only on `/api` (`report-only` logs instead; `off` is the default). See [Key scopes](iam.md#key-scopes).
+
+`read_escalation_file` returns a row's file content over `/mcp` to a reader of the row. It is off until `mcp.exposure.escalationFileRead` or `LT_MCP_ESCALATION_FILE_READ` turns it on; a host that puts `/api/files` behind stronger checks than `/mcp` should leave it off.
+
 ### Stored invocations
 
 A record that names a workflow is an invocation request, checked like `invoke_workflow` when it is written:
 
 - **Escalations.** A row's `workflow_type` is checked against its creator when the row is created and again, from live grants, before a resolution re-runs it. A person never chooses the workflow a resolution starts. See [Escalations](api/http/escalations.md#what-happens-during-resolution).
-- **Signal targets.** `metadata.signal_id` and `metadata.signal_routing` name the running workflow a resolution signals. A workflow writes them for its own row. The API refuses them wherever a caller supplies metadata: create, open wait, claim, bind, accumulate and batch-item resolution.
+- **Signal targets.** `metadata.signal_id` and `metadata.signal_routing` name the running workflow a resolution signals. A workflow writes them for its own row. The API refuses them wherever a caller supplies metadata: create, open wait, claim, bind, accumulate and batch-item resolution. A resolve's metadata lands on the row it settles, which no resolution reads again.
+- **Locked facets.** A role's `properties.locked_facets` keeps a patch from changing those facets once a row carries them. See [Locked facets](hitl/resolution.md#locked-facets).
 - **Workflow configs.** A config's schedule starts its workflow on its queue as its `execute_as`. A workflow that acts with system authority, or one on the `long-tail-system` queue, is a superadmin's to configure, and the envelope's `lt` identity comes from `execute_as`.
 - **Agent schedules.** A schedule's `workflow_type` is checked against whoever configures the agent.
 - **Task records.** `POST /api/tasks` takes builder access. A workflow records its own tasks.

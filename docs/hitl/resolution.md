@@ -173,7 +173,7 @@ An escalation row carries **intent** — what was asked, who it routed to. Resol
 |---------|----------------|
 | HTTP | `metadata` in the resolve body (`POST /api/escalations/:id/resolve`) |
 | SDK facade | `lt.escalations.resolve({ id, resolverPayload, metadata })` |
-| MCP | `metadata` arg on `claim_and_resolve` / `resolve_escalation` |
+| MCP | `metadata` arg on `claim_and_resolve`, `resolve_escalation`, `admin_resolve_escalation`, `resolve_by_signal_key` and `claim_escalation` |
 | In-process library | `resolveEscalation(id, payload, metadata)` |
 
 ```typescript
@@ -185,6 +185,53 @@ await lt.escalations.resolve({
 ```
 
 The metadata patch is the durable, queryable record on the row. The resolver payload resumes the paused workflow and is not indexed separately. Use the metadata patch for audit trail and analytics — disposition, reviewer, time-to-resolve — so the escalation table answers *what was asked, what was decided, and how long it took* without a parallel log.
+
+### Who resolved it
+
+The server stamps `resolved_by` with the resolver's user id on every resolve. When a bot API key resolves the row, the server also stamps `resolved_principal: 'bot'` and `resolved_key_id`, the id of the key that made the call. These three keys are the server's: a caller's values for them are dropped. Filter on them like any facet, for example `aggregate_by_facets` grouped by `resolved_principal` to split work done by agents from work done by people.
+
+### Handing a row back with a reading
+
+An agent that claims a row and cannot finish it releases the row with a **reading**: what it would answer, what that rests on, and why it hands the row back.
+
+```typescript
+await lt.escalations.release({
+  id,
+  reading: {
+    payload: { decision: 'approve', effectiveDate: '2026-03-04' },  // the answer it would give
+    evidence: [{ page: 2, quote: 'Signed 3/4/26' }],                 // what the answer rests on
+    note: 'The date is handwritten and may read 3/9.',               // why a person should look
+  },
+});
+```
+
+The release and the reading are one statement: the claim is given back and `metadata.reading` is written together, with the releaser's id (`by`) and the time (`at`). The next holder sees the reading on the row in the dashboard and in `get_escalation`. A later release with a reading replaces it.
+
+When a person then resolves the row by id or by signal key and the reading carries a `payload`, the server stamps `reading_outcome`:
+
+| Value | When |
+|---|---|
+| `agreed` | The resolver payload carries every value the reading proposed |
+| `overridden` | Any proposed value differs or is missing |
+
+A reading with only a note or evidence records no outcome. Count outcomes with `aggregate_by_facets` on `reading_outcome`.
+
+### Locked facets
+
+A role can keep facets from changing once a row carries them. List the metadata keys in the role's `properties.locked_facets`:
+
+```json
+{ "role": "intake", "properties": { "locked_facets": ["orderId", "patientId"] } }
+```
+
+Every surface that merges a caller's metadata into a row then checks the patch: claim, resolve by id, signal key, ids, metadata or all-or-none, batch items, accumulator items, bind, and a release with a reading.
+
+- A patch may carry a locked key with the value the row already has.
+- A row that lacks a locked key takes it from a patch.
+- A patch that would change a locked key answers `422` with `code: 'locked_facet'` and names the key: `metadata.orderId is locked on role "intake" and cannot change`. Nothing is written.
+- On a surface that picks its row by facet (claim or resolve by metadata, batch and accumulator items by metadata), the row is not known until the statement runs, so a locked key in the patch must be pinned by the selection to the same value.
+
+A role that declares no locked facets behaves as before. `LT_LOCKED_FACETS=report-only` logs each refusal and lets the patch through, for checking a declaration against live traffic before enforcing it; the default is `enforce`.
 
 ---
 
@@ -205,6 +252,8 @@ POST /api/escalations/bulk-cancel       # { "ids": [...] }
 ```
 
 Returns 409 if the escalation is already resolved or cancelled.
+
+A single cancel publishes `escalation.cancelled` with `cancelled_by`, the id of the person or key's account that cancelled it. The row itself is not written beyond its status.
 
 ### Dashboard
 

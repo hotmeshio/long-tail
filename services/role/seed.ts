@@ -13,6 +13,7 @@ import { GET_ROLE_ROW, LIST_CONFIGURED_ROLES } from './sql';
 import type { LTRoleConfig } from '../../types/startup';
 import { badgeGrantError } from './badge-grant';
 import { scanDoneError } from './scan-done';
+import { lockedFacetsError } from './locked-facets';
 import { listSchemaRelationsError } from '../../shared/list-schema';
 import { formSchemaTokenError } from '../../shared/form-validation';
 import { ROLE_PROPERTY_KEYS } from './types';
@@ -105,6 +106,8 @@ export async function applyRoleConfig(
   if (grantError) throw new Error(`role ${cfg.role}: ${grantError}`);
   const scanDoneProblem = scanDoneError(cfg.properties?.[ROLE_PROPERTY_KEYS.SCAN_DONE]);
   if (scanDoneProblem) throw new Error(`role ${cfg.role}: ${scanDoneProblem}`);
+  const lockedProblem = lockedFacetsError(cfg.properties?.[ROLE_PROPERTY_KEYS.LOCKED_FACETS]);
+  if (lockedProblem) throw new Error(`role ${cfg.role}: ${lockedProblem}`);
   const listSchemaError = cfg.list_schema != null ? listSchemaRelationsError(cfg.list_schema) : null;
   if (listSchemaError) throw new Error(`role ${cfg.role}: list_schema: ${listSchemaError}`);
   const formSchemaError = cfg.form_schema != null ? formSchemaTokenError(cfg.form_schema) : null;

@@ -61,6 +61,20 @@ export const HUMAN_QUEUE_TOOLS: LTToolManifestEntry[] = [
     },
   },
   {
+    name: 'read_escalation_file',
+    gate: 'caller',
+    description: 'Read one stored file an escalation names (envelope.files), by its "as", for a caller who may read the escalation. Off unless the deployment turns it on.',
+    read_safe: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        escalation_id: { type: 'string', description: 'The escalation that names the file' },
+        file: { type: 'string', description: 'The file ref\'s "as", as get_escalation_files lists it' },
+      },
+      required: ['escalation_id', 'file'],
+    },
+  },
+  {
     name: 'get_available_work',
     gate: 'superadmin',
     description: 'List available escalations for a role. Returns pending, unassigned escalations.',
