@@ -6,6 +6,7 @@ import {
 } from './helpers';
 import { restrictScopeRoles } from './metadata';
 import { refuseSignalTarget } from './stored-invocation';
+import { patchTouchesLockedFacets, refuseLockedFacets } from './locked-facets';
 import type { LTApiResult, LTApiAuth } from '../../types/sdk';
 
 /**
@@ -89,6 +90,11 @@ export async function claimForAssignee(
 ): Promise<LTApiResult & { assigneeId?: string }> {
   const signalTarget = refuseSignalTarget(input.metadata);
   if (signalTarget) return signalTarget;
+  if (await patchTouchesLockedFacets(input.metadata)) {
+    const row = await escalationService.getEscalation(input.id);
+    const locked = row ? await refuseLockedFacets(input.metadata, [row]) : null;
+    if (locked) return locked;
+  }
   const resolved = await resolveAssignee(input.assignee, auth, input.provisionIfAbsent);
   if ('error' in resolved) return resolved.error;
   const writeScope = await getEscalationWriteScope(auth.userId);

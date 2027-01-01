@@ -16,6 +16,8 @@
 export const LT_ERROR_CODES = {
   /** The resolver payload failed the role's enforced form schema. */
   SCHEMA_VALIDATION: 'schema_validation',
+  /** A metadata patch would change a facet the row's role locks. */
+  LOCKED_FACET: 'locked_facet',
 } as const;
 
 export type LTErrorCode = (typeof LT_ERROR_CODES)[keyof typeof LT_ERROR_CODES];

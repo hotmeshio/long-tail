@@ -10,6 +10,10 @@ import { registerFacetRoutes } from './facets';
 import { registerAnalyticsRoutes } from './analytics';
 import { registerRelatedRoutes } from './related';
 import { registerWaitRoutes } from './waits';
+import { lockedFacetsMode } from '../../services/role/locked-facets';
+
+// An unknown LT_LOCKED_FACETS stops startup rather than failing each patch.
+lockedFacetsMode();
 
 const router = Router();
 

@@ -16,6 +16,7 @@ import { assertReadAccess, assertWriteAccess, getEscalationWriteScope } from './
 import { validationFailure, redactPasswords, resolverIdentity } from './resolve';
 import { restrictScopeRoles } from './metadata';
 import { refuseSignalTarget } from './stored-invocation';
+import { refuseLockedFacets, refuseLockedFacetsOnSelection } from './locked-facets';
 import { hasFacetValue } from '../../lib/facet-value';
 import type { FacetValue } from '../../types/facets';
 import { CLAIM_EXPIRED_OUTCOME } from '../../modules/defaults';
@@ -251,6 +252,8 @@ export async function accumulateItem(
     }
     const denied = await assertWriteAccess(auth.userId, escalation);
     if (denied) return denied;
+    const locked = await refuseLockedFacets(metadata, [escalation]);
+    if (locked) return locked;
 
     const reciprocal = await gateReciprocal(input.reciprocal, auth);
     if ('error' in reciprocal) return reciprocal.error;
@@ -298,6 +301,8 @@ export async function accumulateItemBySignalKey(
 
     const denied = await assertWriteAccess(auth.userId, escalation);
     if (denied) return { status: 404, error: 'Escalation not found' };
+    const locked = await refuseLockedFacets(metadata, [escalation]);
+    if (locked) return locked;
 
     const reciprocal = await gateReciprocal(input.reciprocal, auth);
     if ('error' in reciprocal) return reciprocal.error;
@@ -351,6 +356,10 @@ export async function accumulateItemByMetadata(
 
     const writeScope = await getEscalationWriteScope(auth.userId);
     const allowedRoles = restrictScopeRoles(writeScope.allRoles, writeScope.global, input.restrictRoles);
+    const locked = await refuseLockedFacetsOnSelection(
+      metadata, { ...input.container?.facets, [key]: value }, allowedRoles,
+    );
+    if (locked) return locked;
     const reciprocal = await gateReciprocal(input.reciprocal, auth);
     if ('error' in reciprocal) return reciprocal.error;
     const resolvedBy = await resolverIdentity(auth);

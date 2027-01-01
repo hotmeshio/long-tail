@@ -9,6 +9,7 @@ import { createClient } from '../../workers';
 import { JOB_EXPIRE_SECS, ESCALATION_BULK_RESOLVE_MAX } from '../../modules/defaults';
 import { assertReadAccess, assertWriteAccess, assertLiveClaimant, getEscalationWriteScope } from './helpers';
 import { refuseRerun } from './stored-invocation';
+import { patchTouchesLockedFacets, refuseLockedFacets } from './locked-facets';
 import { assessResolverPayload, checkResolverPayload, toValidationErrorBody } from '../../services/escalation/resolver-validation';
 import { getEnforcingRoles } from '../../services/role/enforcement-cache';
 import type { ResolverSchemaViolationReport } from '../../services/escalation/resolver-validation';
@@ -73,6 +74,8 @@ export async function resolveEscalation(
       escalation, resolverPayload, () => reconstructEnvelope(escalation), auth.userId,
     );
     if (violation) return validationFailure(violation);
+    const locked = await refuseLockedFacets({ ...metadata, ...facets }, [escalation]);
+    if (locked) return locked;
 
     // The resolver payload is stored exactly as submitted — its shape is the
     // workflow's contract, formed by the caller (the React app maps the form to
@@ -201,6 +204,8 @@ export async function resolveBySignalKey(
     // this costs zero extra reads beyond the cached schema.
     const { violation, facets } = await assessResolverPayload(escalation, resolverPayload, undefined, auth.userId);
     if (violation) return validationFailure(violation);
+    const locked = await refuseLockedFacets({ ...metadata, ...facets }, [escalation]);
+    if (locked) return locked;
 
     // The payload is delivered as the signal the parked workflow's condition()
     // receives — stored exactly as submitted (the caller formed its shape).
@@ -277,6 +282,11 @@ export async function resolveByIds(
         }
         if (failed.length > 0) return bulkValidationFailure(failed);
       }
+    }
+
+    if (await patchTouchesLockedFacets(metadata)) {
+      const locked = await refuseLockedFacets(metadata, await escalationService.getEscalationsByIds(ids));
+      if (locked) return locked;
     }
 
     const resolved = await escalationService.resolveEscalationsByIds(
@@ -359,6 +369,9 @@ export async function resolveAllOrNone(
         return { status: 404, error: 'One or more escalations not found' };
       }
     }
+
+    const locked = await refuseLockedFacets(metadata, rows);
+    if (locked) return locked;
 
     // Fail loud on rows the atomic statement cannot wake: legacy signal shapes
     // resume their workflow via a separate handle.signal, so bulk-resolving the

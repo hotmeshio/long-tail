@@ -9,6 +9,7 @@ import { assessResolverPayload } from '../../services/escalation/resolver-valida
 import { getEnforcingRoles } from '../../services/role/enforcement-cache';
 import { validationFailure } from './resolve';
 import { refuseSignalTarget } from './stored-invocation';
+import { refuseLockedFacets, refuseLockedFacetsOnSelection } from './locked-facets';
 import type { LTApiAuth, LTApiResult } from '../../types/sdk';
 import type { ScanAvailability } from '../../types';
 import { isUuid } from '../../lib/uuid';
@@ -105,6 +106,8 @@ export async function claimByMetadata(
     const allowedRoles = restrictScopeRoles(
       writeScope.allRoles, writeScope.global, input.restrictRoles,
     );
+    const locked = await refuseLockedFacetsOnSelection(input.metadata, { [input.key]: input.value }, allowedRoles);
+    if (locked) return locked;
 
     if (input.assertId !== undefined) {
       const asserted = await escalationService.claimAssertedByMetadata(
@@ -186,6 +189,11 @@ export async function resolveByMetadata(
     const writeSelfRoles = writeScope.global
       ? (input.restrictRoles?.length ? [] : null)
       : restrictScopeRoles(writeScope.selfRoles, false, input.restrictRoles);
+    const locked = await refuseLockedFacetsOnSelection(
+      input.metadata, { ...input.extraFacets, [input.key]: input.value },
+      writeAllRoles === null ? null : [...writeAllRoles, ...(writeSelfRoles ?? [])],
+    );
+    if (locked) return locked;
 
     // Schema enforcement rides the atomic statement: with the cached enforcing
     // set empty (the common case) the single-call behavior is unchanged. When
@@ -204,6 +212,8 @@ export async function resolveByMetadata(
     if (result.outcome === 'validation_required' && result.row) {
       const { violation, facets } = await assessResolverPayload(result.row, input.resolverPayload, undefined, resolveUserId);
       if (violation) return validationFailure(violation);
+      const lockedOnRow = await refuseLockedFacets({ ...input.metadata, ...facets }, [result.row]);
+      if (lockedOnRow) return lockedOnRow;
       outcome = { ...input.metadata, ...facets, resolved_by: auth.userId };
       result = await escalationService.resolveByMetadataAtomic(
         input.key, input.value, resolveUserId,

@@ -207,6 +207,12 @@ export const GET_ROLE_FORM_SCHEMA = `
 export const LIST_ENFORCING_ROLES = `
   SELECT role FROM lt_roles WHERE enforce_schema`;
 
+/** Roles that declare locked facets, with the declared list. */
+export const LIST_LOCKED_FACETS = `
+  SELECT role, properties->'locked_facets' AS locked_facets
+  FROM lt_roles
+  WHERE jsonb_typeof(properties->'locked_facets') = 'array'`;
+
 export const GET_ROLE_METADATA_SCHEMA = `
   SELECT metadata_schema FROM lt_roles WHERE role = $1`;
 

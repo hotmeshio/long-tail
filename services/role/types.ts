@@ -29,6 +29,8 @@ export interface EscalationChain {
  *    (e.g. `facets={"region":"{lt:region}"}`); the dashboard substitutes
  *    the device's bound value at render time, falls back to the declared
  *    default, and drops the facet entirely when both are unset.
+ *  - LOCKED_FACETS: string[] — metadata facets a patch may not change once a
+ *    row of this role carries them (see services/role/locked-facets.ts).
  */
 export const ROLE_PROPERTY_KEYS = {
   ON_CANCEL: 'on_cancel',
@@ -38,6 +40,7 @@ export const ROLE_PROPERTY_KEYS = {
   LINK_VARIABLES: 'link_variables',
   BADGE_GRANT: 'badge_grant',
   SCAN_DONE: 'scan_done',
+  LOCKED_FACETS: 'locked_facets',
 } as const;
 
 /** Where a station returns after a scan act completes its row. */

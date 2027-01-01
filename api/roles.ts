@@ -2,6 +2,7 @@ import * as roleService from '../services/role';
 import { PORTAL_KEY, PORTAL_LIMITS, ROLE_PROPERTY_KEYS, type PortalCount, type RolePin, type RolePortal } from '../services/role/types';
 import { badgeGrantError } from '../services/role/badge-grant';
 import { scanDoneError } from '../services/role/scan-done';
+import { lockedFacetsError } from '../services/role/locked-facets';
 import { FACET_KEY } from '../services/escalation/facet-sql';
 import { listSchemaRelationsError } from '../shared/list-schema';
 import { formSchemaTokenError } from '../shared/form-validation';
@@ -303,6 +304,8 @@ export async function updateRole(input: {
     if (grantError) return { status: 400, error: grantError };
     const scanDoneProblem = scanDoneError(input.properties?.[ROLE_PROPERTY_KEYS.SCAN_DONE]);
     if (scanDoneProblem) return { status: 400, error: scanDoneProblem };
+    const lockedProblem = lockedFacetsError(input.properties?.[ROLE_PROPERTY_KEYS.LOCKED_FACETS]);
+    if (lockedProblem) return { status: 400, error: lockedProblem };
     const listSchemaError = input.list_schema != null ? listSchemaRelationsError(input.list_schema) : null;
     if (listSchemaError) return { status: 400, error: `list_schema: ${listSchemaError}` };
     const formSchemaError = input.form_schema != null ? formSchemaTokenError(input.form_schema) : null;

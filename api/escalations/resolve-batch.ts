@@ -8,6 +8,7 @@ import { assertReadAccess, assertWriteAccess, getEscalationWriteScope } from './
 import { validationFailure, redactPasswords, resolverIdentity } from './resolve';
 import { restrictScopeRoles } from './metadata';
 import { refuseSignalTarget } from './stored-invocation';
+import { refuseLockedFacets, refuseLockedFacetsOnSelection } from './locked-facets';
 import { CLAIM_EXPIRED_OUTCOME } from '../../modules/defaults';
 import { embeddedFormSchema } from '../../shared/form-validation/embedded-form';
 
@@ -72,6 +73,8 @@ export async function resolveBatchItem(
     }
     const denied = await assertWriteAccess(auth.userId, escalation);
     if (denied) return denied;
+    const locked = await refuseLockedFacets(metadata, [escalation]);
+    if (locked) return locked;
 
     // Per-item schema enforcement — the exact validation path single-resolve
     // runs, against the row's pinned schema version.
@@ -138,6 +141,8 @@ export async function resolveBatchItemBySignalKey(
     // Write verb on a system ingress surface — scope-gate with non-disclosure.
     const denied = await assertWriteAccess(auth.userId, escalation);
     if (denied) return { status: 404, error: 'Escalation not found' };
+    const locked = await refuseLockedFacets(metadata, [escalation]);
+    if (locked) return locked;
 
     const violation = await checkResolverPayload(
       escalation, resolverPayload, undefined, auth.userId,
@@ -197,6 +202,8 @@ export async function resolveBatchItemByMetadata(
     const allowedRoles = restrictScopeRoles(
       writeScope.allRoles, writeScope.global, input.restrictRoles,
     );
+    const locked = await refuseLockedFacetsOnSelection(metadata, { [key]: value }, allowedRoles);
+    if (locked) return locked;
     const resolvedBy = await resolverIdentity(auth);
     const outcome = { ...metadata, resolved_by: auth.userId };
 
