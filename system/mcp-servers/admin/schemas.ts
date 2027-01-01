@@ -83,6 +83,12 @@ export const claimEscalationSchema = z.object({
 
 export const releaseEscalationSchema = z.object({
   id: z.string().describe('Escalation UUID to release back to the pool'),
+  reading: z.object({
+    payload: z.record(z.any()).optional().describe('The resolution the releaser would propose'),
+    evidence: z.any().optional().describe('What the proposal rests on, e.g. cited passages'),
+    note: z.string().optional().describe('Why the row is handed back'),
+  }).strict().optional()
+    .describe('What the releaser read, kept on the row as metadata.reading. A later resolve by id stamps reading_outcome: agreed or overridden.'),
 });
 
 export const resolveEscalationSchema = z.object({

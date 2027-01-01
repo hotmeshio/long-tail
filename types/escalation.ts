@@ -141,6 +141,31 @@ export const ESCALATION_ACCUMULATE_KEYS = {
   CONFIG: 'accumulate_config',
 } as const;
 
+/** Metadata keys for a reading attached on release and its outcome at resolve. */
+export const ESCALATION_READING_KEYS = {
+  /** `LTReleaseReading`, written by a release that carries one. */
+  READING: 'reading',
+  /** Stamped at resolve when the row holds a reading with a payload. */
+  OUTCOME: 'reading_outcome',
+} as const;
+
+/** Values of `reading_outcome`. */
+export const READING_OUTCOMES = {
+  /** The resolution carries every value the reading proposed. */
+  AGREED: 'agreed',
+  OVERRIDDEN: 'overridden',
+} as const;
+
+/** What the releaser read on the row: a proposed payload, its evidence, a note. */
+export interface LTReleaseReading {
+  payload?: Record<string, unknown>;
+  evidence?: unknown;
+  note?: string;
+  /** Set by the server: the releaser's user id and the time. */
+  by?: string;
+  at?: string;
+}
+
 /** Reserved `$`-prefixed keys on a delivered accumulator collection. */
 export const ACCUMULATOR_RESULT_KEYS = {
   ACCUMULATED: '$accumulated',

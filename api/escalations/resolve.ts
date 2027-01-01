@@ -10,6 +10,7 @@ import { JOB_EXPIRE_SECS, ESCALATION_BULK_RESOLVE_MAX } from '../../modules/defa
 import { assertReadAccess, assertWriteAccess, assertLiveClaimant, getEscalationWriteScope } from './helpers';
 import { refuseRerun } from './stored-invocation';
 import { patchTouchesLockedFacets, refuseLockedFacets } from './locked-facets';
+import { readingOutcome } from './reading';
 import { assessResolverPayload, checkResolverPayload, toValidationErrorBody } from '../../services/escalation/resolver-validation';
 import { getEnforcingRoles } from '../../services/role/enforcement-cache';
 import type { ResolverSchemaViolationReport } from '../../services/escalation/resolver-validation';
@@ -89,7 +90,9 @@ export async function resolveEscalation(
     // Review facets (x-lt-confidence facets) are computed by the server, so
     // they win over a caller's metadata of the same name.
     const resolvedBy = await resolverIdentity(auth);
-    const outcome = { ...metadata, ...facets, resolved_by: auth.userId };
+    const outcome = {
+      ...metadata, ...facets, ...readingOutcome(escalation.metadata, resolverPayload), resolved_by: auth.userId,
+    };
 
     // `outcome` (the outcome patch) is never written separately — it rides WITH the
     // resolverPayload to whichever path performs the resolve, so it merges inside the
@@ -212,7 +215,9 @@ export async function resolveBySignalKey(
     // Same provenance contract as the interactive path: identity on the signal,
     // resolved_by in the row metadata.
     const resolvedBy = await resolverIdentity(auth);
-    const outcome = { ...metadata, ...facets, resolved_by: auth.userId };
+    const outcome = {
+      ...metadata, ...facets, ...readingOutcome(escalation.metadata, resolverPayload), resolved_by: auth.userId,
+    };
     const wait = durableProviderRegistry.isNative ? null : await getWaitByEscalationId(escalation.id);
     if (wait) return resolveProviderWait(wait, resolverPayload, outcome);
     return resolveViaSignalKey(escalation, resolverPayload, outcome, undefined, resolvedBy);
