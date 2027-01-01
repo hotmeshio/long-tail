@@ -17,6 +17,7 @@ import type { ResolverSchemaViolationReport } from '../../services/escalation/re
 import type { LTApiResult, LTApiAuth } from '../../types/sdk';
 import type { LTFieldViolation } from '../../types/validation';
 import { embeddedFormSchema } from '../../shared/form-validation/embedded-form';
+import { stampResolution } from './provenance';
 
 // ── Orchestrator ─────────────────────────────────────────────────────────
 
@@ -90,9 +91,7 @@ export async function resolveEscalation(
     // Review facets (x-lt-confidence facets) are computed by the server, so
     // they win over a caller's metadata of the same name.
     const resolvedBy = await resolverIdentity(auth);
-    const outcome = {
-      ...metadata, ...facets, ...readingOutcome(escalation.metadata, resolverPayload), resolved_by: auth.userId,
-    };
+    const outcome = stampResolution({ ...metadata, ...facets, ...readingOutcome(escalation.metadata, resolverPayload) }, auth);
 
     // `outcome` (the outcome patch) is never written separately — it rides WITH the
     // resolverPayload to whichever path performs the resolve, so it merges inside the
@@ -215,9 +214,7 @@ export async function resolveBySignalKey(
     // Same provenance contract as the interactive path: identity on the signal,
     // resolved_by in the row metadata.
     const resolvedBy = await resolverIdentity(auth);
-    const outcome = {
-      ...metadata, ...facets, ...readingOutcome(escalation.metadata, resolverPayload), resolved_by: auth.userId,
-    };
+    const outcome = stampResolution({ ...metadata, ...facets, ...readingOutcome(escalation.metadata, resolverPayload) }, auth);
     const wait = durableProviderRegistry.isNative ? null : await getWaitByEscalationId(escalation.id);
     if (wait) return resolveProviderWait(wait, resolverPayload, outcome);
     return resolveViaSignalKey(escalation, resolverPayload, outcome, undefined, resolvedBy);
@@ -295,7 +292,7 @@ export async function resolveByIds(
     }
 
     const resolved = await escalationService.resolveEscalationsByIds(
-      ids, resolverPayload, { ...metadata, resolved_by: auth.userId },
+      ids, resolverPayload, stampResolution(metadata, auth),
     );
     return { status: 200, data: { resolved: resolved.length, escalationIds: resolved.map((e) => e.id) } };
   } catch (err: any) {
@@ -421,7 +418,7 @@ export async function resolveAllOrNone(
 
     const result = await escalationService.resolveEscalationsAllOrNone(
       serviceItems,
-      { ...metadata, resolved_by: auth.userId },
+      stampResolution(metadata, auth),
       requireClaimed ? auth.userId : undefined,
       await resolverIdentity(auth),
     );

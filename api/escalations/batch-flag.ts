@@ -4,6 +4,7 @@ import type { LTApiAuth, LTApiResult } from '../../types/sdk';
 
 import { assertReadAccess, assertWriteAccess } from './helpers';
 import { resolverIdentity } from './resolve';
+import { stampResolution } from './provenance';
 
 const LABEL_MAX = 128;
 
@@ -52,7 +53,7 @@ export async function flagBatchItem(
       label,
       ...(payload ? { payload } : {}),
       actor: auth.userId,
-      ...(wakes ? { metadata: { resolved_by: auth.userId }, resolvedBy: await resolverIdentity(auth) } : {}),
+      ...(wakes ? { metadata: stampResolution(undefined, auth), resolvedBy: await resolverIdentity(auth) } : {}),
     });
     return flagResult(result.outcome, itemKey, id, gate.row.workflow_id);
   } catch (err: any) {

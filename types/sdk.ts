@@ -32,4 +32,8 @@ export interface LTApiAuth {
   userId: string;
   role?: string;
   scopes?: string[];
+  /** 'bot' when a bot API key authenticated the request. */
+  principalType?: string;
+  /** The bot API key's id, when one authenticated the request. */
+  keyId?: string;
 }

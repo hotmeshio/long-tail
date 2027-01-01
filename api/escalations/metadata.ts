@@ -15,6 +15,7 @@ import type { ScanAvailability } from '../../types';
 import { isUuid } from '../../lib/uuid';
 import { hasFacetValue } from '../../lib/facet-value';
 import type { FacetValue } from '../../types/facets';
+import { stampResolution } from './provenance';
 
 /**
  * Intersect the caller's scope roles with an optional caller-supplied
@@ -201,7 +202,7 @@ export async function resolveByMetadata(
     // writing; the payload validates here, then a second asserted pass claims
     // + resolves the same row with pending re-checked inside the statement.
     const enforcing = await getEnforcingRoles();
-    let outcome: Record<string, any> = { ...input.metadata, resolved_by: auth.userId };
+    let outcome: Record<string, any> = stampResolution(input.metadata, auth);
     let result = await escalationService.resolveByMetadataAtomic(
       input.key, input.value, resolveUserId,
       input.resolverPayload, outcome, writeAllRoles, writeSelfRoles,
@@ -214,7 +215,7 @@ export async function resolveByMetadata(
       if (violation) return validationFailure(violation);
       const lockedOnRow = await refuseLockedFacets({ ...input.metadata, ...facets }, [result.row]);
       if (lockedOnRow) return lockedOnRow;
-      outcome = { ...input.metadata, ...facets, resolved_by: auth.userId };
+      outcome = stampResolution({ ...input.metadata, ...facets }, auth);
       result = await escalationService.resolveByMetadataAtomic(
         input.key, input.value, resolveUserId,
         input.resolverPayload, outcome, writeAllRoles, writeSelfRoles,

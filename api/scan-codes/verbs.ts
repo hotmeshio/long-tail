@@ -233,7 +233,7 @@ export async function cancelStep(
   if (claimed.status === 403) return forbidden(claimed.error);
   if (claimed.status !== 200) return claimed;
 
-  const cancelled = await escalationService.cancelEscalation(claimed.data.escalation.id);
+  const cancelled = await escalationService.cancelEscalation(claimed.data.escalation.id, ctx.auth.userId);
   if (!cancelled) return conflict('Escalation is not cancellable (already terminal)');
   return executed(cancelled, step);
 }

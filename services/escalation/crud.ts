@@ -387,10 +387,11 @@ export async function resolveEscalationBySignalKey(
  * Mark an escalation cancelled — used when the tied workflow has terminated and
  * can never receive the resolution signal. The escalation is removed from the
  * active queue but preserved for audit. Returns null when the row is missing or
- * already terminal.
+ * already terminal. `cancelledBy` rides the cancel event, never the row.
  */
 export async function cancelEscalation(
   id: string,
+  cancelledBy?: string,
 ): Promise<LTEscalationRecord | null> {
   if (!isUuid(id)) return null;
   const client = await escalations();
@@ -407,7 +408,10 @@ export async function cancelEscalation(
     escalationId: cancelled.id,
     role: cancelled.role,
     status: 'cancelled',
-    data: escalationEventData(cancelled, { reason: 'workflow_terminated' }),
+    data: escalationEventData(cancelled, {
+      reason: 'workflow_terminated',
+      ...(cancelledBy ? { cancelled_by: cancelledBy } : {}),
+    }),
   });
   return cancelled;
 }

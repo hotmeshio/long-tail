@@ -69,6 +69,7 @@ export class JwtAuthAdapter implements LTAuthAdapter {
         role: highestRoleType(key.roles ?? []),
         scopes: key.scopes ?? [],
         principalType: BOT_PRINCIPAL_TYPE,
+        keyId: key.id,
       };
     } catch {
       return null;

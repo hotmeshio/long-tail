@@ -27,7 +27,7 @@ export async function cancelSingleEscalation(
     const denied = await assertWriteAccess(auth.userId, escalation);
     if (denied) return denied;
 
-    const cancelled = await escalationService.cancelEscalation(id);
+    const cancelled = await escalationService.cancelEscalation(id, auth.userId);
     if (!cancelled) {
       return { status: 409, error: 'Escalation is not cancellable (already terminal)' };
     }

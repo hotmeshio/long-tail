@@ -11,6 +11,7 @@ import { refuseSignalTarget } from './stored-invocation';
 import { refuseLockedFacets, refuseLockedFacetsOnSelection } from './locked-facets';
 import { CLAIM_EXPIRED_OUTCOME } from '../../modules/defaults';
 import { embeddedFormSchema } from '../../shared/form-validation/embedded-form';
+import { stampResolution } from './provenance';
 
 /**
  * Submit ONE declared item of a batch escalation (a `conditional` wait created
@@ -94,7 +95,7 @@ export async function resolveBatchItem(
       escalation.id,
       itemKey,
       redacted,
-      { ...metadata, resolved_by: auth.userId },
+      stampResolution(metadata, auth),
       input.assertClaim ? auth.userId : undefined,
       await resolverIdentity(auth),
       auth.userId,
@@ -157,7 +158,7 @@ export async function resolveBatchItemBySignalKey(
       signalKey,
       itemKey,
       redacted,
-      { ...metadata, resolved_by: auth.userId },
+      stampResolution(metadata, auth),
       await resolverIdentity(auth),
       auth.userId,
     );
@@ -205,7 +206,7 @@ export async function resolveBatchItemByMetadata(
     const locked = await refuseLockedFacetsOnSelection(metadata, { [key]: value }, allowedRoles);
     if (locked) return locked;
     const resolvedBy = await resolverIdentity(auth);
-    const outcome = { ...metadata, resolved_by: auth.userId };
+    const outcome = stampResolution(metadata, auth);
 
     const enforcing = await getEnforcingRoles();
     if (enforcing.size === 0) {

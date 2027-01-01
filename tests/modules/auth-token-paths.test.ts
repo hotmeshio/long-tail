@@ -111,19 +111,19 @@ describe('requireAuth: JWT bearer', () => {
 describe('requireAuth: bot API key', () => {
   it('builds a bot payload from the one key read, with the highest role type', async () => {
     mocks.validateBotApiKey.mockResolvedValue({
-      user_id: USER, scopes: ['mcp:read'],
+      id: 'key-1', user_id: USER, scopes: ['mcp:read'],
       roles: [{ role: 'reviewer', type: 'member' }, { role: 'ops', type: 'admin' }],
     });
     const { outcome, auth } = await authenticate(bearer('lt_bot_abc'));
     expect(outcome).toBe('next');
-    expect(auth).toEqual({ userId: USER, role: 'admin', scopes: ['mcp:read'], principalType: 'bot' });
+    expect(auth).toEqual({ userId: USER, role: 'admin', scopes: ['mcp:read'], principalType: 'bot', keyId: 'key-1' });
     expect(mocks.validateBotApiKey).toHaveBeenCalledTimes(1);
     expect(mocks.resolvePrincipal).not.toHaveBeenCalled();
   });
 
   it('defaults the role to member and the scopes to none', async () => {
-    mocks.validateBotApiKey.mockResolvedValue({ user_id: USER, scopes: null, roles: [] });
-    expect((await authenticate(bearer('lt_bot_abc'))).auth).toEqual({ userId: USER, role: 'member', scopes: [], principalType: 'bot' });
+    mocks.validateBotApiKey.mockResolvedValue({ id: 'key-1', user_id: USER, scopes: null, roles: [] });
+    expect((await authenticate(bearer('lt_bot_abc'))).auth).toEqual({ userId: USER, role: 'member', scopes: [], principalType: 'bot', keyId: 'key-1' });
   });
 
   it('answers an unknown or failing key with 401 Unauthorized', async () => {
