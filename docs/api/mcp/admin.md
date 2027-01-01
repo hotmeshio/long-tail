@@ -139,10 +139,13 @@ Claim an escalation for a time-boxed lock.
 |-------|------|----------|-------------|
 | id | string | Yes | Escalation ID |
 | duration_minutes | integer | No | Lock duration |
+| metadata | object | No | Facets merged into the row in the same write. A key the row's role locks may carry only the value the row has ([Locked facets](../../hitl/resolution.md#locked-facets)) |
 
 ### release_escalation
 
 Release a claimed escalation back to the available pool (reverses `claim_escalation`).
+Pass `reading` to hand the row back with what you found; it stays on the row as
+`metadata.reading` for the next holder ([Handing a row back](../../hitl/resolution.md#handing-a-row-back-with-a-reading)).
 
 | | |
 |---|---|
@@ -153,6 +156,7 @@ Release a claimed escalation back to the available pool (reverses `claim_escalat
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | id | string | Yes | Escalation ID to release |
+| reading | object | No | `{ payload?, evidence?, note? }`: the resolution you would propose, what it rests on, and why you hand it back |
 
 ### resolve_escalation
 
@@ -171,6 +175,7 @@ fields in the payload are replaced with ephemeral tokens.
 |-------|------|----------|-------------|
 | id | string | Yes | Escalation ID to resolve |
 | resolverPayload | object | Yes | Resolution payload |
+| metadata | object | No | Facets merged into the row in the same write. A key the row's role locks may carry only the value the row has ([Locked facets](../../hitl/resolution.md#locked-facets)) |
 
 ### resolve_by_signal_key
 
@@ -188,6 +193,7 @@ and want to skip the id lookup.
 |-------|------|----------|-------------|
 | signalKey | string | Yes | Deterministic signal key of the escalation |
 | resolverPayload | object | Yes | Resolution payload |
+| metadata | object | No | Facets merged into the row in the same write. A key the row's role locks may carry only the value the row has ([Locked facets](../../hitl/resolution.md#locked-facets)) |
 
 ### accumulate_item
 

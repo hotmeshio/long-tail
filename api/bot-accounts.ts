@@ -252,7 +252,7 @@ export async function listBotKeys(input: {
  *
  * @param input.id — unique identifier of the bot
  * @param input.name — human-readable name for the API key (required)
- * @param input.scopes — optional list of permission scopes to restrict the key;
+ * @param input.scopes: optional list of permission scopes to restrict the key;
  *   `mcp:allow:<tool>` entries limit the key to those /mcp tools
  * @param input.expires_at — optional ISO 8601 expiration timestamp
  * @returns `{ status: 201, data: ApiKey }` the newly created API key (includes

@@ -16,7 +16,7 @@ beforeEach(() => {
   update.mockResolvedValue({ role: 'intake' } as any);
 });
 
-describe('updateRole — properties.locked_facets', () => {
+describe('updateRole: properties.locked_facets', () => {
   it('a list of metadata keys is written', async () => {
     const result = await updateRole({ role: 'intake', properties: { locked_facets: ['orderId', 'patientId'] } });
     expect(result.status).toBe(200);

@@ -120,7 +120,7 @@ export async function claimForAssignee(
  *
  * @param input.id — escalation UUID
  * @param input.quiet — suppress the `released` event (default: loud)
- * @param input.reading — `{ payload?, evidence?, note? }` kept on the row
+ * @param input.reading: `{ payload?, evidence?, note? }` kept on the row
  * @param auth — authenticated user context
  * @returns `{ status: 200, data: { escalation } }` or 409
  */
