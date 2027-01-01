@@ -14,7 +14,7 @@ describe('human-queue manifest', () => {
   });
 
   it('opens the lookups and files reads to any caller; every other tool stays superadmin', () => {
-    const callerTools = new Set(['get_escalation_lookups', 'get_escalation_files']);
+    const callerTools = new Set(['get_escalation_lookups', 'get_escalation_files', 'read_escalation_file']);
     for (const entry of HUMAN_QUEUE_TOOLS) {
       expect(entry.gate, entry.name).toBe(callerTools.has(entry.name) ? 'caller' : 'superadmin');
     }

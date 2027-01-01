@@ -7,7 +7,7 @@ import { callerAuth, type ToolCallExtra } from './caller-auth';
 import { registeredToolCount, removeTools } from '../../services/mcp/registered-tools';
 import { durableProviderRegistry } from '../../services/durable-provider';
 import { registerEscalationLookupsTool } from './human-queue-lookups';
-import { registerEscalationFilesTool } from './human-queue-files';
+import { registerEscalationFilesTool, registerReadEscalationFileTool } from './human-queue-files';
 import * as escalationService from '../../services/escalation';
 import { assessResolverPayload, toValidationErrorBody } from '../../services/escalation/resolver-validation';
 import type { ReviewFacets } from '../../shared/form-validation';
@@ -82,6 +82,7 @@ async function checkResolveToolPayload(
  * - check_resolution — check escalation status
  * - get_escalation_lookups — read the knowledge editions pinned on an escalation the caller may read
  * - get_escalation_files: sign the stored files an escalation the caller may read names
+ * - read_escalation_file: one named file's bytes, when the deployment turns it on
  * - get_available_work — list available escalations by role
  * - claim_and_resolve — claim + resolve in one step
  * - resolve_escalation — resolve an already-claimed escalation
@@ -189,6 +190,7 @@ export async function createHumanQueueServer(options?: {
 
   registerEscalationLookupsTool(server);
   registerEscalationFilesTool(server);
+  registerReadEscalationFileTool(server);
 
   // ── get_available_work ──────────────────────────────────────────────
   (server as any).registerTool(

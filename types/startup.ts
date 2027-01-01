@@ -812,6 +812,11 @@ export interface LTStartConfig {
       allowServers?: string[];
       /** Server IDs to exclude from exposure. */
       denyServers?: string[];
+      /**
+       * Expose `read_escalation_file`, which returns the bytes of a file a row
+       * names to a caller who may read the row. Default: LT_MCP_ESCALATION_FILE_READ, else false.
+       */
+      escalationFileRead?: boolean;
     };
   };
 }

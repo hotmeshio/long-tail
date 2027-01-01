@@ -132,6 +132,7 @@
   "publish_announcement",
   "publish_event",
   "read_doc",
+  "read_escalation_file",
   "read_file",
   "register_topic",
   "release_escalation",

@@ -13,7 +13,9 @@ import { builtinMcpServerFactories } from '../../system';
 import { getDomainIndex } from '../domain';
 import { getMachineSurface } from '../../modules/machines';
 import type { CapabilityAccess, LTMcpGrant } from '../../types';
-import { getExposureConfig, type ExposureConfig } from './exposure';
+import {
+  ESCALATION_FILE_READ_TOOL, escalationFileReadEnabled, getExposureConfig, type ExposureConfig,
+} from './exposure';
 import { allowedToolsOf } from './tool-allow-list';
 
 /**
@@ -240,6 +242,7 @@ export async function createUnifiedMcpServer(
     if (!(await isToolPermitted(toolName, server, access))) continue;
     if (!isToolAllowed(toolName, server, exposure, callerScopes)) continue;
     if (allowList && !allowList.has(finalName)) continue;
+    if (finalName === ESCALATION_FILE_READ_TOOL && !escalationFileReadEnabled(exposure)) continue;
     registered.add(finalName);
 
     // Re-register the tool handler on the unified server.

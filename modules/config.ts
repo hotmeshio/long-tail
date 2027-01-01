@@ -96,6 +96,10 @@ export const config = {
   LT_ESCALATION_FILE_URL_TTL_SECONDS: positiveInt('LT_ESCALATION_FILE_URL_TTL_SECONDS', 900),
   LT_ESCALATION_FILE_URL_MIN_SECONDS: positiveInt('LT_ESCALATION_FILE_URL_MIN_SECONDS', 60),
   LT_ESCALATION_FILE_URL_MAX_SECONDS: positiveInt('LT_ESCALATION_FILE_URL_MAX_SECONDS', 14400),
+  /** Whether /mcp exposes read_escalation_file. Off unless set to true. */
+  LT_MCP_ESCALATION_FILE_READ: process.env.LT_MCP_ESCALATION_FILE_READ === 'true',
+  /** Largest file read_escalation_file returns, in bytes. */
+  LT_MCP_ESCALATION_FILE_READ_MAX_BYTES: positiveInt('LT_MCP_ESCALATION_FILE_READ_MAX_BYTES', 10_485_760),
 
   /** Identity keys (badge tokens) leave user reads and need credentialIssuer to write. `false` keeps the earlier behavior. */
   LT_PROTECT_IDENTITY_KEYS: process.env.LT_PROTECT_IDENTITY_KEYS !== 'false',
