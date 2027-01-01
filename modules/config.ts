@@ -109,6 +109,8 @@ export const config = {
   LT_LABELS_DELIVERY_LEASE_SECONDS: positiveInt('LT_LABELS_DELIVERY_LEASE_SECONDS', 120),
   /** How /api/files serves HTML, SVG, XML and script: sandbox, attachment or inline. */
   LT_FILE_ACTIVE_CONTENT: process.env.LT_FILE_ACTIVE_CONTENT || 'sandbox',
+  /** Bot keys with scopes but no api:write on /api: off, report-only or enforce. */
+  LT_KEY_SCOPE_ENFORCEMENT: process.env.LT_KEY_SCOPE_ENFORCEMENT || 'off',
   /** Role locked facets: enforce refuses a patch that changes one, report-only logs it and lets it through. */
   LT_LOCKED_FACETS: process.env.LT_LOCKED_FACETS || 'enforce',
   /** Security headers on every Long Tail response: off, enforce or report-only. */
