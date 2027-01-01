@@ -229,7 +229,7 @@ export function registerEscalationTools(server: McpServer): void {
     },
     async (args: z.infer<typeof claimEscalationSchema>, extra?: ToolCallExtra) => {
       const result = await escalationApi.claimEscalation(
-        { id: args.id, durationMinutes: args.duration_minutes },
+        { id: args.id, durationMinutes: args.duration_minutes, metadata: args.metadata },
         await callerAuth(extra),
       );
       if (result.error) {
@@ -272,7 +272,7 @@ export function registerEscalationTools(server: McpServer): void {
     },
     async (args: z.infer<typeof resolveEscalationSchema>, extra?: ToolCallExtra) => {
       const result = await escalationApi.resolveEscalation(
-        { id: args.id, resolverPayload: args.resolverPayload },
+        { id: args.id, resolverPayload: args.resolverPayload, metadata: args.metadata },
         await callerAuth(extra),
       );
       if (result.error) {
@@ -366,7 +366,7 @@ export function registerEscalationTools(server: McpServer): void {
     },
     async (args: z.infer<typeof resolveBySignalKeySchema>, extra?: ToolCallExtra) => {
       const result = await escalationApi.resolveBySignalKey(
-        { signalKey: args.signalKey, resolverPayload: args.resolverPayload },
+        { signalKey: args.signalKey, resolverPayload: args.resolverPayload, metadata: args.metadata },
         await callerAuth(extra),
       );
       if (result.error) {

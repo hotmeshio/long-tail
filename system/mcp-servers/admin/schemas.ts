@@ -77,6 +77,8 @@ export const claimEscalationSchema = z.object({
   id: z.string().describe('Escalation UUID'),
   duration_minutes: z.number().int().optional().default(30)
     .describe('Lock duration in minutes'),
+  metadata: z.record(z.any()).optional()
+    .describe('Facets merged into the row in the same write'),
 });
 
 export const releaseEscalationSchema = z.object({
@@ -86,11 +88,15 @@ export const releaseEscalationSchema = z.object({
 export const resolveEscalationSchema = z.object({
   id: z.string().describe('Escalation UUID to resolve'),
   resolverPayload: z.record(z.any()).describe('Resolution payload (matches the escalation form/resolver schema)'),
+  metadata: z.record(z.any()).optional()
+    .describe('Facets merged into the row in the same write'),
 });
 
 export const resolveBySignalKeySchema = z.object({
   signalKey: z.string().describe('Deterministic signal_key of an efficient escalation'),
   resolverPayload: z.record(z.any()).describe('Resolution payload'),
+  metadata: z.record(z.any()).optional()
+    .describe('Facets merged into the row in the same write'),
 });
 
 const adminReciprocalSchema = z.object({
